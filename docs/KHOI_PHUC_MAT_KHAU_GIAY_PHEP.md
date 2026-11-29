@@ -12,8 +12,9 @@ App dùng chung công cụ HTML "Quản trị giấy phép HAK" (bản đã vá 
 | Địa chỉ công ty (`DiaChi`) | Địa chỉ (`address`) | Trùng: lấy theo giấy phép, **khóa** |
 | Số điện thoại (`SDT`) | Số điện thoại (`phone`) | Trùng: lấy theo giấy phép, **khóa** |
 | Nhà máy (`NhaMay`) | Nhà máy (`factory`) | Trùng: lấy theo giấy phép, **khóa** |
+| Mã HS (`MaHS`) | Mã HS (`maHs`) | Trùng: lấy theo giấy phép, **khóa**; làm mặc định cho BKLS xuất khẩu (xuất khẩu, ủy thác) |
 | (không có) | Tên viết tắt, loại, người đại diện, xưng hô, chức vụ, email, tên ghi trên chứng từ, kho xuất mặc định | Sửa tay, lưu tay như bình thường |
-| Mã HS, địa chỉ thu mua, link Google Sheets… | (không có chỗ tương ứng) | Bỏ qua |
+| Địa chỉ thu mua, link Google Sheets… | (không có chỗ tương ứng) | Bỏ qua |
 
 - Trường trùng mà HTML để trống thì không ghi đè và không khóa (sửa tay được).
 - Sửa trường bị khóa phải xin HAK cấp lại mã `HAKA4` và file `.haksetup` rồi nạp lại (Cài đặt → Tài khoản → Giấy phép HAK → Nạp giấy phép mới, cùng mã số thuế). Trong form Sửa công ty các ô khóa chỉ đọc; app cũng đưa các ô này về đúng giấy phép mỗi lần mở.
@@ -39,7 +40,9 @@ Bộ cài ghi `js/install-mode.js`:
 Khóa công khai Ed25519 của HAK (`HAK-PublicKey.jwk`, nút "Tải khóa công khai để đóng bộ cài" trong HTML) nằm ở `app/js/recovery-key.js`. Khóa riêng (`HAK-KhoaChung.hakkey`) chỉ HAK giữ, không đưa vào repo.
 
 ## Công cụ cấp phép
-HTML cấp phép gốc chỉ đính kèm thông tin công ty cho app Báo cáo ngày và bắt buộc link Google Sheets. Bản đã vá (`HAK-CapPhep_XUATHANG.html`) thêm app `com.hakgroup.xuathang`: đính kèm thông tin công ty, chỉ bắt buộc tên và mã số thuế (10 số, 10 số-3 số chi nhánh, hoặc 13 số). Báo cáo ngày giữ nguyên yêu cầu cũ khi cấp phép. **Giấy phép cấp bằng HTML gốc không dùng được ở XUATHANG** vì không có thông tin công ty. Kiểm chứng: `HAK_CAPPHEP_HTML=<HTML> node tools/e2e-license-html.cjs`.
+HTML "Quản trị giấy phép HAK" (bản chính thức) nằm ở `tools/HAK-CapPhep-MoiApp.html` (dùng cho mọi app HAK). Với XUATHANG, HTML bắt buộc nhập tên công ty, địa chỉ, số điện thoại (ít nhất 8 chữ số), mã số thuế đúng định dạng (10 số, 10 số-3 số chi nhánh hoặc 13 số liền; HTML chuẩn hóa về 10 số-3 số) và Mã HS 10 số (HTML chuẩn hóa bỏ dấu chấm) rồi mới cho lưu công ty và tạo mã. Nhà máy là tùy chọn: để trống thì app giữ nhà máy đang có và cho sửa tay. Báo cáo ngày còn bắt buộc thêm link Google Sheets. App cũng chuẩn hóa mã số thuế 13 số liền về 10 số-3 số khi đối chiếu. Kiểm chứng: `node tools/e2e-license-html.cjs`.
+
+Giấy phép cấp bằng bản HTML cũ (không kèm thông tin công ty) không dùng được ở XUATHANG.
 
 ## Định dạng
 - Yêu cầu: `HAK4.` + base64url(JSON `{product, machine (16 byte), nonce (16 byte), key (X25519, 32 byte)}`); app giữ khóa riêng X25519 để giải mã thông tin công ty.

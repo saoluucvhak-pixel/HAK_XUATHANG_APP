@@ -189,7 +189,9 @@
       };
     }
     const name = company && typeof company.TenCty === 'string' ? company.TenCty.trim() : '';
-    const tax = company && typeof company.MST === 'string' ? company.MST.replace(/\s+/g, '').toUpperCase() : '';
+    const rawTax = company && typeof company.MST === 'string' ? company.MST.replace(/[\s.]/g, '').toUpperCase() : '';
+    const long = /^(\d{10})-?(\d{3})$/.exec(rawTax);
+    const tax = long ? long[1] + '-' + long[2] : rawTax; // 13 số liền → 10 số-3 số (khớp công cụ cấp phép)
     if (!name || !TAX_RE.test(tax))
       return {
         reason: 'Giấy phép không có thông tin công ty hợp lệ (tên công ty, mã số thuế). Nhờ HAK cấp lại bằng công cụ cấp phép bản mới.',

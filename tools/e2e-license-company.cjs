@@ -14,6 +14,7 @@ const DH_CO = {
   MST: '4000858740',
   SDT: '02353000000',
   NhaMay: 'Nhà máy Đại Hiệp (theo giấy phép)',
+  MaHS: '4403120090',
 };
 const NEW_CO = { TenCty: 'Công ty TNHH Công Ty Mới', DiaChi: '9 Đường Mới, Đà Nẵng', MST: '3300123456', SDT: '0905123456' };
 
@@ -142,6 +143,14 @@ async function main() {
       assert.deepEqual(guard.locked.sort(), ['address', 'name', 'phone', 'tax'], 'chỉ khóa các trường trùng và có giá trị trong giấy phép');
       assert.equal(guard.canDelete, false);
       await page.evaluate(() => {
+        location.hash = '#/xuatkhau';
+      });
+      assert.equal(
+        await page.locator('#f-xuatkhau-bklsMaHs').inputValue(),
+        '4401220090',
+        'giấy phép không có Mã HS → mặc định cố định của app'
+      );
+      await page.evaluate(() => {
         HAK.Config.data.companies[0].name = 'Tên sửa tay';
         HAK.Config.data.companies[0].address = 'Địa chỉ sửa tay';
         HAK.Config.save();
@@ -232,12 +241,25 @@ async function main() {
       assert.equal(dh.phone, DH_CO.SDT);
       assert.deepEqual(await page.evaluate(() => HAK.Auth.allowedCompanies()), [dh.id], 'chỉ làm công ty của giấy phép');
       assert.equal(dh.factory, DH_CO.NhaMay, 'nhà máy có trong giấy phép → lấy theo giấy phép');
+      assert.equal(
+        await page.evaluate(() => HAK.Config.data.companies.find((c) => c.tax === '4000858740').maHs),
+        DH_CO.MaHS,
+        'Mã HS lấy theo giấy phép'
+      );
+      await page.evaluate(() => {
+        location.hash = '#/xuatkhau';
+      });
+      assert.equal(
+        await page.locator('#f-xuatkhau-bklsMaHs').inputValue(),
+        DH_CO.MaHS,
+        'BKLS xuất khẩu: Mã HS mặc định = Mã HS của công ty theo giấy phép'
+      );
       // Form công ty trong Cài đặt: ô trùng với HTML cấp phép khóa (chỉ đọc), ô còn lại sửa tay và lưu tay được.
       await page.evaluate(() => {
         location.hash = '#/settings';
       });
       await page.locator('#companyList tr', { hasText: 'Đại Hiệp' }).locator('[data-co-edit]').click();
-      for (const k of ['name', 'tax', 'address', 'phone', 'factory'])
+      for (const k of ['name', 'tax', 'address', 'phone', 'factory', 'maHs'])
         assert.equal(await page.locator('#sf-' + k).getAttribute('readonly'), '', 'ô ' + k + ' phải khóa theo giấy phép');
       for (const k of ['short', 'rep', 'position', 'email', 'cua'])
         assert.equal(await page.locator('#sf-' + k).getAttribute('readonly'), null, 'ô ' + k + ' sửa tay được');
@@ -267,6 +289,26 @@ async function main() {
       await submitGrant(page, wire2, { ...DH_CO, DiaChi: 'Địa chỉ cập nhật lần 2' });
       await page.locator('#licGate').waitFor({ state: 'detached' });
       assert.equal((await companiesOf(page)).find((c) => c.tax === DH_CO.MST).address, 'Địa chỉ cập nhật lần 2');
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+
+    // 7) MST 13 số liền trong giấy phép khớp chi nhánh có MST dạng 10 số-3 số trong dữ liệu máy (chuẩn hóa).
+    {
+      const { context, page, errors } = await newContext(browser);
+      await page.goto(url);
+      await setSeed(page, { id: 'seed-13', mode: 'update' });
+      await page.reload();
+      const wire = await gateRequest(page);
+      await submitGrant(page, wire, {
+        TenCty: 'Chi Nhánh Công ty TNHH Hoàng Anh Khôi',
+        MST: '0401447476001',
+        DiaChi: 'Đông Phú, Quế Sơn',
+        SDT: '0911749449',
+      });
+      await pickOrEnter(page);
+      assert.equal((await state(page)).active.tax, '0401447476-001');
+      assert.deepEqual(await page.evaluate(() => HAK.Auth.allowedCompanies()), ['cn']);
       assert.deepEqual(errors, []);
       await context.close();
     }

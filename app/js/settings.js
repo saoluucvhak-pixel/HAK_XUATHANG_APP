@@ -22,6 +22,7 @@
     ['factory', 'Nhà máy (Ủy thác)', 3],
     ['email', 'Email', 6],
     ['phone', 'Số điện thoại', 6],
+    ['maHs', 'Mã HS (mặc định cho BKLS xuất khẩu)', 6],
     ['cua', 'Tên ghi trên chứng từ xuất hàng (cột "Của" PXK / chủ lâm sản BKLS)', 12],
   ];
 
@@ -308,6 +309,10 @@
       const lockErrors = HAK.License ? HAK.License.guardCompanyEdit({ isNew, company: c, values: v }) : [];
       if (lockErrors.length) return { errors: lockErrors };
       if (!v.name) errors.push('Nhập tên công ty.');
+      if (v.maHs) {
+        v.maHs = v.maHs.replace(/[\s.]/g, '');
+        if (!/^\d{10}$/.test(v.maHs)) errors.push('Mã HS gồm đúng 10 số, ví dụ 4401220090.');
+      }
       if (!v.short) errors.push('Nhập tên viết tắt.');
       else if (others.some((x) => norm(x.short) === norm(v.short))) errors.push('Tên viết tắt "' + v.short + '" đã có ở công ty khác.');
       if (errors.length) return { errors };

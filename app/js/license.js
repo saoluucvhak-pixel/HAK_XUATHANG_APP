@@ -15,10 +15,14 @@
   const KEY = 'hak.license.v1';
   const A = () => HAK.AuthLicense;
 
-  const normTax = (s) =>
-    String(s || '')
-      .replace(/\s+/g, '')
+  /** MST chuẩn: 10 số, hoặc 10 số-3 số chi nhánh. 13 số liền (0401447476001) đổi thành 0401447476-001 để khớp công cụ cấp phép. */
+  const normTax = (s) => {
+    const t = String(s || '')
+      .replace(/[\s.]/g, '')
       .toUpperCase();
+    const m = /^(\d{10})-?(\d{3})$/.exec(t);
+    return m ? m[1] + '-' + m[2] : t;
+  };
   const fmtDate = (sec) => new Date(sec * 1000).toLocaleDateString('vi-VN');
   const state = () => (HAK.Store && HAK.Store.get(KEY, null)) || {};
   async function put(next) {
@@ -36,9 +40,9 @@
   const shortName = (name) => name.replace(/^(chi nhánh\s+)?công ty\s+(tnhh|cổ phần|cp|trách nhiệm hữu hạn)?\s*/i, '').trim() || name;
   /**
    * Đối chiếu trường giữa công cụ cấp phép (HTML) và công ty trong app. Trường TRÙNG thì lấy theo giấy phép và bị khóa trong app
-   * (sửa phải xin HAK cấp lại mã và file). Trường của app không có trong HTML (viết tắt, loại, người đại diện, chức vụ, email,
+   * (sửa phải xin HAK cấp lại mã và file). Mã HS làm mặc định cho BKLS xuất khẩu. Trường của app không có trong HTML (viết tắt, loại, người đại diện, chức vụ, email,
    * tên trên chứng từ, kho xuất…) sửa tay, lưu tay như bình thường. Trường HTML để trống thì không ghi đè và không khóa.
-   * Trường chỉ có ở HTML (mã HS, địa chỉ thu mua, link Google Sheets…) không có chỗ tương ứng trong app XUATHANG nên bỏ qua.
+   * Trường chỉ có ở HTML (địa chỉ thu mua, link Google Sheets…) không có chỗ tương ứng trong app XUATHANG nên bỏ qua.
    */
   const FIELD_MAP = [
     ['TenCty', 'name'],
@@ -46,11 +50,13 @@
     ['DiaChi', 'address'],
     ['SDT', 'phone'],
     ['NhaMay', 'factory'],
+    ['MaHS', 'maHs'],
   ];
   const licensedFields = (p) => {
     const out = {};
     for (const [from, to] of FIELD_MAP) {
-      const v = to === 'tax' ? normTax(p[from]) : String(p[from] == null ? '' : p[from]).trim();
+      const raw = String(p[from] == null ? '' : p[from]).trim();
+      const v = to === 'tax' ? normTax(raw) : to === 'maHs' ? raw.replace(/[\s.]/g, '') : raw;
       if (v) out[to] = v;
     }
     return out;
@@ -75,6 +81,7 @@
       email: '',
       address: '',
       phone: '',
+      maHs: '',
       ...f,
     };
   }

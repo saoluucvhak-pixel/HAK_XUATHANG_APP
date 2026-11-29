@@ -186,7 +186,7 @@ Cộng các hồ sơ trong Lưu trữ: thẻ tổng theo loại (Ủy thác xu�
 - Quên mật khẩu và mất mã khôi phục: ở màn đăng nhập bấm **Quên mật khẩu?** → **Khôi phục bằng giấy phép HAK**, gửi mã yêu cầu `HAK4…` cho HAK, nhận lại mã `HAKA4…` và file `.haksetup`, nhập cả hai để đặt mật khẩu mới. Mã số thuế trong giấy phép phải khớp công ty của máy này.
 
 ## Giấy phép HAK và thông tin công ty
-- Thông tin công ty (tên, mã số thuế, địa chỉ, số điện thoại, nhà máy) lấy từ giấy phép HAK và bị khóa trong app; mỗi giấy phép cho một công ty. Các trường còn lại (tên viết tắt, người đại diện, chức vụ, email, kho xuất mặc định…) vẫn sửa tay và lưu tay được. Lần mở đầu sau khi cài, nhập mã cấp phép `HAKA4…` và file `.haksetup` HAK cấp.
+- Thông tin công ty (tên, mã số thuế, địa chỉ, số điện thoại, nhà máy, Mã HS) lấy từ giấy phép HAK và bị khóa trong app; mỗi giấy phép cho một công ty. Mã HS của giấy phép làm mặc định cho BKLS xuất khẩu. Các trường còn lại (tên viết tắt, người đại diện, chức vụ, email, kho xuất mặc định…) vẫn sửa tay và lưu tay được. Lần mở đầu sau khi cài, nhập mã cấp phép `HAKA4…` và file `.haksetup` HAK cấp.
 - Bộ cài hỏi **Cập nhật** hay **Cài mới** khi máy đã có bản cài. Cài mới: công ty trong app theo giấy phép mới. Cập nhật: mã số thuế của giấy phép phải khớp dữ liệu công ty trên máy.
 - Mỗi lần mở app, nếu mã số thuế của giấy phép không khớp dữ liệu trên máy, app không mở và nêu rõ lý do; dữ liệu không bị sửa hay xóa. Cần xin HAK cấp phép lại.
 - Đổi thông tin công ty: xin HAK cấp lại mã và file, rồi vào **Cài đặt → Tài khoản → Giấy phép HAK → Nạp giấy phép mới**. Giấy phép hết hạn chỉ hiện cảnh báo, app vẫn dùng được.

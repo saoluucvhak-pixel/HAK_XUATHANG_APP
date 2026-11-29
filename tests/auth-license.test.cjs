@@ -50,6 +50,10 @@ test('giấy phép không kèm thông tin công ty, hoặc MST sai định dạn
   assert.match((await L.openGrant({ ...f.pending, code: bad.code, setup: bad.setup })).reason, /không có thông tin công ty hợp lệ/);
   const branch = grant(f, { company: { ...company, MST: '0401447476-001' } });
   assert.strictEqual((await L.openGrant({ ...f.pending, code: branch.code, setup: branch.setup })).reason, '');
+  const long = grant(f, { company: { ...company, MST: '0401447476001' } });
+  const r13 = await L.openGrant({ ...f.pending, code: long.code, setup: long.setup });
+  assert.strictEqual(r13.reason, '');
+  assert.strictEqual(r13.grant.company.MST, '0401447476-001', 'MST 13 số liền chuẩn hóa thành 10 số-3 số');
 });
 
 test('thiếu hoặc sai file .haksetup bị từ chối', async () => {

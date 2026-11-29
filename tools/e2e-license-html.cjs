@@ -1,19 +1,17 @@
-// Kiểm chứng với CHÍNH công cụ HTML "Quản trị giấy phép HAK" (không nằm trong repo): HTML cấp mã + file → app kích hoạt.
-// Dùng: HAK_CAPPHEP_HTML=<đường dẫn HTML cấp phép> node tools/e2e-license-html.cjs   (không đặt biến thì bỏ qua)
+// Kiểm chứng với CHÍNH công cụ HTML "Quản trị giấy phép HAK" (tools/HAK-CapPhep-MoiApp.html): HTML cấp mã + file → app kích hoạt.
+// Quy tắc bắt buộc của HTML (đủ thông tin công ty, MST đúng định dạng, Mã HS 10 số) cũng được kiểm ở đây.
+// Dùng: node tools/e2e-license-html.cjs   (đặt HAK_CAPPHEP_HTML=<đường dẫn> để thử bản HTML khác)
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright');
 
-const html = process.env.HAK_CAPPHEP_HTML;
-if (!html) {
-  console.log('Bỏ qua: chưa đặt HAK_CAPPHEP_HTML.');
-  process.exit(0);
-}
+const html = process.env.HAK_CAPPHEP_HTML || path.resolve(__dirname, 'HAK-CapPhep-MoiApp.html');
 const url = process.env.HAK_APP_URL || pathToFileURL(path.resolve(__dirname, '../app/index.html')).href;
 const company = {
   TenCty: 'Công ty TNHH Đại Hiệp Thử',
-  MST: '4000858740',
+  MST: '4000858740001', // 13 số liền: HTML chuẩn hóa thành 4000858740-001
+  MaHS: '4403.12.00.90', // HTML chuẩn hóa thành 4403120090
   DiaChi: 'Thôn Phú Quý, Đại Lộc, Đà Nẵng',
   SDT: '02353762678',
   NhaMay: 'Nhà máy Đại Hiệp',
@@ -58,16 +56,37 @@ async function main() {
     await issuer.locator('#companyDetails').evaluate((d) => {
       d.open = true;
     });
-    for (const [field, value] of Object.entries({
+    const fillAll = async (o) => {
+      for (const [field, value] of Object.entries(o)) await issuer.fill('#' + field, value);
+    };
+    const submit = () => issuer.click('#issueForm button[type=submit]');
+    const blocked = async (pattern, what) => {
+      await submit();
+      await issuer.locator('#issueStatus').getByText(pattern).waitFor();
+      assert.equal(await issuer.locator('#replyPanel').isHidden(), true, what + ' phải bị chặn, không được cấp mã');
+    };
+    const full = {
       TenCty: company.TenCty,
       MST: company.MST,
       DiaChi: company.DiaChi,
       SDT: company.SDT,
       NhaMay: company.NhaMay,
-    }))
-      await issuer.fill('#' + field, value);
+      MaHS: company.MaHS,
+    };
+    // Quy tắc bắt buộc của HTML cấp phép cho XUATHANG: tên, địa chỉ, SĐT (≥ 8 chữ số), MST đúng định dạng, Mã HS 10 số; Nhà máy tùy chọn.
+    await fillAll({ ...full, MST: '123' });
+    await blocked(/Mã số thuế không đúng định dạng/, 'MST sai định dạng');
+    await fillAll({ ...full, SDT: '' });
+    await blocked(/Nhập Số điện thoại/, 'thiếu số điện thoại');
+    await fillAll({ ...full, SDT: '12345' });
+    await blocked(/Số điện thoại không hợp lệ/, 'số điện thoại dưới 8 chữ số');
+    await fillAll({ ...full, MaHS: '' });
+    await blocked(/Nhập Mã HS/, 'thiếu Mã HS');
+    await fillAll({ ...full, MaHS: '4401' });
+    await blocked(/Mã HS không đúng định dạng/, 'Mã HS sai định dạng');
+    await fillAll(full);
     const setupDownload = issuer.waitForEvent('download');
-    await issuer.click('#issueForm button[type=submit]');
+    await submit();
     const download = await setupDownload;
     const code = await issuer.locator('#replyCode').inputValue();
     assert.match(code, /^HAKA4\./);
@@ -79,10 +98,18 @@ async function main() {
     await app.locator('#liForm button[type=submit]').click();
     await app.locator('#auSingle').waitFor();
     const cos = await app.evaluate(() =>
-      HAK.Config.data.companies.map((c) => ({ tax: c.tax, name: c.name, address: c.address, phone: c.phone, factory: c.factory }))
+      HAK.Config.data.companies.map((c) => ({
+        tax: c.tax,
+        name: c.name,
+        address: c.address,
+        phone: c.phone,
+        factory: c.factory,
+        maHs: c.maHs,
+      }))
     );
     assert.equal(cos.length, 1);
-    assert.equal(cos[0].tax, company.MST);
+    assert.equal(cos[0].tax, '4000858740-001', 'MST chuẩn hóa dạng 10 số-3 số');
+    assert.equal(cos[0].maHs, '4403120090', 'Mã HS chuẩn hóa 10 số');
     assert.equal(cos[0].name, company.TenCty);
     assert.equal(cos[0].address, company.DiaChi);
     assert.equal(cos[0].phone, company.SDT);
