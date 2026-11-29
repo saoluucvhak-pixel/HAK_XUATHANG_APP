@@ -17,6 +17,7 @@ const file = (setup) => ({ name: 'HAK-CaiDat.haksetup', mimeType: 'application/j
 
 async function toLogin(page) {
   await page.evaluate(() => sessionStorage.clear());
+  await page.evaluate(() => (window.HAK && HAK.Store && HAK.Store.flush ? HAK.Store.flush() : null)); // chờ ghi nền (SQLite) xong
   await page.reload();
   await page.locator('#auForgot').waitFor();
 }
