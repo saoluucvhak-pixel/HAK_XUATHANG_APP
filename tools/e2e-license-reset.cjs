@@ -65,6 +65,11 @@ async function main() {
 
     // 1) Chưa có khóa công khai của HAK: báo rõ, không khôi phục được.
     await toLogin(page);
+    const installedKey = await page.evaluate(() => window.HAK_RECOVERY_PUB);
+    assert.equal(installedKey && installedKey.crv, 'Ed25519', 'bản cài có sẵn khóa công khai của HAK');
+    await page.evaluate(() => {
+      window.HAK_RECOVERY_PUB = null;
+    });
     await page.click('#auForgot');
     await page.click('#auLicense');
     await page.getByText('chưa có khóa công khai của HAK').waitFor();

@@ -61,3 +61,21 @@ test('yêu cầu chờ: thiếu, quá hạn, sai máy; thiếu khóa công khai;
     /không đúng định dạng|không hợp lệ/
   );
 });
+
+test('khóa công khai đã cài trong app là khóa Ed25519 hợp lệ (32 byte), không chứa thành phần khóa riêng', async () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const src = fs.readFileSync(path.join(__dirname, '../app/js/recovery-key.js'), 'utf8');
+  const sandbox = { window: {} };
+  new Function('window', src)(sandbox.window);
+  const pub = sandbox.window.HAK_RECOVERY_PUB;
+  assert.ok(pub, 'đã cài khóa công khai');
+  assert.deepStrictEqual(Object.keys(pub).sort(), ['crv', 'kty', 'x']);
+  assert.strictEqual(pub.kty, 'OKP');
+  assert.strictEqual(pub.crv, 'Ed25519');
+  assert.strictEqual(L.fromBase64Url(pub.x, 32).length, 32);
+  // Khóa lạ ký giả không được chấp nhận bằng khóa đã cài.
+  const g = generateIssuer();
+  const forged = issue({ privateKey: g.privateKey, wire });
+  assert.match(await L.verify({ ...pending, pub, code: forged.code, setup: forged.setup }), /không khớp yêu cầu/);
+});
