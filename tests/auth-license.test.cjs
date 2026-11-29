@@ -2,46 +2,62 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const L = require('../app/js/auth-license.js');
-const { generate } = require('../tools/recovery-keygen.cjs');
-const { issue } = require('../tools/recovery-sign.cjs');
+const { generateIssuer, issue } = require('../tools/license-issuer-sim.cjs');
 
-const key = generate();
-const machine = 'ABCDEFGH23456789',
-  nonce = 'KMNPQRST2345';
-const pending = { pub: key.pub, machine, nonce, at: Date.now(), user: 'admin' };
-const code = (o) => issue({ privatePem: key.privatePem, request: L.requestCode(machine, nonce), user: 'admin', ...o });
+const issuer = generateIssuer();
+const machine = L.newMachine();
+const wire = L.createRequest(machine);
+const pending = { pub: issuer.pub, wire, machine, at: Date.now() };
+const grant = (o) => issue({ privateKey: issuer.privateKey, wire, ...o });
+const check = (o) => L.verify({ ...pending, ...o });
 
-test('mã HAKA4 do HAK ký cho đúng yêu cầu, máy, tài khoản: hợp lệ', async () => {
-  assert.strictEqual(await L.verify({ ...pending, code: code() }), '');
+test('yêu cầu HAK4 đúng định dạng của HTML cấp phép (product, machine 16 byte, nonce 16 byte, key 32 byte)', () => {
+  const r = L.parseRequest(wire);
+  assert.strictEqual(r.product, 'com.hakgroup.xuathang');
+  assert.strictEqual(r.machine, machine);
+  assert.strictEqual(L.fromBase64Url(r.nonce, 16).length, 16);
+  assert.strictEqual(L.fromBase64Url(r.key, 32).length, 32);
+  assert.notStrictEqual(L.createRequest(machine), wire, 'mỗi yêu cầu mới có nonce khác');
 });
-test('sai tên đăng nhập, sai máy hoặc sai yêu cầu: từ chối', async () => {
-  const c = code();
-  assert.match(await L.verify({ ...pending, user: 'khac', code: c }), /không khớp/);
-  assert.match(await L.verify({ ...pending, machine: 'ZZZZZZZZ23456789', code: c }), /không khớp/);
-  assert.match(await L.verify({ ...pending, nonce: 'AAAAAAAAAAAA', code: c }), /không khớp/);
+test('mã HAKA4 và file .haksetup do HAK ký cho đúng yêu cầu: hợp lệ', async () => {
+  const g = grant();
+  assert.strictEqual(await check({ code: g.code, setup: g.setup }), '');
+  assert.strictEqual(await check({ code: g.code, setup: JSON.stringify(g.setup) }), '');
 });
-test('mã của yêu cầu cũ không dùng được khi đã tạo yêu cầu mới', async () => {
-  const old = code();
-  assert.match(await L.verify({ ...pending, nonce: 'NEWNEWNEW234', code: old }), /không khớp/);
+test('thiếu hoặc sai file .haksetup bị từ chối', async () => {
+  const g = grant();
+  assert.match(await check({ code: g.code, setup: null }), /Chọn file \.haksetup/);
+  assert.match(await check({ code: g.code, setup: { ...g.setup, format: 'khac' } }), /Chọn file \.haksetup/);
+  const tampered = { ...g.setup, body: g.setup.body.slice(0, -2) + 'AA' };
+  assert.match(await check({ code: g.code, setup: tampered }), /không do HAK cấp|không đọc được|không đúng định dạng/);
 });
-test('mã hết hạn, hạn quá xa và chữ ký giả bị từ chối', async () => {
-  assert.match(await L.verify({ ...pending, code: code({ now: Date.now() - 3 * 86400000 }) }), /hết hạn/);
-  assert.throws(() => code({ days: 31 }), /Số ngày/);
-  const other = generate();
-  const forged = issue({ privatePem: other.privatePem, request: L.requestCode(machine, nonce), user: 'admin' });
-  assert.match(await L.verify({ ...pending, code: forged }), /không khớp/);
-  assert.match(await L.verify({ ...pending, code: code().slice(0, -3) + 'AAA' }), /không khớp|định dạng/);
+test('mã của yêu cầu khác hoặc của khóa giả bị từ chối', async () => {
+  const g = grant();
+  const other = L.createRequest(machine);
+  const forOther = issue({ privateKey: issuer.privateKey, wire: other });
+  assert.match(await check({ code: forOther.code, setup: g.setup }), /không khớp yêu cầu/);
+  assert.match(await check({ code: g.code, setup: forOther.setup }), /yêu cầu khác|không do HAK/);
+  const fake = generateIssuer();
+  const forged = issue({ privateKey: fake.privateKey, wire });
+  assert.match(await check({ code: forged.code, setup: forged.setup }), /không khớp yêu cầu/);
 });
-test('chưa có yêu cầu đang chờ, yêu cầu quá hạn, chưa có khóa công khai, sai định dạng', async () => {
-  const c = code();
-  assert.match(await L.verify({ ...pending, nonce: '', code: c }), /Chưa có yêu cầu/);
-  assert.match(await L.verify({ ...pending, at: Date.now() - L.PENDING_MS - 1000, code: c }), /quá hạn/);
-  assert.match(await L.verify({ ...pending, pub: null, code: c }), /chưa có khóa công khai/);
-  assert.match(await L.verify({ ...pending, code: 'HAK4.abc' }), /định dạng/);
-  assert.match(await L.verify({ ...pending, code: '' }), /định dạng/);
+test('giấy phép hết hạn hoặc cấp ở tương lai bị từ chối', async () => {
+  const now = Math.floor(Date.now() / 1000);
+  const old = grant({ issuedAt: now - 7200, expiresAt: now - 3600 });
+  assert.match(await check({ code: old.code, setup: old.setup }), /hết hạn/);
+  const future = grant({ issuedAt: now + 5 * 86400, expiresAt: now + 9 * 86400 });
+  assert.match(await check({ code: future.code, setup: future.setup }), /tương lai/);
 });
-test('mã yêu cầu sinh ngẫu nhiên đúng độ dài và bảng ký tự', () => {
-  const m = L.randomId(16);
-  assert.match(m, /^[A-Z2-9]{16}$/);
-  assert.match(L.requestCode(m, L.randomId(12)), /^HAK4\.[A-Z2-9]{16}\.[A-Z2-9]{12}$/);
+test('yêu cầu chờ: thiếu, quá hạn, sai máy; thiếu khóa công khai; sai định dạng mã', async () => {
+  const g = grant();
+  assert.match(await check({ wire: '', code: g.code, setup: g.setup }), /Chưa có yêu cầu/);
+  assert.match(await check({ at: Date.now() - L.PENDING_MS - 1000, code: g.code, setup: g.setup }), /quá hạn/);
+  assert.match(await check({ machine: L.newMachine(), code: g.code, setup: g.setup }), /không thuộc máy này/);
+  assert.match(await check({ pub: null, code: g.code, setup: g.setup }), /chưa có khóa công khai/);
+  assert.match(await check({ code: 'HAK4.abc', setup: g.setup }), /không đúng định dạng/);
+  assert.match(await check({ code: '', setup: g.setup }), /không đúng định dạng/);
+  assert.match(
+    await check({ pub: { kty: 'OKP', crv: 'Ed25519', x: 'abc' }, code: g.code, setup: g.setup }),
+    /không đúng định dạng|không hợp lệ/
+  );
 });

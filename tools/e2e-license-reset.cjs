@@ -1,18 +1,18 @@
-// Khôi phục mật khẩu bằng giấy phép HAK trên giao diện thật: yêu cầu HAK4 → mã HAKA4 → mật khẩu mới.
+// Khôi phục mật khẩu bằng giấy phép HAK trên giao diện thật: yêu cầu HAK4 → mã HAKA4 + file .haksetup → mật khẩu mới.
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright');
-const { generate } = require('./recovery-keygen.cjs');
-const { issue } = require('./recovery-sign.cjs');
+const { generateIssuer, issue } = require('./license-issuer-sim.cjs');
 
 const url = process.env.HAK_APP_URL || pathToFileURL(path.resolve(__dirname, '../app/index.html')).href;
-const keys = generate();
+const issuer = generateIssuer();
 const name = 'nguoidung';
 const oldPassword = 'matkhau123';
 const newPassword = 'matkhau-moi-456';
 const submit = (page) => page.locator('#authForm button[type=submit]').click();
 const state = (page) => page.evaluate(() => HAK.Store.get('hak.auth.v1'));
+const file = (setup) => ({ name: 'HAK-CaiDat.haksetup', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(setup)) });
 
 async function toLogin(page) {
   await page.evaluate(() => sessionStorage.clear());
@@ -20,19 +20,22 @@ async function toLogin(page) {
   await page.locator('#auForgot').waitFor();
 }
 async function openLicense(page) {
+  await page.evaluate((pub) => {
+    window.HAK_RECOVERY_PUB = pub;
+  }, issuer.pub);
   await page.click('#auForgot');
   await page.click('#auLicense');
   await page.locator('#auReq').waitFor();
-  return (await page.locator('#auReq').textContent()).trim();
+  return (await page.locator('#auReq').inputValue()).trim();
 }
-async function fillReset(page, code, password) {
-  await page.fill('#auUser', name);
+async function fillReset(page, code, setup, password) {
   await page.fill('#auCode', code);
+  if (setup) await page.setInputFiles('#auSetup', file(setup));
+  else await page.setInputFiles('#auSetup', []);
   await page.fill('#auPw', password);
   await page.fill('#auPw2', password);
   await submit(page);
 }
-const sign = (request, extra) => issue({ privatePem: keys.privatePem, request, user: name, ...extra });
 const enterApp = async (page) => {
   await page.waitForFunction(() => document.querySelector('#auCos button') || !document.querySelector('#authGate'));
   const company = page.locator('#auCos button').first();
@@ -66,23 +69,34 @@ async function main() {
     await page.click('#auLicense');
     await page.getByText('chưa có khóa công khai của HAK').waitFor();
 
-    // 2) Có khóa: mã sai bị từ chối, mật khẩu cũ vẫn dùng được.
+    // 2) Có khóa: yêu cầu đúng định dạng HTML cấp phép; mã sai / thiếu file / khóa giả bị từ chối; mật khẩu cũ vẫn dùng được.
     await toLogin(page);
-    await page.evaluate((pub) => {
-      window.HAK_RECOVERY_PUB = pub;
-    }, keys.pub);
     const request = await openLicense(page);
-    assert.match(request, /^HAK4\.[A-Z2-9]{16}\.[A-Z2-9]{12}$/);
-    await fillReset(page, 'HAKA4.AAAA', newPassword);
+    const parsed = JSON.parse(Buffer.from(request.slice(5), 'base64url').toString('utf8'));
+    assert.equal(parsed.product, 'com.hakgroup.xuathang');
+    assert.equal(Buffer.from(parsed.machine, 'base64url').length, 16);
+    assert.equal(Buffer.from(parsed.nonce, 'base64url').length, 16);
+    assert.equal(Buffer.from(parsed.key, 'base64url').length, 32);
+    const good = issue({ privateKey: issuer.privateKey, wire: request });
+    await fillReset(page, 'HAKA4.AAAA', good.setup, newPassword);
     await page.getByText('Mã cấp phép không đúng định dạng').waitFor();
-    const forged = issue({ privatePem: generate().privatePem, request, user: name });
-    await fillReset(page, forged, newPassword);
+    await fillReset(page, good.code, null, newPassword);
+    await page.getByText('Chọn file .haksetup').waitFor();
+    const fake = issue({ privateKey: generateIssuer().privateKey, wire: request });
+    await fillReset(page, fake.code, fake.setup, newPassword);
     await page.getByText('Mã cấp phép không khớp').waitFor();
+    const expired = issue({
+      privateKey: issuer.privateKey,
+      wire: request,
+      issuedAt: Math.floor(Date.now() / 1000) - 7200,
+      expiresAt: Math.floor(Date.now() / 1000) - 3600,
+    });
+    await fillReset(page, expired.code, expired.setup, newPassword);
+    await page.getByText('hết hạn').waitFor();
     assert.equal((await state(page)).users[0].hash, before.users[0].hash, 'mật khẩu không đổi khi mã sai');
 
-    // 3) Mã đúng: đặt mật khẩu mới, vào app, ghi nhật ký; tài khoản và mã khôi phục giữ nguyên.
-    const good = sign(request);
-    await fillReset(page, good, newPassword);
+    // 3) Mã và file đúng: đặt mật khẩu mới, vào app, ghi nhật ký; tài khoản và mã khôi phục giữ nguyên.
+    await fillReset(page, good.code, good.setup, newPassword);
     await enterApp(page);
     const after = await state(page);
     assert.equal(after.users[0].id, before.users[0].id);
@@ -96,7 +110,7 @@ async function main() {
       'có nhật ký AUTH_RESET_BY_LICENSE'
     );
 
-    // 4) Mật khẩu cũ không còn dùng, mật khẩu mới đăng nhập được; mã đã dùng không dùng lại được.
+    // 4) Mật khẩu cũ không còn dùng, mật khẩu mới đăng nhập được; cặp mã + file đã dùng không dùng lại được.
     await toLogin(page);
     await page.fill('#auUser', name);
     await page.fill('#auPw', oldPassword);
@@ -106,11 +120,8 @@ async function main() {
     await submit(page);
     await enterApp(page);
     await toLogin(page);
-    await page.evaluate((pub) => {
-      window.HAK_RECOVERY_PUB = pub;
-    }, keys.pub);
     await openLicense(page);
-    await fillReset(page, good, 'mat-khau-khac-789');
+    await fillReset(page, good.code, good.setup, 'mat-khau-khac-789');
     await page.getByText('Mã cấp phép không khớp').waitFor();
 
     assert.deepEqual(errors, []);
@@ -121,7 +132,9 @@ async function main() {
 }
 main().then(
   () =>
-    console.log('Khôi phục bằng giấy phép HAK đạt: mã sai bị từ chối, mã đúng đặt được mật khẩu mới, ghi nhật ký, mã cũ không dùng lại.'),
+    console.log(
+      'Khôi phục bằng giấy phép HAK đạt: yêu cầu đúng định dạng, mã sai / thiếu file / hết hạn bị từ chối, mã đúng đặt được mật khẩu mới, ghi nhật ký, cặp đã dùng không dùng lại.'
+    ),
   (e) => {
     console.error(e);
     process.exit(1);

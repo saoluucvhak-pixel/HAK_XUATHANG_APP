@@ -583,67 +583,59 @@
     });
   }
 
-  /** Khôi phục bằng giấy phép HAK: tạo yêu cầu HAK4.…, nhận mã HAKA4.…, xác minh rồi cho đặt mật khẩu mới (tài khoản, dữ liệu, mã khôi phục giữ nguyên). */
+  /** Khôi phục bằng giấy phép HAK: tạo yêu cầu HAK4…, nhận mã HAKA4… và file .haksetup, xác minh rồi cho đặt mật khẩu mới (tài khoản, dữ liệu, mã khôi phục giữ nguyên). */
   async function screenLicense() {
     const L = HAK.AuthLicense;
     let state = rawData();
     const pub = root.HAK_RECOVERY_PUB;
-    if (!L || !pub) {
-      showGate(
-        '<h5 class="mb-3">Khôi phục bằng giấy phép HAK</h5><p role="alert">Bản cài này chưa có khóa công khai của HAK nên chưa dùng được cách này. Hãy dùng mã khôi phục, hoặc liên hệ HAK.</p>' +
-          '<button class="btn btn-link w-100" id="auBack" type="button">Quay lại đăng nhập</button>'
-      );
+    const backButton = '<button class="btn btn-link w-100" id="auBack" type="button">Quay lại đăng nhập</button>';
+    const stop = (message) => {
+      showGate('<h5 class="mb-3">Khôi phục bằng giấy phép HAK</h5><p role="alert">' + esc(message) + '</p>' + backButton);
       $('#auBack').addEventListener('click', screenLogin);
-      return;
-    }
+    };
+    if (!L || !pub)
+      return stop('Bản cài này chưa có khóa công khai của HAK nên chưa dùng được cách này. Hãy dùng mã khôi phục, hoặc liên hệ HAK.');
     let request;
     try {
       // Mỗi lần mở màn hình tạo một yêu cầu mới; yêu cầu cũ (nếu có) không còn dùng được.
-      const machine = state.machine || L.randomId(16),
-        nonce = L.randomId(12);
-      const next = { ...state, machine, reset: { nonce, at: Date.now() } };
+      const machine = state.machine || L.newMachine();
+      request = L.createRequest(machine);
+      const next = { ...state, machine, reset: { wire: request, at: Date.now() } };
       await save(state, next);
       state = next;
-      request = L.requestCode(machine, nonce);
     } catch (e) {
-      showGate(
-        '<h5 class="mb-3">Khôi phục bằng giấy phép HAK</h5><p role="alert">' +
-          esc(e.message) +
-          '</p><button class="btn btn-link w-100" id="auBack" type="button">Quay lại đăng nhập</button>'
-      );
-      $('#auBack').addEventListener('click', screenLogin);
-      return;
+      return stop(e.message);
     }
     showGate(
       '<h5 class="mb-2">Khôi phục bằng giấy phép HAK</h5>' +
-        '<p class="small">Gửi mã yêu cầu dưới đây và tên đăng nhập cho HAK. Nhập mã cấp phép HAK trả lại để đặt mật khẩu mới. Tài khoản và dữ liệu được giữ nguyên.</p>' +
-        '<div class="auth-code mono text-center mb-2" id="auReq">' +
+        '<p class="small">Gửi mã yêu cầu dưới đây cho HAK. Nhận lại mã cấp phép (HAKA4…) và file .haksetup, nhập cả hai để đặt mật khẩu mới. Tài khoản và dữ liệu được giữ nguyên.</p>' +
+        '<textarea class="form-control mono mb-2" id="auReq" rows="4" readonly>' +
         esc(request) +
-        '</div>' +
+        '</textarea>' +
         '<form id="authForm">' +
-        field('auUser', 'Tên đăng nhập') +
-        field('auCode', 'Mã cấp phép của HAK (HAKA4.…)') +
+        field('auCode', 'Mã cấp phép của HAK (HAKA4…)') +
+        '<div class="mb-2"><label class="form-label" for="auSetup">File .haksetup do HAK cấp</label><input class="form-control" id="auSetup" type="file" accept=".haksetup,.json,application/json"></div>' +
         field('auPw', 'Mật khẩu mới (ít nhất 6 ký tự)', 'password') +
         field('auPw2', 'Nhập lại mật khẩu mới', 'password') +
         '<div class="auth-err text-danger small mb-2" role="status"></div><button class="btn btn-primary w-100" type="submit">Đặt lại mật khẩu</button></form>' +
-        '<button class="btn btn-link w-100" id="auBack" type="button">Quay lại đăng nhập</button>'
+        backButton
     );
     $('#auBack').addEventListener('click', screenLogin);
     formHandler($('#authForm'), async () => {
       checkAttempts();
-      const user = normUser($('#auUser').value),
-        account = loginUser(state, user, true);
       const password = newPassword($('#authForm'));
-      if (!account) rejected('Tên đăng nhập hoặc mã cấp phép không đúng.');
+      const account = state.users[0];
+      const file = $('#auSetup').files[0];
+      if (file && file.size > 32768) rejected('File .haksetup quá lớn.');
       const reason = await L.verify({
         pub,
+        wire: state.reset && state.reset.wire,
         machine: state.machine,
-        nonce: state.reset && state.reset.nonce,
         at: state.reset && state.reset.at,
-        user,
         code: $('#auCode').value,
+        setup: file ? await file.text() : null,
       });
-      if (reason) rejected(reason);
+      if (!account || reason) rejected(reason || 'Không tìm thấy tài khoản để đặt lại mật khẩu.');
       const next = migratedAccount(account);
       await setPassword(next, password);
       const done = modeData(state, 'account', next, state.rec);
