@@ -348,6 +348,9 @@
             esc(c.short || '') +
             '</td><td>' +
             esc(c.name || '') +
+            (licensedCompany(c)
+              ? ' <span title="Có giấy phép HAK: tên, MST, địa chỉ, SĐT, nhà máy, Mã HS lấy từ giấy phép và bị khóa">🔒</span>'
+              : '') +
             '</td><td><span class="badge badge-soft">' +
             esc(c.kind || '') +
             '</span></td>' +
