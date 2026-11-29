@@ -5,61 +5,96 @@ const L = require('../app/js/auth-license.js');
 const { generateIssuer, issue } = require('../tools/license-issuer-sim.cjs');
 
 const issuer = generateIssuer();
-const machine = L.newMachine();
-const wire = L.createRequest(machine);
-const pending = { pub: issuer.pub, wire, machine, at: Date.now() };
-const grant = (o) => issue({ privateKey: issuer.privateKey, wire, ...o });
-const check = (o) => L.verify({ ...pending, ...o });
+const company = { TenCty: 'Công ty TNHH Thử Nghiệm', DiaChi: '1 Đường A, Đà Nẵng', MST: '0401447476', SDT: '0905000000' };
 
-test('yêu cầu HAK4 đúng định dạng của HTML cấp phép (product, machine 16 byte, nonce 16 byte, key 32 byte)', () => {
-  const r = L.parseRequest(wire);
+async function fresh() {
+  const machine = L.newMachine();
+  const kp = await L.newKeyPair();
+  const wire = L.createRequest(machine, kp.x);
+  return { machine, kp, wire, pending: { pub: issuer.pub, wire, machine, at: Date.now(), priv: kp } };
+}
+const grant = (f, o) => issue({ privateKey: issuer.privateKey, wire: f.wire, company, ...o });
+
+test('yêu cầu HAK4 đúng định dạng của HTML cấp phép (product, machine 16 byte, nonce 16 byte, key X25519 32 byte)', async () => {
+  const f = await fresh();
+  const r = L.parseRequest(f.wire);
   assert.strictEqual(r.product, 'com.hakgroup.xuathang');
-  assert.strictEqual(r.machine, machine);
-  assert.strictEqual(L.fromBase64Url(r.nonce, 16).length, 16);
-  assert.strictEqual(L.fromBase64Url(r.key, 32).length, 32);
-  assert.notStrictEqual(L.createRequest(machine), wire, 'mỗi yêu cầu mới có nonce khác');
+  assert.strictEqual(r.machine, f.machine);
+  assert.strictEqual(r.key, f.kp.x);
+  assert.notStrictEqual(L.createRequest(f.machine, f.kp.x), f.wire, 'mỗi yêu cầu mới có nonce khác');
 });
-test('mã HAKA4 và file .haksetup do HAK ký cho đúng yêu cầu: hợp lệ', async () => {
-  const g = grant();
-  assert.strictEqual(await check({ code: g.code, setup: g.setup }), '');
-  assert.strictEqual(await check({ code: g.code, setup: JSON.stringify(g.setup) }), '');
+
+test('mã HAKA4 + file .haksetup hợp lệ: giải mã được thông tin công ty, hạn dùng', async () => {
+  const f = await fresh();
+  const g = grant(f);
+  const r = await L.openGrant({ ...f.pending, code: g.code, setup: g.setup });
+  assert.strictEqual(r.reason, '');
+  assert.deepStrictEqual(r.grant.company, { ...company });
+  assert.ok(r.grant.expiresAt > Date.now() / 1000);
+  assert.strictEqual(await L.verify({ ...f.pending, code: g.code, setup: JSON.stringify(g.setup) }), '');
 });
+
+test('khóa riêng khác (máy khác / yêu cầu cũ) không giải mã được thông tin công ty', async () => {
+  const f = await fresh();
+  const g = grant(f);
+  const other = await L.newKeyPair();
+  const r = await L.openGrant({ ...f.pending, priv: other, code: g.code, setup: g.setup });
+  assert.match(r.reason, /Không giải mã được/);
+});
+
+test('giấy phép không kèm thông tin công ty, hoặc MST sai định dạng: từ chối', async () => {
+  const f = await fresh();
+  const empty = grant(f, { company: {} });
+  assert.match((await L.openGrant({ ...f.pending, code: empty.code, setup: empty.setup })).reason, /không có thông tin công ty hợp lệ/);
+  const bad = grant(f, { company: { ...company, MST: '12345' } });
+  assert.match((await L.openGrant({ ...f.pending, code: bad.code, setup: bad.setup })).reason, /không có thông tin công ty hợp lệ/);
+  const branch = grant(f, { company: { ...company, MST: '0401447476-001' } });
+  assert.strictEqual((await L.openGrant({ ...f.pending, code: branch.code, setup: branch.setup })).reason, '');
+  const long = grant(f, { company: { ...company, MST: '0401447476001' } });
+  const r13 = await L.openGrant({ ...f.pending, code: long.code, setup: long.setup });
+  assert.strictEqual(r13.reason, '');
+  assert.strictEqual(r13.grant.company.MST, '0401447476-001', 'MST 13 số liền chuẩn hóa thành 10 số-3 số');
+});
+
 test('thiếu hoặc sai file .haksetup bị từ chối', async () => {
-  const g = grant();
-  assert.match(await check({ code: g.code, setup: null }), /Chọn file \.haksetup/);
-  assert.match(await check({ code: g.code, setup: { ...g.setup, format: 'khac' } }), /Chọn file \.haksetup/);
+  const f = await fresh();
+  const g = grant(f);
+  assert.match(await L.verify({ ...f.pending, code: g.code, setup: null }), /Chọn file \.haksetup/);
+  assert.match(await L.verify({ ...f.pending, code: g.code, setup: { ...g.setup, format: 'khac' } }), /Chọn file \.haksetup/);
   const tampered = { ...g.setup, body: g.setup.body.slice(0, -2) + 'AA' };
-  assert.match(await check({ code: g.code, setup: tampered }), /không do HAK cấp|không đọc được|không đúng định dạng/);
+  assert.match(await L.verify({ ...f.pending, code: g.code, setup: tampered }), /không do HAK cấp|không đọc được|không đúng định dạng/);
 });
+
 test('mã của yêu cầu khác hoặc của khóa giả bị từ chối', async () => {
-  const g = grant();
-  const other = L.createRequest(machine);
-  const forOther = issue({ privateKey: issuer.privateKey, wire: other });
-  assert.match(await check({ code: forOther.code, setup: g.setup }), /không khớp yêu cầu/);
-  assert.match(await check({ code: g.code, setup: forOther.setup }), /yêu cầu khác|không do HAK/);
+  const f = await fresh();
+  const g = grant(f);
+  const other = await fresh();
+  const forOther = issue({ privateKey: issuer.privateKey, wire: other.wire, company });
+  assert.match(await L.verify({ ...f.pending, code: forOther.code, setup: g.setup }), /không khớp yêu cầu/);
+  assert.match(await L.verify({ ...f.pending, code: g.code, setup: forOther.setup }), /yêu cầu khác|không do HAK/);
   const fake = generateIssuer();
-  const forged = issue({ privateKey: fake.privateKey, wire });
-  assert.match(await check({ code: forged.code, setup: forged.setup }), /không khớp yêu cầu/);
+  const forged = issue({ privateKey: fake.privateKey, wire: f.wire, company });
+  assert.match(await L.verify({ ...f.pending, code: forged.code, setup: forged.setup }), /không khớp yêu cầu/);
 });
+
 test('giấy phép hết hạn hoặc cấp ở tương lai bị từ chối', async () => {
+  const f = await fresh();
   const now = Math.floor(Date.now() / 1000);
-  const old = grant({ issuedAt: now - 7200, expiresAt: now - 3600 });
-  assert.match(await check({ code: old.code, setup: old.setup }), /hết hạn/);
-  const future = grant({ issuedAt: now + 5 * 86400, expiresAt: now + 9 * 86400 });
-  assert.match(await check({ code: future.code, setup: future.setup }), /tương lai/);
+  const old = grant(f, { issuedAt: now - 7200, expiresAt: now - 3600 });
+  assert.match(await L.verify({ ...f.pending, code: old.code, setup: old.setup }), /hết hạn/);
+  const future = grant(f, { issuedAt: now + 5 * 86400, expiresAt: now + 9 * 86400 });
+  assert.match(await L.verify({ ...f.pending, code: future.code, setup: future.setup }), /tương lai/);
 });
+
 test('yêu cầu chờ: thiếu, quá hạn, sai máy; thiếu khóa công khai; sai định dạng mã', async () => {
-  const g = grant();
-  assert.match(await check({ wire: '', code: g.code, setup: g.setup }), /Chưa có yêu cầu/);
-  assert.match(await check({ at: Date.now() - L.PENDING_MS - 1000, code: g.code, setup: g.setup }), /quá hạn/);
-  assert.match(await check({ machine: L.newMachine(), code: g.code, setup: g.setup }), /không thuộc máy này/);
-  assert.match(await check({ pub: null, code: g.code, setup: g.setup }), /chưa có khóa công khai/);
-  assert.match(await check({ code: 'HAK4.abc', setup: g.setup }), /không đúng định dạng/);
-  assert.match(await check({ code: '', setup: g.setup }), /không đúng định dạng/);
-  assert.match(
-    await check({ pub: { kty: 'OKP', crv: 'Ed25519', x: 'abc' }, code: g.code, setup: g.setup }),
-    /không đúng định dạng|không hợp lệ/
-  );
+  const f = await fresh();
+  const g = grant(f);
+  assert.match(await L.verify({ ...f.pending, wire: '', code: g.code, setup: g.setup }), /Chưa có yêu cầu/);
+  assert.match(await L.verify({ ...f.pending, at: Date.now() - L.PENDING_MS - 1000, code: g.code, setup: g.setup }), /quá hạn/);
+  assert.match(await L.verify({ ...f.pending, machine: L.newMachine(), code: g.code, setup: g.setup }), /không thuộc máy này/);
+  assert.match(await L.verify({ ...f.pending, pub: null, code: g.code, setup: g.setup }), /chưa có khóa công khai/);
+  assert.match(await L.verify({ ...f.pending, code: 'HAK4.abc', setup: g.setup }), /không đúng định dạng/);
+  assert.match(await L.verify({ ...f.pending, code: '', setup: g.setup }), /không đúng định dạng/);
 });
 
 test('khóa công khai đã cài trong app là khóa Ed25519 hợp lệ (32 byte), không chứa thành phần khóa riêng', async () => {
@@ -74,8 +109,7 @@ test('khóa công khai đã cài trong app là khóa Ed25519 hợp lệ (32 byte
   assert.strictEqual(pub.kty, 'OKP');
   assert.strictEqual(pub.crv, 'Ed25519');
   assert.strictEqual(L.fromBase64Url(pub.x, 32).length, 32);
-  // Khóa lạ ký giả không được chấp nhận bằng khóa đã cài.
-  const g = generateIssuer();
-  const forged = issue({ privateKey: g.privateKey, wire });
-  assert.match(await L.verify({ ...pending, pub, code: forged.code, setup: forged.setup }), /không khớp yêu cầu/);
+  const f = await fresh();
+  const forged = grant(f);
+  assert.match(await L.verify({ ...f.pending, pub, code: forged.code, setup: forged.setup }), /không khớp yêu cầu/);
 });

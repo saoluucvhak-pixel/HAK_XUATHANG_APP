@@ -38,9 +38,16 @@
 
   /** Mã máy của bản cài (16 byte ngẫu nhiên, lưu trong cấu hình đăng nhập). */
   const newMachine = () => toBase64Url(randomBytes(16));
-  /** Tạo yêu cầu HAK4 mới cho máy này. `key` chỉ để HTML cấp phép dựng được file .haksetup; app không giải mã nội dung đó. */
-  function createRequest(machine) {
-    const body = { product: PRODUCT, machine, nonce: toBase64Url(randomBytes(16)), key: toBase64Url(randomBytes(32)) };
+  /** Cặp khóa X25519 của yêu cầu: HTML cấp phép mã hóa thông tin công ty bằng khóa công khai này; khóa riêng chỉ giữ trên máy. */
+  async function newKeyPair() {
+    const subtle = webcrypto().subtle;
+    const pair = await subtle.generateKey('X25519', true, ['deriveBits']);
+    const jwk = await subtle.exportKey('jwk', pair.privateKey);
+    return { x: jwk.x, d: jwk.d };
+  }
+  /** Tạo yêu cầu HAK4 cho máy này với khóa công khai X25519 `key` (base64url, 32 byte). */
+  function createRequest(machine, key) {
+    const body = { product: PRODUCT, machine, nonce: toBase64Url(randomBytes(16)), key };
     return 'HAK4.' + toBase64Url(encoder.encode(JSON.stringify(body)));
   }
   function parseRequest(wire) {
@@ -67,18 +74,19 @@
    * Trả '' nếu hợp lệ, ngược lại là lý do. Tham số: { pub, wire, machine, at, code, setup, now }.
    * wire/machine/at: yêu cầu đang chờ lưu trên máy; code: mã HAKA4.…; setup: nội dung file .haksetup (đối tượng hoặc chuỗi JSON).
    */
-  async function verify(o) {
+  async function check(o) {
     const now = o.now || Date.now();
-    if (!o.pub) return 'Bản cài này chưa có khóa công khai của HAK nên chưa khôi phục bằng giấy phép được.';
-    if (!o.wire || !o.machine) return 'Chưa có yêu cầu đang chờ — hãy tạo yêu cầu mới.';
-    if (!(now - o.at <= PENDING_MS)) return 'Yêu cầu đã quá hạn — hãy tạo yêu cầu mới.';
+    if (!o.pub) return { reason: 'Bản cài này chưa có khóa công khai của HAK nên chưa khôi phục bằng giấy phép được.' };
+    if (!o.wire || !o.machine) return { reason: 'Chưa có yêu cầu đang chờ — hãy tạo yêu cầu mới.' };
+    if (!(now - o.at <= PENDING_MS)) return { reason: 'Yêu cầu đã quá hạn — hãy tạo yêu cầu mới.' };
     let request;
     try {
       request = parseRequest(o.wire);
     } catch (e) {
-      return 'Yêu cầu đang chờ bị hỏng — hãy tạo yêu cầu mới.';
+      return { reason: 'Yêu cầu đang chờ bị hỏng — hãy tạo yêu cầu mới.' };
     }
-    if (request.product !== PRODUCT || request.machine !== o.machine) return 'Yêu cầu đang chờ không thuộc máy này — hãy tạo yêu cầu mới.';
+    if (request.product !== PRODUCT || request.machine !== o.machine)
+      return { reason: 'Yêu cầu đang chờ không thuộc máy này — hãy tạo yêu cầu mới.' };
 
     const m = /^HAKA4\.([A-Za-z0-9_-]+)$/.exec(String(o.code || '').replace(/\s+/g, ''));
     let reply;
@@ -87,7 +95,7 @@
     } catch (e) {
       reply = null;
     }
-    if (!reply) return 'Mã cấp phép không đúng định dạng (bắt đầu bằng HAKA4.).';
+    if (!reply) return { reason: 'Mã cấp phép không đúng định dạng (bắt đầu bằng HAKA4.).' };
 
     let setup = o.setup;
     try {
@@ -99,40 +107,113 @@
       setup = null;
     }
     if (!setup || setup.format !== SETUP_FORMAT || typeof setup.body !== 'string' || typeof setup.signature !== 'string')
-      return 'Chọn file .haksetup do HAK cấp cùng mã.';
+      return { reason: 'Chọn file .haksetup do HAK cấp cùng mã.' };
     let setupSig;
     try {
       setupSig = fromBase64Url(setup.signature, 64);
     } catch (e) {
-      return 'File .haksetup không đúng định dạng.';
+      return { reason: 'File .haksetup không đúng định dạng.' };
     }
 
     let key;
     try {
       key = await importPub(o.pub);
     } catch (e) {
-      return e.message;
+      return { reason: e.message };
     }
     try {
-      if (!(await signed(key, reply, 'hak-unlock-v4\n' + o.wire))) return 'Mã cấp phép không khớp yêu cầu đang chờ của máy này.';
-      if (!(await signed(key, setupSig, 'hak-setup-v4\n' + setup.body))) return 'File .haksetup không do HAK cấp hoặc đã bị sửa.';
+      if (!(await signed(key, reply, 'hak-unlock-v4\n' + o.wire)))
+        return { reason: 'Mã cấp phép không khớp yêu cầu đang chờ của máy này.' };
+      if (!(await signed(key, setupSig, 'hak-setup-v4\n' + setup.body)))
+        return { reason: 'File .haksetup không do HAK cấp hoặc đã bị sửa.' };
     } catch (e) {
-      return 'Trình duyệt chưa hỗ trợ chữ ký Ed25519 — hãy cập nhật Chrome hoặc Edge.';
+      return { reason: 'Trình duyệt chưa hỗ trợ chữ ký Ed25519 — hãy cập nhật Chrome hoặc Edge.' };
     }
 
     let body;
     try {
       body = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(fromBase64Url(setup.body)));
     } catch (e) {
-      return 'File .haksetup không đọc được.';
+      return { reason: 'File .haksetup không đọc được.' };
     }
-    if (!body || body.request !== o.wire) return 'File .haksetup thuộc yêu cầu khác — hãy dùng đúng cặp mã và file của lần cấp này.';
-    if (!Number.isFinite(body.expiresAt) || !Number.isFinite(body.issuedAt)) return 'File .haksetup thiếu thông tin hạn dùng.';
-    if (body.expiresAt <= now / 1000) return 'Giấy phép đã hết hạn — xin HAK cấp lại.';
-    if (body.issuedAt > now / 1000 + 86400) return 'Giấy phép có ngày cấp ở tương lai — kiểm tra đồng hồ máy.';
-    return '';
+    if (!body || body.request !== o.wire)
+      return { reason: 'File .haksetup thuộc yêu cầu khác — hãy dùng đúng cặp mã và file của lần cấp này.' };
+    if (!Number.isFinite(body.expiresAt) || !Number.isFinite(body.issuedAt)) return { reason: 'File .haksetup thiếu thông tin hạn dùng.' };
+    if (body.expiresAt <= now / 1000) return { reason: 'Giấy phép đã hết hạn — xin HAK cấp lại.' };
+    if (body.issuedAt > now / 1000 + 86400) return { reason: 'Giấy phép có ngày cấp ở tương lai — kiểm tra đồng hồ máy.' };
+    return { reason: '', body };
+  }
+  async function verify(o) {
+    return (await check(o)).reason;
   }
 
-  HAK.AuthLicense = { PRODUCT, SETUP_FORMAT, PENDING_MS, newMachine, createRequest, parseRequest, verify, toBase64Url, fromBase64Url };
+  const TAX_RE = /^(\d{10}|\d{10}-\d{3}|\d{13})$/;
+  /** Giải mã thông tin công ty trong .haksetup bằng khóa riêng X25519 của yêu cầu (priv = { x, d }). */
+  async function decryptCompany(wire, body, priv) {
+    const subtle = webcrypto().subtle;
+    const secret = await subtle.importKey('jwk', { kty: 'OKP', crv: 'X25519', x: priv.x, d: priv.d }, 'X25519', false, ['deriveBits']);
+    const ephemeral = await subtle.importKey('raw', fromBase64Url(body.ephemeral, 32), 'X25519', false, []);
+    const shared = new Uint8Array(await subtle.deriveBits({ name: 'X25519', public: ephemeral }, secret, 256));
+    try {
+      const material = await subtle.importKey('raw', shared, 'HKDF', false, ['deriveKey']);
+      const cipher = await subtle.deriveKey(
+        { name: 'HKDF', hash: 'SHA-256', salt: encoder.encode(wire), info: encoder.encode('hak-company-v4') },
+        material,
+        { name: 'AES-GCM', length: 256 },
+        false,
+        ['decrypt']
+      );
+      const plain = await subtle.decrypt(
+        { name: 'AES-GCM', iv: fromBase64Url(body.iv, 12), additionalData: encoder.encode(wire) },
+        cipher,
+        fromBase64Url(body.ciphertext)
+      );
+      return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(plain));
+    } finally {
+      shared.fill(0);
+    }
+  }
+  /**
+   * Xác minh giấy phép như verify(), rồi giải mã thông tin công ty. Trả { reason } hoặc { reason: '', grant: { company, issuedAt, expiresAt, wire } }.
+   * company phải có tên và mã số thuế hợp lệ — giấy phép không kèm thông tin công ty thì không dùng được.
+   */
+  async function openGrant(o) {
+    const r = await check(o);
+    if (r.reason) return { reason: r.reason };
+    let company;
+    try {
+      company = await decryptCompany(o.wire, r.body, o.priv);
+    } catch (e) {
+      return {
+        reason: 'Không giải mã được thông tin công ty trong file .haksetup (khóa của yêu cầu này không còn trên máy). Hãy tạo yêu cầu mới.',
+      };
+    }
+    const name = company && typeof company.TenCty === 'string' ? company.TenCty.trim() : '';
+    const rawTax = company && typeof company.MST === 'string' ? company.MST.replace(/[\s.]/g, '').toUpperCase() : '';
+    const long = /^(\d{10})-?(\d{3})$/.exec(rawTax);
+    const tax = long ? long[1] + '-' + long[2] : rawTax; // 13 số liền → 10 số-3 số (khớp công cụ cấp phép)
+    if (!name || !TAX_RE.test(tax))
+      return {
+        reason: 'Giấy phép không có thông tin công ty hợp lệ (tên công ty, mã số thuế). Nhờ HAK cấp lại bằng công cụ cấp phép bản mới.',
+      };
+    return {
+      reason: '',
+      grant: { company: { ...company, TenCty: name, MST: tax }, issuedAt: r.body.issuedAt, expiresAt: r.body.expiresAt, wire: o.wire },
+    };
+  }
+
+  HAK.AuthLicense = {
+    PRODUCT,
+    SETUP_FORMAT,
+    PENDING_MS,
+    newMachine,
+    newKeyPair,
+    createRequest,
+    parseRequest,
+    verify,
+    openGrant,
+    toBase64Url,
+    fromBase64Url,
+  };
   if (typeof module === 'object' && module.exports) module.exports = HAK.AuthLicense;
 })(typeof window !== 'undefined' ? window : globalThis);

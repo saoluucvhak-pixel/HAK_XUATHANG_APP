@@ -26,8 +26,18 @@
    * hàng nội địa để trống (mục chỉ áp dụng XNK). Hồ sơ cũ trong Lưu trữ chưa có ô này → lấy mặc định của hình thức. In nguyên văn ô nhập, không tự định dạng. */
   const MA_HS_DEF = { xuatkhau: '4401220090', uythac: '4401220090', xuatkhogui: '4401220090' };
   const MA_HS_OLD = '4401.22.90'; // mặc định sai của v2.7.6 → form đã lưu còn đúng giá trị này thì tự đổi (saved())
+  /* Mã HS của công ty đang làm việc (theo giấy phép HAK hoặc nhập tay ở Cài đặt → Công ty) làm mặc định; chưa có thì dùng mặc định cố định ở trên. Hàng nội địa vẫn để trống. */
+  const companyHs = () => {
+    try {
+      const co = HAK.Config.company(HAK.Auth && HAK.Auth.company && HAK.Auth.company());
+      return co && co.maHs ? String(co.maHs).trim() : '';
+    } catch (e) {
+      return '';
+    }
+  };
+  const hsDefOf = (type) => (MA_HS_DEF[type] ? companyHs() || MA_HS_DEF[type] : '');
   const maHsOf = (type, p) => {
-    const v = p.bklsMaHs !== undefined ? String(p.bklsMaHs || '').trim() : MA_HS_DEF[type] || '';
+    const v = p.bklsMaHs !== undefined ? String(p.bklsMaHs || '').trim() : hsDefOf(type);
     return v === MA_HS_OLD && MA_HS_DEF[type] ? MA_HS_DEF[type] : v; // hồ sơ lập bằng v2.7.6 (mặc định sai) → tạo lại BKLS ra mã đúng
   };
   function bklsGroup(autoBuyer, hasReturned, maHsDef) {
@@ -52,8 +62,12 @@
         id: 'bklsMaHs',
         label: 'Mã HS (xuất / nhập khẩu)',
         type: 'text',
-        def: maHsDef || '',
-        ph: maHsDef ? '' : 'Hàng nội địa: để trống',
+        get def() {
+          return (typeof maHsDef === 'function' ? maHsDef() : maHsDef) || '';
+        },
+        get ph() {
+          return (typeof maHsDef === 'function' ? maHsDef() : maHsDef) ? '' : 'Hàng nội địa: để trống';
+        },
         col: 3,
       },
     ];
@@ -228,7 +242,7 @@
             { id: 'docDate', label: 'Ngày lập', type: 'date', col: 4, today: true },
           ],
         },
-        bklsGroup(BKLS_TYPES.xuatkhau, BKLS_HAS_RETURNED.xuatkhau, MA_HS_DEF.xuatkhau),
+        bklsGroup(BKLS_TYPES.xuatkhau, BKLS_HAS_RETURNED.xuatkhau, () => hsDefOf('xuatkhau')),
       ],
       extra: 'returned',
     },
@@ -306,7 +320,7 @@
             { id: 'docDate', label: 'Ngày lập', type: 'date', col: 3, today: true },
           ],
         },
-        bklsGroup(BKLS_TYPES.uythac, BKLS_HAS_RETURNED.uythac, MA_HS_DEF.uythac),
+        bklsGroup(BKLS_TYPES.uythac, BKLS_HAS_RETURNED.uythac, () => hsDefOf('uythac')),
       ],
       extra: 'returned',
     },

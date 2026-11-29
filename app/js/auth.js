@@ -107,9 +107,10 @@
   const companies = () => (HAK.Config && HAK.Config.data && HAK.Config.data.companies) || [];
   function allowedCos() {
     const st = station();
+    const licensed = HAK.License && HAK.License.companyId ? HAK.License.companyId() : null; // giấy phép HAK: chỉ làm công ty của giấy phép
     return companies()
       .map((c) => c.id)
-      .filter((id) => !st || st.includes(id));
+      .filter((id) => (!st || st.includes(id)) && (!licensed || id === licensed));
   }
   let cur = null,
     curCo = '',
@@ -597,12 +598,8 @@
       return stop('Bản cài này chưa có khóa công khai của HAK nên chưa dùng được cách này. Hãy dùng mã khôi phục, hoặc liên hệ HAK.');
     let request;
     try {
-      // Mỗi lần mở màn hình tạo một yêu cầu mới; yêu cầu cũ (nếu có) không còn dùng được.
-      const machine = state.machine || L.newMachine();
-      request = L.createRequest(machine);
-      const next = { ...state, machine, reset: { wire: request, at: Date.now() } };
-      await save(state, next);
-      state = next;
+      // Mỗi lần mở màn hình tạo một yêu cầu mới (kèm khóa riêng giữ trên máy để giải mã thông tin công ty); yêu cầu cũ không còn dùng được.
+      request = await HAK.License.beginRequest();
     } catch (e) {
       return stop(e.message);
     }
@@ -627,20 +624,16 @@
       const account = state.users[0];
       const file = $('#auSetup').files[0];
       if (file && file.size > 32768) rejected('File .haksetup quá lớn.');
-      const reason = await L.verify({
-        pub,
-        wire: state.reset && state.reset.wire,
-        machine: state.machine,
-        at: state.reset && state.reset.at,
-        code: $('#auCode').value,
-        setup: file ? await file.text() : null,
-      });
-      if (!account || reason) rejected(reason || 'Không tìm thấy tài khoản để đặt lại mật khẩu.');
+      const grant = await HAK.License.openGrant({ code: $('#auCode').value, setup: file ? await file.text() : null });
+      if (grant.reason) rejected(grant.reason);
+      // Đối chiếu mã số thuế của giấy phép với công ty / dữ liệu lưu trên máy trước khi cho đặt lại mật khẩu.
+      const taxReason = HAK.License.recoveryTaxReason(grant.grant.company);
+      if (taxReason) rejected(taxReason);
+      if (!account) rejected('Không tìm thấy tài khoản để đặt lại mật khẩu.');
       const next = migratedAccount(account);
       await setPassword(next, password);
-      const done = modeData(state, 'account', next, state.rec);
-      done.machine = state.machine; // giữ mã máy; yêu cầu đã dùng (reset) bị bỏ nên mã này không dùng lại được
-      await save(state, done);
+      await save(state, modeData(state, 'account', next, state.rec));
+      await HAK.License.consume(); // yêu cầu đã dùng bị bỏ nên cặp mã và file này không dùng lại được
       fails = 0;
       if (HAK.Audit && HAK.Audit.log)
         await HAK.Audit.log({
@@ -648,7 +641,7 @@
           entity: 'auth',
           id: account.id,
           actor: account.username,
-          after: 'request=' + request,
+          after: 'mst=' + grant.grant.company.MST + '; request=' + request,
         });
       login(next);
     });

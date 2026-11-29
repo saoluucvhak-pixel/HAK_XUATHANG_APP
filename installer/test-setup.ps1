@@ -47,6 +47,8 @@ try {
   $hash=(Get-FileHash -LiteralPath $sentinel).Hash
   Run-Setup
   Verify-Install
+  $modeFile=Join-Path $install 'js\install-mode.js'
+  if((Get-Content -LiteralPath $modeFile -Raw) -notmatch '"mode":"new"'){throw 'Fresh install did not record the new-install mode'}
   'PASS fresh install, shortcuts, version and uninstall metadata'
   [IO.File]::WriteAllText((Join-Path $install 'user-note.txt'),'preserve user-added files')
   $pendingLogin='window.HAK_INSTALL_LOGIN = {"id":"11111111111111111111111111111111","state":{"v":2,"mode":"single","profileId":"local","users":[]}};'
@@ -58,6 +60,7 @@ try {
   if($previous.Count -ne 1){throw 'Expected exactly one preserved previous installation'}
   if((Get-Content (Join-Path $previous[0].FullName 'user-note.txt') -Raw) -ne 'preserve user-added files'){throw 'Previous user file was lost'}
   if((Get-Content -LiteralPath $loginFile -Raw) -ne $pendingLogin){throw 'Pending first-run login choice was lost during upgrade'}
+  if((Get-Content -LiteralPath $modeFile -Raw) -notmatch '"mode":"update"'){throw 'Upgrade did not record the update mode'}
   'PASS upgrade preserves previous user files and pending login choice'
   $occupied=Join-Path $root 'not a HAK installation'
   New-Item -ItemType Directory -Path $occupied | Out-Null

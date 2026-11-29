@@ -183,6 +183,13 @@ Cộng các hồ sơ trong Lưu trữ: thẻ tổng theo loại (Ủy thác xu�
 - Khi cài mới, chọn **Bỏ qua · Một người sử dụng** để mở app trực tiếp. Chọn **Sử dụng tài khoản đăng nhập** để tạo một tài khoản với họ tên, tên đăng nhập và mật khẩu. Hãy cất mã khôi phục được cấp khi tạo tài khoản.
 - Vào **Cài đặt → Tài khoản** để bật đăng nhập, đổi mật khẩu hoặc chuyển sang một người sử dụng. Tắt đăng nhập cần xác nhận tên đăng nhập và mật khẩu hiện tại.
 - Khi nâng cấp từ bản dùng phân quyền, đăng nhập Quản trị cũ một lần để chuyển tài khoản đó sang chế độ mới và nhận mã khôi phục mới. Dữ liệu nghiệp vụ vẫn được giữ.
+- Quên mật khẩu và mất mã khôi phục: ở màn đăng nhập bấm **Quên mật khẩu?** → **Khôi phục bằng giấy phép HAK**, gửi mã yêu cầu `HAK4…` cho HAK, nhận lại mã `HAKA4…` và file `.haksetup`, nhập cả hai để đặt mật khẩu mới. Mã số thuế trong giấy phép phải khớp công ty của máy này.
+
+## Giấy phép HAK và thông tin công ty
+- Thông tin công ty (tên, mã số thuế, địa chỉ, số điện thoại, nhà máy, Mã HS) lấy từ giấy phép HAK và bị khóa trong app; mỗi giấy phép cho một công ty. Mã HS của giấy phép làm mặc định cho BKLS xuất khẩu. Các trường còn lại (tên viết tắt, người đại diện, chức vụ, email, kho xuất mặc định…) vẫn sửa tay và lưu tay được. Lần mở đầu sau khi cài, nhập mã cấp phép `HAKA4…` và file `.haksetup` HAK cấp.
+- Bộ cài hỏi **Cập nhật** hay **Cài mới** khi máy đã có bản cài. Cài mới: công ty trong app theo giấy phép mới. Cập nhật: mã số thuế của giấy phép phải khớp dữ liệu công ty trên máy.
+- Mỗi lần mở app, nếu mã số thuế của giấy phép không khớp dữ liệu trên máy, app không mở và nêu rõ lý do; dữ liệu không bị sửa hay xóa. Cần xin HAK cấp phép lại.
+- Đổi thông tin công ty: xin HAK cấp lại mã và file, rồi vào **Cài đặt → Tài khoản → Giấy phép HAK → Nạp giấy phép mới**. Giấy phép hết hạn chỉ hiện cảnh báo, app vẫn dùng được.
 - Khi quên mật khẩu, dùng **Quên mật khẩu?** và nhập mã khôi phục. Đăng nhập là khóa mở giao diện offline. Quyền truy cập dữ liệu cục bộ do tài khoản Windows quản lý.
 
 ## Công ty làm việc (🏢 — v2.6.2)
