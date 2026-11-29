@@ -26,8 +26,8 @@ const reload = async (page) => {
   await page.reload();
 };
 // Mở app và chờ kho lưu trữ sẵn sàng (SQLite chuyển chế độ sau khi tải): ghi cấu hình quá sớm sẽ không vào kho thật.
-const openApp = async (page) => {
-  await page.goto(url);
+const openApp = async (page, target = url) => {
+  await page.goto(target);
   await page.evaluate(() => (HAK.Storage && HAK.Storage.whenReady ? HAK.Storage.whenReady() : null));
 };
 const setSeed = (page, seed) => page.evaluate((s) => (window.name = 'e2e-seed:' + JSON.stringify(s)), seed);
@@ -419,20 +419,29 @@ async function main() {
     }
 
     // 9) Khôi phục bản sao lưu / nhập gói của CÔNG TY KHÁC trên máy có giấy phép: bị chặn trước khi ghi, app vẫn mở được.
-    {
+    // Cần HAI kho riêng (máy A và máy B). Chế độ SQLite (e2e-sqlite.cjs) dùng chung một kho qua cổng cố định nên không tách được; mã chặn
+    // không phụ thuộc loại kho và đã được kiểm ở chế độ IndexedDB.
+    if (process.env.HAK_E2E_DATA_DIR) console.log('Bỏ qua kịch bản 9 (khôi phục giữa hai máy) ở chế độ SQLite dùng chung kho.');
+    else {
       const A = await newContext(browser);
       const B = await newContext(browser);
-      const activateAs = async (page, seedId, company) => {
-        await page.goto(url);
+      const activateAs = async (page, seedId, company, target) => {
+        await openApp(page, target);
         await setSeed(page, { id: seedId, mode: 'new' });
-        await page.reload();
+        await reload(page);
         const wire = await gateRequest(page);
         await submitGrant(page, wire, company);
         await pickSingle(page);
         await enterApp(page);
       };
       await activateAs(A.page, 'seed-A', NEW_CO);
-      await activateAs(B.page, 'seed-B', { ...NEW_CO, TenCty: 'Công ty TNHH B', MST: '3300999888' });
+      // Máy B luôn dùng IndexedDB riêng (file://): chế độ SQLite dùng chung một kho cho mọi cửa sổ nên sẽ lẫn dữ liệu máy A.
+      await activateAs(
+        B.page,
+        'seed-B',
+        { ...NEW_CO, TenCty: 'Công ty TNHH B', MST: '3300999888' },
+        pathToFileURL(path.resolve(__dirname, '../app/index.html')).href
+      );
       const backupB = await B.page.evaluate(async () => (await HAK.Backup.buildFull()).parts.join(''));
       const backupA = await A.page.evaluate(async () => (await HAK.Backup.buildFull()).parts.join(''));
       const restore = (text) =>
@@ -474,7 +483,7 @@ async function main() {
       assert.match(packResult.msg, /Gói cấu hình này thuộc công ty khác/);
       assert.match(await A.page.evaluate((j) => HAK.Backup.packSummaryHtml(j), pack), /alert-danger/);
       assert.deepEqual(await A.page.evaluate(() => HAK.Store.get('hak.config.v1').companies.map((c) => c.tax)), [NEW_CO.MST]);
-      await A.page.reload(); // vẫn mở được, không bị cổng giấy phép chặn
+      await reload(A.page); // vẫn mở được, không bị cổng giấy phép chặn
       await pickOrEnter(A.page);
       assert.equal(await A.page.locator('#licGate').count(), 0);
       assert.deepEqual([...A.errors, ...B.errors], []);
