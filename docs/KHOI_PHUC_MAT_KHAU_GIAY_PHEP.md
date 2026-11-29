@@ -25,11 +25,14 @@ Bộ cài ghi `js/install-mode.js`:
 - **Cài mới** (máy chưa có bản cài, hoặc chọn "Không" khi bộ cài hỏi trên máy đã có bản cài): giấy phép cũ bị bỏ; lần mở app đầu tiên yêu cầu nạp giấy phép, rồi công ty trong app đúng như giấy phép. Máy đã có dữ liệu công ty khác phải tích xác nhận trước khi thay.
 - **Cập nhật** (chọn "Có", hoặc cài ở chế độ im lặng trên máy đã có bản cài): giữ giấy phép đang dùng. Nếu chưa kích hoạt, mã số thuế trong giấy phép phải trùng một công ty trong dữ liệu máy; không trùng thì chặn và nêu rõ lý do.
 
+## Không ghi đè cấu hình công ty của công ty khác
+Máy có giấy phép KHÔNG cho **khôi phục bản sao lưu** (Thay thế) hoặc **nhập gói cấu hình** của công ty khác: app từ chối trước khi ghi và nêu công ty của dữ liệu cùng công ty của giấy phép. Xem trước gói cũng hiện cảnh báo đỏ. Lý do: ghi đè cấu hình công ty sẽ khiến lần mở sau bị chặn mà không hoàn tác được từ trong app. Muốn chuyển máy sang công ty khác, cài lại bằng "Cài mới" với giấy phép của công ty đó.
+
 ## Cảnh báo khi mã số thuế khác công ty cũ trong dữ liệu
 - **Cập nhật:** mã số thuế giấy phép khác công ty cũ trong dữ liệu thì chặn, cảnh báo nêu rõ MST và tên trong giấy phép cùng các công ty đang lưu trên máy (tên, MST).
 - **Cài mới** cho công ty khác: cảnh báo "dữ liệu hiện tại thuộc công ty cũ; cài mới sẽ tách dữ liệu cũ (không xóa)", phải tích xác nhận. Hồ sơ cũ không bị xóa; cấu hình danh sách công ty cũ được giữ một bản sao (khóa `hak.config.v1.prev`) và việc thay được ghi nhật ký `LICENSE_COMPANY_REPLACED`.
 - **Dữ liệu cũ chưa có mã số thuế:** không nhận âm thầm. Chỉ khi máy có đúng một công ty chưa có MST (hoặc đúng một công ty trùng tên giấy phép) mới cho gán MST và phải tích xác nhận; còn lại chặn và hướng dẫn nhập MST hoặc Cài mới.
-- **Cùng mã số thuế nhưng tên, địa chỉ, SĐT… đổi trong giấy phép:** app cập nhật, hiện thông báo nêu từng trường (cũ → mới), ghi nhật ký `LICENSE_COMPANY_UPDATED` và lưu ghi chú ở thẻ Giấy phép HAK (Cài đặt → Tài khoản). Sửa tay làm lệch giấy phép được đưa về giấy phép kèm thông báo và nhật ký `LICENSE_COMPANY_RESTORED`.
+- **Cùng mã số thuế nhưng tên, địa chỉ, SĐT… đổi trong giấy phép:** app cập nhật, hiện thông báo nêu từng trường (cũ → mới), ghi nhật ký `LICENSE_COMPANY_UPDATED` và lưu ghi chú ở thẻ Giấy phép HAK (Cài đặt → Tài khoản). Công ty có giấy phép có biểu tượng 🔒 ở danh sách công ty. Sửa tay làm lệch giấy phép được đưa về giấy phép kèm thông báo và nhật ký `LICENSE_COMPANY_RESTORED`.
 
 ## Kiểm tra mỗi lần mở app
 - Mã số thuế của giấy phép phải có trong dữ liệu công ty lưu trên máy. Lệch (copy dữ liệu sang máy khác, khôi phục sao lưu của công ty khác…) thì **không mở app**, hiện lý do và yêu cầu nạp giấy phép đúng; dữ liệu trên máy không bị sửa hay xóa.

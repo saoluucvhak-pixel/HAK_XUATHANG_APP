@@ -719,6 +719,11 @@
         );
       mode = 'merge';
     }
+    // Giấy phép HAK gắn máy với một công ty: không cho ghi cấu hình của công ty khác (lần mở sau app sẽ bị chặn và không hoàn tác được).
+    if (HAK.License && j.keys && j.keys['hak.config.v1'] && (mode === 'replace' || HAK.Store.get('hak.config.v1', null) === null)) {
+      const why = HAK.License.restoreGuard((j.keys['hak.config.v1'] || {}).companies, 'Bản sao lưu');
+      if (why) throw new Error(why);
+    }
     await validateArchive(ins.legacy ? j.items : j.archive); // L-12: kiểm trước khi ghi bất cứ gì
     if (ins.legacy) {
       // file sao lưu riêng Lưu trữ (bản cũ)
@@ -962,7 +967,9 @@
         (HAK.Auth && HAK.Auth.stationCos() ? ' <span class="text-warning">(máy này đang là máy trạm → sẽ bỏ giới hạn)</span>' : '');
     const gsN = Object.keys(j.gsync || {}).length,
       tplN = Object.keys(j.tpl || {}).length;
+    const licenseWarn = HAK.License ? HAK.License.restoreGuard((j.config || {}).companies, 'Gói cấu hình') : '';
     return (
+      (licenseWarn ? '<div class="alert alert-danger small" role="alert">' + esc(licenseWarn) + '</div>' : '') +
       '<ul class="sum-list mb-2">' +
       '<li><span>Loại gói</span>' +
       kind +
@@ -995,6 +1002,8 @@
     );
   }
   async function packApply(j) {
+    const why = HAK.License ? HAK.License.restoreGuard((j.config || {}).companies, 'Gói cấu hình') : '';
+    if (why) throw new Error(why);
     const r = { tpl: 0, cat: 0, gs: 0 };
     const mergedCatalog = j.catalog && HAK.ContractModel ? HAK.ContractModel.mergeCatalog(HAK.Store.get(CAT_KEY, null), j.catalog) : null;
     r.station = HAK.Auth ? await HAK.Auth.packIn(j.auth) : null;

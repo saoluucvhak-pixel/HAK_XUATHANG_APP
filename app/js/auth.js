@@ -606,9 +606,10 @@
     showGate(
       '<h5 class="mb-2">Khôi phục bằng giấy phép HAK</h5>' +
         '<p class="small">Gửi mã yêu cầu dưới đây cho HAK. Nhận lại mã cấp phép (HAKA4…) và file .haksetup, nhập cả hai để đặt mật khẩu mới. Tài khoản và dữ liệu được giữ nguyên.</p>' +
-        '<textarea class="form-control mono mb-2" id="auReq" rows="4" readonly>' +
+        '<textarea class="form-control mono mb-1" id="auReq" rows="4" readonly aria-label="Mã yêu cầu HAK4">' +
         esc(request) +
         '</textarea>' +
+        '<div class="mb-2"><button class="btn btn-sm btn-outline-secondary" id="auCopy" type="button">📋 Sao chép mã yêu cầu</button> <span class="small muted" id="auCopyMsg" role="status"></span></div>' +
         '<form id="authForm">' +
         field('auCode', 'Mã cấp phép của HAK (HAKA4…)') +
         '<div class="mb-2"><label class="form-label" for="auSetup">File .haksetup do HAK cấp</label><input class="form-control" id="auSetup" type="file" accept=".haksetup,.json,application/json"></div>' +
@@ -618,6 +619,7 @@
         backButton
     );
     $('#auBack').addEventListener('click', screenLogin);
+    $('#auCopy').addEventListener('click', () => HAK.License.copyText($('#auReq'), $('#auCopyMsg')));
     formHandler($('#authForm'), async () => {
       checkAttempts();
       const password = newPassword($('#authForm'));

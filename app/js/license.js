@@ -207,6 +207,27 @@
     return storedTaxes().includes(tax) ? '' : mismatchReason(tax, company.TenCty);
   }
 
+  /**
+   * Trả lý do (chuỗi) nếu ghi danh sách công ty `list` (của bản sao lưu / gói cấu hình) vào máy này làm app bị chặn ở lần mở sau;
+   * trả '' nếu được phép. Máy chưa có giấy phép, hoặc danh sách trống thì không chặn.
+   */
+  function restoreGuard(list, what) {
+    const st = state();
+    if (!st.active || !Array.isArray(list) || !list.length) return '';
+    if (list.some((c) => normTax(c && c.tax) === st.active.tax)) return '';
+    const names = list.map((c) => ((c && (c.short || c.name)) || '?') + ' (MST ' + (normTax(c && c.tax) || 'chưa có') + ')').join('; ');
+    return (
+      (what || 'Dữ liệu') +
+      ' này thuộc công ty khác: ' +
+      names +
+      '. Máy này có giấy phép của ' +
+      st.active.name +
+      ' (MST ' +
+      st.active.tax +
+      '), nên không ghi đè cấu hình công ty — nếu làm vậy app sẽ bị chặn ở lần mở sau. Dùng bản của đúng công ty, hoặc cài lại bằng "Cài mới" với giấy phép của công ty kia.'
+    );
+  }
+
   /* ---------------- Kiểm tra khi mở app ---------------- */
   function enforce(st) {
     const tax = st.active.tax;
@@ -219,7 +240,7 @@
         r.changes
       );
     } catch (e) {
-      return { ok: false, reason: e.message };
+      return { ok: false, reason: e.message, conflict: !!(HAK.Config && HAK.Config.conflict) };
     }
     return { ok: true };
   }
@@ -234,6 +255,17 @@
   /* ---------------- Màn hình ---------------- */
   let gate = null;
   const esc = (s) => (HAK.UI && HAK.UI.esc ? HAK.UI.esc(s) : String(s).replace(/[&<>"']/g, (ch) => '&#' + ch.charCodeAt(0) + ';'));
+  /** Sao chép nội dung ô văn bản; không có quyền clipboard thì chọn sẵn để bấm Ctrl+C. */
+  async function copyText(box, msg) {
+    try {
+      await root.navigator.clipboard.writeText(box.value);
+      msg.textContent = 'Đã sao chép.';
+    } catch (e) {
+      box.focus();
+      box.select();
+      msg.textContent = 'Bấm Ctrl+C để sao chép.';
+    }
+  }
   function show(html) {
     if (!gate) {
       gate = document.createElement('div');
@@ -243,7 +275,7 @@
     }
     document.body.classList.add('auth-locked');
     gate.innerHTML =
-      '<div class="auth-card card"><div class="card-body p-4">' +
+      '<div class="auth-card card" role="dialog" aria-modal="true" aria-label="Giấy phép HAK"><div class="card-body p-4">' +
       '<div class="d-flex align-items-center gap-3 mb-3"><div class="sb-logo">HAK</div><div><div class="fw-bold">GIẤY PHÉP HAK</div><div class="small muted">Quản lý xuất hàng · thông tin công ty lấy từ giấy phép</div></div></div>' +
       html +
       '</div></div>';
@@ -293,9 +325,10 @@
             '<p class="small">' +
             esc(note) +
             ' Gửi mã yêu cầu dưới đây cho HAK, rồi nhập mã cấp phép (HAKA4…) và chọn file .haksetup HAK trả lại.</p>' +
-            '<textarea class="form-control mono mb-2" id="liReq" rows="4" readonly>' +
+            '<textarea class="form-control mono mb-1" id="liReq" rows="4" readonly aria-label="Mã yêu cầu HAK4">' +
             esc(request) +
             '</textarea>' +
+            '<div class="mb-2"><button class="btn btn-sm btn-outline-secondary" id="liCopy" type="button">📋 Sao chép mã yêu cầu</button> <span class="small muted" id="liCopyMsg" role="status"></span></div>' +
             '<form id="liForm">' +
             '<div class="mb-2"><label class="form-label" for="liCode">Mã cấp phép của HAK (HAKA4…)</label><input class="form-control" id="liCode" autocomplete="off"></div>' +
             '<div class="mb-2"><label class="form-label" for="liSetup">File .haksetup do HAK cấp</label><input class="form-control" id="liSetup" type="file" accept=".haksetup,.json,application/json"></div>' +
@@ -307,6 +340,10 @@
         const err = (t) => {
           document.getElementById('liErr').textContent = t || '';
         };
+        document
+          .getElementById('liCopy')
+          .addEventListener('click', () => copyText(document.getElementById('liReq'), document.getElementById('liCopyMsg')));
+        document.getElementById('liCode').focus();
         const cancel = document.getElementById('liCancel');
         if (cancel)
           cancel.addEventListener('click', () => {
@@ -443,6 +480,14 @@
     if (st.active) {
       const r = enforce(st);
       if (r.ok) return warnExpiry(st);
+      if (r.conflict) {
+        // Hai cửa sổ cùng sửa cấu hình: không phải lỗi giấy phép, chỉ cần tải lại.
+        show(
+          '<h5 class="mb-2">Cần tải lại</h5><p role="alert">Cấu hình công ty vừa được thay đổi ở cửa sổ HAK khác. Đóng các cửa sổ HAK khác rồi tải lại trang. Giấy phép và dữ liệu không bị ảnh hưởng.</p><button class="btn btn-primary w-100" id="liReload" type="button">Tải lại</button>'
+        );
+        document.getElementById('liReload').addEventListener('click', () => root.location.reload());
+        return new Promise(() => {});
+      }
       await screenActivate({ mode: 'update', banner: r.reason });
       return;
     }
@@ -498,6 +543,8 @@
 
   HAK.License = {
     KEY,
+    copyText,
+    restoreGuard,
     normTax,
     require,
     companyId,
