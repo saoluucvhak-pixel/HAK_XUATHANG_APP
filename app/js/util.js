@@ -106,6 +106,17 @@
         /^[0-9a-f]{64}$/.test(record.hash) &&
         (record.alg === undefined || (record.alg === 'p2' && Number.isInteger(record.iter) && record.iter > 0 && record.iter <= 1000000));
       if (!validId(raw.profileId) || !Array.isArray(raw.users)) invalid();
+      if (raw.machine !== undefined && !(typeof raw.machine === 'string' && /^[A-Z2-9]{16}$/.test(raw.machine))) invalid();
+      if (
+        raw.reset !== undefined &&
+        !(
+          isPlainObj(raw.reset) &&
+          typeof raw.reset.nonce === 'string' &&
+          /^[A-Z2-9]{12}$/.test(raw.reset.nonce) &&
+          Number.isFinite(raw.reset.at)
+        )
+      )
+        invalid();
       if (raw.mode === 'single' && raw.users.length === 0 && raw.rec === undefined) return raw;
       const account = raw.users[0];
       if (
