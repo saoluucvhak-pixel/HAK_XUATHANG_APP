@@ -161,6 +161,11 @@ async function main() {
       const again = await companiesOf(page);
       assert.equal(again[0].name, NEW_CO.TenCty, 'sửa tay được đưa về theo giấy phép');
       assert.equal(again[0].address, NEW_CO.DiaChi);
+      await page.getByText('Thông tin công ty đã đổi theo giấy phép HAK').waitFor({ timeout: 8000 });
+      assert.ok(
+        (await page.evaluate(() => HAK.Audit.list({ entity: 'company' }))).some((r) => r.action === 'LICENSE_COMPANY_RESTORED'),
+        'ghi nhật ký đưa về giấy phép'
+      );
 
       // 2) Hết hạn: chỉ cảnh báo, vẫn mở được.
       await page.evaluate(() => {
@@ -213,11 +218,27 @@ async function main() {
       wire = await gateRequest(page);
       assert.equal((await state(page)).active, undefined, 'cài mới: giấy phép cũ bị bỏ');
       await submitGrant(page, wire, NEW_CO);
-      await page.getByText('Tích xác nhận thay thông tin công ty').waitFor();
+      const warn = page.locator('#liErr');
+      await warn.getByText('CẢNH BÁO: mã số thuế trong giấy phép (' + NEW_CO.MST).waitFor();
+      assert.match(await warn.textContent(), new RegExp(DH_CO.MST), 'cảnh báo nêu MST công ty cũ trong dữ liệu');
+      assert.match(await warn.textContent(), /Công ty TNHH Công Ty Mới/, 'cảnh báo nêu tên công ty trong giấy phép');
+      assert.match(await page.locator('#liConfirmText').textContent(), /KHÁC công ty cũ trong dữ liệu/);
+      assert.match(
+        await warn.textContent(),
+        /Dữ liệu hiện tại thuộc công ty cũ; cài mới cho công ty trong giấy phép sẽ tách dữ liệu cũ \(không xóa/
+      );
       await page.check('#liConfirm');
       await page.locator('#liForm button[type=submit]').click();
       await pickOrEnter(page);
       assert.equal((await companiesOf(page))[0].tax, NEW_CO.MST);
+      // Không xóa: cấu hình công ty cũ còn một bản sao; việc thay công ty được ghi nhật ký.
+      const prev = await page.evaluate(() => HAK.Store.get('hak.config.v1.prev'));
+      assert.ok(prev && prev.companies.some((c) => c.tax === '4000858740'), 'giữ bản sao danh sách công ty cũ');
+      const replaced = await page.evaluate(() => HAK.Audit.list({ entity: 'company' }));
+      assert.ok(
+        replaced.some((r) => r.action === 'LICENSE_COMPANY_REPLACED'),
+        'ghi nhật ký thay công ty'
+      );
       assert.deepEqual(errors, []);
       await context.close();
     }
@@ -232,6 +253,10 @@ async function main() {
       await submitGrant(page, wire, NEW_CO);
       await page.locator('#liErr').getByText('không khớp dữ liệu công ty lưu trên máy').waitFor();
       assert.equal(await page.locator('#licGate').count(), 1, 'vẫn bị chặn');
+      const msg = await page.locator('#liErr').textContent();
+      assert.match(msg, /CẢNH BÁO/);
+      assert.match(msg, new RegExp(NEW_CO.MST + ' — ' + NEW_CO.TenCty), 'cảnh báo nêu MST và tên của giấy phép');
+      assert.match(msg, /0401447476/, 'cảnh báo nêu các công ty cũ (MST) đang có trong dữ liệu máy');
       await submitGrant(page, wire, DH_CO);
       await pickOrEnter(page);
       const cos = await companiesOf(page);
@@ -289,6 +314,13 @@ async function main() {
       await submitGrant(page, wire2, { ...DH_CO, DiaChi: 'Địa chỉ cập nhật lần 2' });
       await page.locator('#licGate').waitFor({ state: 'detached' });
       assert.equal((await companiesOf(page)).find((c) => c.tax === DH_CO.MST).address, 'Địa chỉ cập nhật lần 2');
+      await page.getByText('Thông tin công ty đã đổi theo giấy phép HAK').waitFor({ timeout: 8000 });
+      const logRows = await page.evaluate(() => HAK.Audit.list({ entity: 'company' }));
+      assert.ok(
+        logRows.some((r) => r.action === 'LICENSE_COMPANY_UPDATED' && /Địa chỉ/.test(r.after)),
+        'ghi nhật ký thay đổi cùng MST'
+      );
+      assert.match(await page.locator('#licenseCard').textContent(), /Lần cập nhật theo giấy phép gần nhất[\s\S]*Địa chỉ/);
       assert.deepEqual(errors, []);
       await context.close();
     }
@@ -309,6 +341,59 @@ async function main() {
       await pickOrEnter(page);
       assert.equal((await state(page)).active.tax, '0401447476-001');
       assert.deepEqual(await page.evaluate(() => HAK.Auth.allowedCompanies()), ['cn']);
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+
+    // 8) Dữ liệu cũ CHƯA có mã số thuế: không nhận âm thầm. Một công ty chưa có MST → hỏi xác nhận rồi mới gán; nhiều công ty không rõ → chặn.
+    {
+      const { context, page, errors } = await newContext(browser);
+      await page.goto(url);
+      await page.evaluate(() => {
+        HAK.Config.data.companies = [
+          { id: 'x1', kind: 'Công ty', name: 'Công ty Chưa Có MST', short: 'CCM', tax: '', address: 'Cũ', rep: 'Người cũ' },
+        ];
+        HAK.Config.save();
+      });
+      await setSeed(page, { id: 'seed-nomst', mode: 'update' });
+      await page.reload();
+      let wire = await gateRequest(page);
+      await submitGrant(page, wire, NEW_CO);
+      const msg = page.locator('#liErr');
+      await msg.getByText('Dữ liệu cũ chưa có mã số thuế').waitFor();
+      assert.match(await msg.textContent(), new RegExp(NEW_CO.MST));
+      assert.match(await msg.textContent(), /Công ty Chưa Có MST|CCM/);
+      assert.equal((await state(page)).active, undefined, 'chưa xác nhận thì chưa kích hoạt');
+      await page.check('#liConfirm');
+      await page.locator('#liForm button[type=submit]').click();
+      await pickOrEnter(page);
+      const cos = await companiesOf(page);
+      assert.equal(cos.length, 1);
+      assert.equal(cos[0].tax, NEW_CO.MST, 'công ty chưa có MST được gán MST theo giấy phép sau khi xác nhận');
+      assert.equal(cos[0].rep, 'Người cũ', 'trường nhập tay vẫn giữ');
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+    {
+      const { context, page, errors } = await newContext(browser);
+      await page.goto(url);
+      await page.evaluate(() => {
+        HAK.Config.data.companies = [
+          { id: 'x1', kind: 'Công ty', name: 'Công ty Một', short: 'M1', tax: '' },
+          { id: 'x2', kind: 'Công ty', name: 'Công ty Hai', short: 'M2', tax: '' },
+        ];
+        HAK.Config.save();
+      });
+      await setSeed(page, { id: 'seed-nomst2', mode: 'update' });
+      await page.reload();
+      const wire = await gateRequest(page);
+      await submitGrant(page, wire, NEW_CO);
+      await page.locator('#liErr').getByText('không biết công ty nào ứng với giấy phép').waitFor();
+      assert.equal(
+        await page.locator('#liConfirmBox').isHidden(),
+        true,
+        'nhiều công ty chưa có MST và không trùng tên: không cho xác nhận'
+      );
       assert.deepEqual(errors, []);
       await context.close();
     }

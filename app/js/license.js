@@ -13,6 +13,7 @@
   'use strict';
   const HAK = (root.HAK = root.HAK || {});
   const KEY = 'hak.license.v1';
+  const PREV_CONFIG_KEY = 'hak.config.v1.prev'; // bản sao danh sách công ty trước khi "Cài mới" thay theo giấy phép
   const A = () => HAK.AuthLicense;
 
   /** MST chuẩn: 10 số, hoặc 10 số-3 số chi nhánh. 13 số liền (0401447476001) đổi thành 0401447476-001 để khớp công cụ cấp phép. */
@@ -85,42 +86,81 @@
       ...f,
     };
   }
-  /** Ghi thông tin công ty từ giấy phép vào cấu hình. mode 'new': chỉ còn công ty của giấy phép. Trả true nếu có thay đổi. */
-  function applyCompany(profile, mode) {
+  const FIELD_LABELS = {
+    name: 'Tên công ty',
+    tax: 'Mã số thuế',
+    address: 'Địa chỉ',
+    phone: 'Số điện thoại',
+    factory: 'Nhà máy',
+    maHs: 'Mã HS',
+  };
+  const changesText = (changes) => changes.map((c) => c.label + ': ' + (c.old || '(trống)') + ' → ' + (c.next || '(trống)')).join('; ');
+  /**
+   * Ghi thông tin công ty từ giấy phép vào cấu hình. mode 'new': chỉ còn công ty của giấy phép (cấu hình công ty cũ được giữ một bản sao
+   * ở khóa hak.config.v1.prev, không xóa). opts.adopt: chỉ số công ty CHƯA có MST được gán MST của giấy phép (sau khi người dùng xác nhận).
+   * Trả { changed, changes } — changes là các trường của công ty đã có bị đổi (cũ → mới) để báo cho người dùng và ghi nhật ký.
+   */
+  function applyCompany(profile, mode, opts) {
     const cfg = HAK.Config;
     const tax = normTax(profile.MST);
     const list = cfg.data.companies;
-    const idx = list.findIndex((c) => normTax(c.tax) === tax);
+    let idx = list.findIndex((c) => normTax(c.tax) === tax);
+    if (idx < 0 && opts && Number.isInteger(opts.adopt) && list[opts.adopt] && !normTax(list[opts.adopt].tax)) idx = opts.adopt;
     const before = JSON.stringify(list);
+    const fields = licensedFields(profile);
     let company;
+    const changes = [];
     if (idx >= 0) {
-      company = Object.assign(list[idx], licensedFields(profile));
+      company = list[idx];
+      for (const [k, v] of Object.entries(fields)) {
+        if ((company[k] || '') !== v) changes.push({ key: k, label: FIELD_LABELS[k] || k, old: company[k] || '', next: v });
+      }
+      Object.assign(company, fields);
     } else if (mode === 'new') {
       company = newCompany(profile);
       list.push(company);
     } else {
       throw new Error('Mã số thuế ' + tax + ' không có trong dữ liệu công ty trên máy.');
     }
-    if (mode === 'new') cfg.data.companies = [company];
-    if (JSON.stringify(cfg.data.companies) === before) return false;
+    if (mode === 'new') {
+      if (list.length && before !== JSON.stringify([company])) {
+        HAK.Store.set(PREV_CONFIG_KEY, { at: Date.now(), tax, companies: JSON.parse(before) }); // bản sao công ty cũ, không xóa
+      }
+      cfg.data.companies = [company];
+    }
+    if (JSON.stringify(cfg.data.companies) === before) return { changed: false, changes: [] };
     if (!cfg.save()) throw new Error('Không lưu được thông tin công ty (có cửa sổ khác vừa thay đổi cấu hình). Hãy tải lại rồi thử lại.');
     try {
       if (HAK.Catalog && HAK.Catalog.syncCompanies) HAK.Catalog.syncCompanies();
     } catch (e) {
       /* bỏ qua */
     }
-    return true;
+    return { changed: true, changes };
   }
-  const mismatchReason = (tax) => {
-    const have = storedTaxes();
-    return (
-      'Mã số thuế trong giấy phép (' +
-      tax +
-      ') không khớp dữ liệu công ty lưu trên máy (' +
-      (have.length ? have.join(', ') : 'chưa có') +
-      '). Nếu đây là máy mới của công ty này, hãy cài lại bằng lựa chọn "Cài mới"; nếu không, nhờ HAK cấp phép lại cho đúng công ty.'
-    );
-  };
+  /** Báo cho người dùng và ghi nhật ký khi thông tin công ty đã có bị đổi theo giấy phép (cùng MST, tên / địa chỉ / SĐT… thay đổi). */
+  function announce(kind, company, changes) {
+    if (!changes.length) return '';
+    const text = changesText(changes);
+    if (HAK.Audit && HAK.Audit.log)
+      HAK.Audit.log({ action: kind, entity: 'company', id: company ? company.id : null, actor: 'Giấy phép HAK', after: text });
+    root.setTimeout(() => {
+      if (HAK.UI && HAK.UI.toast) HAK.UI.toast('Thông tin công ty đã đổi theo giấy phép HAK — ' + text, 'warning');
+    }, 2500);
+    return text;
+  }
+  /** Công ty hiện lưu trên máy (dữ liệu cũ), dạng "Tên viết tắt (MST …)". */
+  const describeStored = () =>
+    companies()
+      .map((c) => (c.short || c.name || '?') + ' (MST ' + (normTax(c.tax) || 'chưa có') + ')')
+      .join('; ') || 'chưa có';
+  /** Cảnh báo khi MST giấy phép khác công ty cũ trong dữ liệu: nêu rõ MST và tên của giấy phép, và các công ty đang lưu trên máy. */
+  const mismatchReason = (tax, name) =>
+    'CẢNH BÁO: mã số thuế trong giấy phép (' +
+    tax +
+    (name ? ' — ' + name : '') +
+    ') KHÁC công ty cũ trong dữ liệu, không khớp dữ liệu công ty lưu trên máy (' +
+    describeStored() +
+    '). Nếu đây là máy mới của công ty này, hãy cài lại bằng lựa chọn "Cài mới"; nếu không, nhờ HAK cấp phép lại cho đúng công ty.';
 
   /* ---------------- Yêu cầu và giấy phép ---------------- */
   /** Tạo yêu cầu HAK4 mới (thay yêu cầu đang chờ) và giữ khóa riêng để giải mã thông tin công ty. */
@@ -164,15 +204,20 @@
             ') không khớp công ty đã kích hoạt trên máy (' +
             st.active.tax +
             '). Nhờ HAK cấp phép lại cho đúng công ty.';
-    return storedTaxes().includes(tax) ? '' : mismatchReason(tax);
+    return storedTaxes().includes(tax) ? '' : mismatchReason(tax, company.TenCty);
   }
 
   /* ---------------- Kiểm tra khi mở app ---------------- */
   function enforce(st) {
     const tax = st.active.tax;
-    if (!storedTaxes().includes(tax)) return { ok: false, reason: mismatchReason(tax) };
+    if (!storedTaxes().includes(tax)) return { ok: false, reason: mismatchReason(tax, st.active.name) };
     try {
-      applyCompany(st.active.company, 'update'); // thông tin công ty luôn theo giấy phép, sửa tay trong app sẽ được đưa về lại
+      const r = applyCompany(st.active.company, 'update'); // thông tin công ty luôn theo giấy phép, sửa tay trong app sẽ được đưa về lại
+      announce(
+        'LICENSE_COMPANY_RESTORED',
+        companies().find((c) => normTax(c.tax) === tax),
+        r.changes
+      );
     } catch (e) {
       return { ok: false, reason: e.message };
     }
@@ -208,7 +253,22 @@
     gate = null;
     document.body.classList.remove('auth-locked');
   }
-  const confirmNeeded = (tax, mode) => mode === 'new' && HAK.Store.get('hak.config.v1', null) !== null && !storedTaxes().includes(tax);
+  /** Máy đã có dữ liệu cũ: cấu hình công ty đã lưu hoặc đã có hồ sơ trong Lưu trữ. */
+  async function hasOldData() {
+    if (HAK.Store.get('hak.config.v1', null) !== null) return true;
+    try {
+      return !!(HAK.Archive && HAK.Archive.list && (await HAK.Archive.list()).length);
+    } catch (e) {
+      return false;
+    }
+  }
+  const replaceWarning = (tax, name) =>
+    'CẢNH BÁO: mã số thuế trong giấy phép (' +
+    tax +
+    (name ? ' — ' + name : '') +
+    ') KHÁC công ty cũ trong dữ liệu trên máy: ' +
+    describeStored() +
+    '. Dữ liệu hiện tại thuộc công ty cũ; cài mới cho công ty trong giấy phép sẽ tách dữ liệu cũ (không xóa: hồ sơ cũ vẫn còn nhưng không hiện, cấu hình công ty cũ được giữ một bản sao). Tiếp tục?';
 
   /** Màn hình nạp giấy phép. opts: { mode: 'new'|'update'|'renew', banner, onCancel }. Trả Promise, xong khi kích hoạt thành công. */
   function screenActivate(opts) {
@@ -239,7 +299,7 @@
             '<form id="liForm">' +
             '<div class="mb-2"><label class="form-label" for="liCode">Mã cấp phép của HAK (HAKA4…)</label><input class="form-control" id="liCode" autocomplete="off"></div>' +
             '<div class="mb-2"><label class="form-label" for="liSetup">File .haksetup do HAK cấp</label><input class="form-control" id="liSetup" type="file" accept=".haksetup,.json,application/json"></div>' +
-            '<div class="form-check mb-2" id="liConfirmBox" hidden><input class="form-check-input" type="checkbox" id="liConfirm"><label class="form-check-label small" for="liConfirm">Máy này đã có dữ liệu của công ty khác. Tôi đồng ý thay thông tin công ty theo giấy phép mới (hồ sơ cũ không bị xóa nhưng không hiện).</label></div>' +
+            '<div class="form-check mb-2" id="liConfirmBox" hidden><input class="form-check-input" type="checkbox" id="liConfirm"><label class="form-check-label small" for="liConfirm" id="liConfirmText"></label></div>' +
             '<div class="text-danger small mb-2" id="liErr" role="status"></div>' +
             '<button class="btn btn-primary w-100" type="submit">Kích hoạt</button></form>' +
             (opts.onCancel ? '<button class="btn btn-link w-100" id="liCancel" type="button">Hủy</button>' : '')
@@ -266,7 +326,50 @@
             if (r.reason) throw new Error(r.reason);
             const tax = normTax(r.grant.company.MST);
             const st = state();
-            if (mode === 'update' && !storedTaxes().includes(tax)) throw new Error(mismatchReason(tax));
+            let adopt = null;
+            const confirm = (text) => {
+              document.getElementById('liConfirmBox').hidden = false;
+              document.getElementById('liConfirmText').textContent = text + ' Tôi đã đọc và đồng ý.';
+              if (!document.getElementById('liConfirm').checked) throw new Error(text + ' Tích xác nhận bên dưới để tiếp tục.');
+            };
+            if (mode === 'update' && !storedTaxes().includes(tax)) {
+              // Dữ liệu cũ chưa có mã số thuế nào: không tự nhận âm thầm; chỉ nhận cho đúng một công ty (duy nhất, hoặc trùng tên) và phải xác nhận.
+              const noTax = companies()
+                .map((c, i) => ({ c, i }))
+                .filter((x) => !normTax(x.c.tax));
+              if (!storedTaxes().length && noTax.length) {
+                const want = r.grant.company.TenCty.trim().toLowerCase();
+                const named = noTax.filter((x) =>
+                  [x.c.name, x.c.short, x.c.cua].some(
+                    (n) =>
+                      String(n || '')
+                        .trim()
+                        .toLowerCase() === want
+                  )
+                );
+                const pick = noTax.length === 1 ? noTax[0] : named.length === 1 ? named[0] : null;
+                if (!pick)
+                  throw new Error(
+                    'Dữ liệu cũ chưa có mã số thuế (' +
+                      describeStored() +
+                      '), không biết công ty nào ứng với giấy phép (' +
+                      tax +
+                      ' — ' +
+                      r.grant.company.TenCty +
+                      '). Hãy nhập mã số thuế cho công ty trong Cài đặt rồi nạp lại, hoặc cài lại bằng "Cài mới".'
+                  );
+                confirm(
+                  'Dữ liệu cũ chưa có mã số thuế: công ty "' +
+                    (pick.c.short || pick.c.name) +
+                    '" sẽ được gán mã số thuế ' +
+                    tax +
+                    ' và thông tin theo giấy phép "' +
+                    r.grant.company.TenCty +
+                    '". Hãy chắc đây đúng là công ty của máy này.'
+                );
+                adopt = pick.i;
+              } else throw new Error(mismatchReason(tax, r.grant.company.TenCty));
+            }
             if (mode === 'renew' && (!st.active || st.active.tax !== tax))
               throw new Error(
                 'Mã số thuế trong giấy phép mới (' +
@@ -275,13 +378,21 @@
                   (st.active ? st.active.tax : '—') +
                   '). Muốn đổi công ty hãy cài lại bằng "Cài mới".'
               );
-            if (confirmNeeded(tax, mode)) {
-              document.getElementById('liConfirmBox').hidden = false;
-              if (!document.getElementById('liConfirm').checked) throw new Error('Tích xác nhận thay thông tin công ty để tiếp tục.');
-            }
-            applyCompany(r.grant.company, mode === 'new' ? 'new' : 'update');
+            if (mode === 'new' && !storedTaxes().includes(tax) && (await hasOldData()))
+              confirm(replaceWarning(tax, r.grant.company.TenCty));
+            const oldCompanies = describeStored();
+            const applied = applyCompany(r.grant.company, mode === 'new' ? 'new' : 'update', { adopt });
+            const applyKind = mode === 'new' ? 'LICENSE_COMPANY_REPLACED' : 'LICENSE_COMPANY_UPDATED';
+            const company = companies().find((c) => normTax(c.tax) === tax);
+            const noticeText =
+              mode === 'new' && !oldCompanies.includes(tax)
+                ? announce(applyKind, company, [
+                    { label: 'Công ty', old: oldCompanies, next: r.grant.company.TenCty + ' (MST ' + tax + ')' },
+                  ])
+                : announce(applyKind, company, applied.changes);
             await consume({
               required: true,
+              ...(noticeText ? { lastChange: { at: Date.now(), text: noticeText } } : {}),
               active: {
                 tax,
                 name: r.grant.company.TenCty,
@@ -369,7 +480,14 @@
       ' · hạn ' +
       esc(fmtDate(a.expiresAt)) +
       (exp ? ' <span class="text-danger">(đã hết hạn)</span>' : '') +
-      '</p><p class="small muted">Thông tin công ty (tên, MST, địa chỉ, SĐT) lấy từ giấy phép. Muốn đổi, xin HAK cấp lại mã và file rồi nạp tại đây.</p>' +
+      '</p><p class="small muted">Thông tin công ty (tên, MST, địa chỉ, SĐT, nhà máy, Mã HS) lấy từ giấy phép. Muốn đổi, xin HAK cấp lại mã và file rồi nạp tại đây.</p>' +
+      (st.lastChange
+        ? '<div class="alert alert-info small" role="status"><b>Lần cập nhật theo giấy phép gần nhất (' +
+          esc(new Date(st.lastChange.at).toLocaleString('vi-VN')) +
+          '):</b> ' +
+          esc(st.lastChange.text) +
+          '</div>'
+        : '') +
       '<button class="btn btn-outline-primary" type="button" id="liRenew">Nạp giấy phép mới</button></div></div>';
     document.getElementById('liRenew').addEventListener('click', () => {
       screenActivate({ mode: 'renew', onCancel: () => {} }).then((ok) => {
