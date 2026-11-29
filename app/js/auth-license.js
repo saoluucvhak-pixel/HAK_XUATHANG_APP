@@ -13,12 +13,15 @@
   const MAX_DAYS = 30; // hạn dùng tối đa của một mã phản hồi
   const PENDING_MS = 7 * 86400000; // yêu cầu chờ tối đa 7 ngày
 
-  const subtle = () => root.crypto && root.crypto.subtle;
+  // Trình duyệt luôn có WebCrypto; Node 18 chưa có crypto.subtle toàn cục nên dự phòng bằng node:crypto (chỉ khi chạy test / công cụ).
+  const webcrypto = () =>
+    root.crypto && root.crypto.subtle ? root.crypto : typeof require === 'function' ? require('node:crypto').webcrypto : root.crypto;
+  const subtle = () => webcrypto().subtle;
   function randomId(n) {
     const out = [];
     const buf = new Uint8Array(64);
     while (out.length < n) {
-      root.crypto.getRandomValues(buf);
+      webcrypto().getRandomValues(buf);
       for (const b of buf) if (b < 224 && out.length < n) out.push(ALPHA[b % 32]); // 224 = 7 × 32: không lệch phân bố
     }
     return out.join('');
