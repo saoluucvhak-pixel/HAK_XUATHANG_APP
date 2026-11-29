@@ -123,6 +123,19 @@
         invalid();
       return raw;
     }
+    // Máy mới nhập gói cấu hình trước khi chọn chế độ sử dụng: chỉ có phạm vi máy trạm, chưa có tài khoản.
+    if (
+      isPlainObj(raw) &&
+      raw.v === undefined &&
+      Array.isArray(raw.users) &&
+      !raw.users.length &&
+      Object.keys(raw).every((k) => k === 'users' || k === 'station') &&
+      isPlainObj(raw.station) &&
+      Array.isArray(raw.station.cos) &&
+      raw.station.cos.length &&
+      raw.station.cos.every((id) => typeof id === 'string' && asId(id) === id)
+    )
+      return raw;
     if (!isPlainObj(raw) || !Array.isArray(raw.users) || !raw.users.length) {
       throw new Error('Dữ liệu tài khoản không hợp lệ (thiếu danh sách tài khoản).');
     }

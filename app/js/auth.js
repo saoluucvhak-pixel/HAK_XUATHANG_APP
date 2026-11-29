@@ -869,8 +869,10 @@
   }
   async function packIn(p) {
     const expected = rawData();
-    const next = { ...data() };
     const cos = packStation(p);
+    // Máy chưa có cấu hình đăng nhập và gói không giới hạn công ty: không ghi bản ghi rỗng.
+    if (!expected && !cos) return null;
+    const next = { ...data() };
     if (cos) next.station = { cos, at: Date.now() };
     else delete next.station;
     await save(expected, next);
