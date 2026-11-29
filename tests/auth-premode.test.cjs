@@ -17,14 +17,3 @@ test('bản ghi chưa chọn chế độ không được mang thêm trường l�
   assert.throws(() => U.validateBackupKey('hak.auth.v1', { users: [], station: { cos: ['hak'] }, rec: {} }));
   assert.throws(() => U.validateBackupKey('hak.auth.v1', { users: [], station: { cos: [42] } }));
 });
-
-test('bản ghi tài khoản: mã máy và yêu cầu khôi phục phải đúng dạng', () => {
-  const base = { v: 2, mode: 'single', profileId: 'u1', users: [] };
-  const L = require('../app/js/auth-license.js');
-  const machine = L.newMachine();
-  const ok = { ...base, machine, reset: { wire: L.createRequest(machine), at: 1 } };
-  assert.doesNotThrow(() => U.validateBackupKey('hak.auth.v1', ok));
-  assert.throws(() => U.validateBackupKey('hak.auth.v1', { ...ok, machine: 'abc' }), /không hợp lệ/);
-  assert.throws(() => U.validateBackupKey('hak.auth.v1', { ...ok, reset: { wire: 'x', at: 1 } }), /không hợp lệ/);
-  assert.throws(() => U.validateBackupKey('hak.auth.v1', { ...ok, reset: { wire: ok.reset.wire } }), /không hợp lệ/);
-});

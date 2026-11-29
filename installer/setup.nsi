@@ -126,6 +126,23 @@ keep_pending_login:
   IfErrors install_failed
 login_configured:
 
+  ; Che do cai dat cho kiem tra giay phep HAK: "new" = cai moi (cong ty trong app lay theo giay phep),
+  ; "update" = cap nhat ban da co (doi chieu ma so thue giay phep voi du lieu tren may). Ban dau tien luon la "new".
+  StrCpy $7 "new"
+  IfFileExists "$INSTDIR\index.html" 0 mode_write
+  StrCpy $7 "update"
+  IfSilent mode_write
+  MessageBox MB_YESNO|MB_ICONQUESTION "Da co ban cai dat HAK tren may nay.$\r$\n$\r$\nCo (Yes): CAP NHAT - giu thong tin cong ty, doi chieu ma so thue cua giay phep voi du lieu tren may.$\r$\nKhong (No): CAI MOI - thong tin cong ty lay dung theo giay phep moi." IDYES mode_write
+  StrCpy $7 "new"
+mode_write:
+  System::Call 'kernel32::GetCurrentProcessId() i .r9'
+  System::Call 'kernel32::GetTickCount() i .r8'
+  FileOpen $0 "$StageDir\js\install-mode.js" w
+  IfErrors install_failed
+  FileWrite $0 'window.HAK_INSTALL_MODE = {"id":"$9-$8","mode":"$7"};'
+  FileClose $0
+  IfErrors install_failed
+
   ; Extract the whole payload first. Never overwrite a live installation file by file.
   ; Keep the complete previous directory (including any user-added files) for recovery.
   SetOutPath "$TEMP"

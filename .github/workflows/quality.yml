@@ -77,6 +77,8 @@ jobs:
       - run: node tools/e2e-sqlite.cjs tools/e2e-login-modes.cjs
       - run: node tools/e2e-license-reset.cjs
       - run: node tools/e2e-sqlite.cjs tools/e2e-license-reset.cjs
+      - run: node tools/e2e-license-company.cjs
+      - run: node tools/e2e-sqlite.cjs tools/e2e-license-company.cjs
       - run: npm run e2e:import-warn   # nhập tờ khai / khai bổ sung từ Excel: ô dạng ngoặc "(1.200)" được cảnh báo (quy tắc 28), nhập lại không trùng
       - run: node tools/e2e-sqlite.cjs tools/e2e-import-warn.cjs
       - run: npm run e2e:import-hostile   # bản sao lưu độc (XSS trong meta hồ sơ, chứng từ, đợt Excel; khóa lạ; cấu hình hỏng): không kích hoạt script, không ghi khóa lạ

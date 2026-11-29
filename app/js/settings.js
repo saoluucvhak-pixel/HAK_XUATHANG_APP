@@ -121,7 +121,15 @@
                 .map((o) => '<option value="' + esc(o[0]) + '"' + (o[0] === val ? ' selected' : '') + '>' + esc(o[1]) + '</option>')
                 .join('') +
               '</select>'
-            : '<input class="form-control" id="' + id + '" value="' + esc(val) + '" placeholder="' + esc(f.ph || '') + '">';
+            : '<input class="form-control" id="' +
+              id +
+              '" value="' +
+              esc(val) +
+              '" placeholder="' +
+              esc(f.ph || '') +
+              '"' +
+              (f.ro ? ' readonly' : '') +
+              '>';
         return (
           '<div class="col-md-' +
           (f.col || 6) +
@@ -259,6 +267,12 @@
         value: k === 'cua' ? (isNew ? '' : C().companyAttr(c, 'cua')) : c[k] || '',
         req: k === 'name' || k === 'short',
       };
+      if (!isNew && licensedCompany(c) && HAK.License.lockedKeys().includes(k)) {
+        // Trường trùng với công cụ cấp phép: lấy theo giấy phép, chỉ đọc; muốn đổi phải xin cấp lại mã và file.
+        f.ro = true;
+        f.value = HAK.License.licensedFields(HAK.License.state().active.company)[k];
+        f.help = 'Lấy từ giấy phép HAK. Muốn đổi, xin HAK cấp lại mã và file rồi nạp ở tab Tài khoản.';
+      }
       if (k === 'kind')
         Object.assign(f, {
           type: 'select',
@@ -291,6 +305,8 @@
       const errors = [],
         warnings = [],
         others = C().data.companies.filter((x, j) => j !== i);
+      const lockErrors = HAK.License ? HAK.License.guardCompanyEdit({ isNew, company: c, values: v }) : [];
+      if (lockErrors.length) return { errors: lockErrors };
       if (!v.name) errors.push('Nhập tên công ty.');
       if (!v.short) errors.push('Nhập tên viết tắt.');
       else if (others.some((x) => norm(x.short) === norm(v.short))) errors.push('Tên viết tắt "' + v.short + '" đã có ở công ty khác.');
@@ -315,6 +331,8 @@
       return {};
     });
   }
+  const licensedCompany = (c) =>
+    !!(HAK.License && HAK.License.state().active && HAK.License.normTax(c.tax) === HAK.License.state().active.tax);
   function renderCompanies() {
     $('#companyList').innerHTML =
       '<div class="tbl-wrap" style="max-height:none"><table class="table align-middle mb-0 set-tbl"><thead><tr><th>Tên viết tắt</th><th style="min-width:200px">Tên công ty</th><th>Loại</th><th>Mã số thuế</th><th>Kho xuất mặc định</th><th>Người đại diện</th><th></th></tr></thead><tbody>' +
@@ -347,6 +365,10 @@
       b.addEventListener('click', () => {
         const i = +b.dataset.coDel,
           c = C().data.companies[i];
+        if (HAK.License && !HAK.License.canDeleteCompany(c)) {
+          toast('Công ty này lấy từ giấy phép HAK nên không xóa trong app.', 'warning');
+          return;
+        }
         onDelete(
           b,
           () => companyUsage(c.id),

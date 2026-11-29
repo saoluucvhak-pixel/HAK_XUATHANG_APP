@@ -7,6 +7,7 @@ const { generateIssuer, issue } = require('./license-issuer-sim.cjs');
 
 const url = process.env.HAK_APP_URL || pathToFileURL(path.resolve(__dirname, '../app/index.html')).href;
 const issuer = generateIssuer();
+const company = { TenCty: 'Công ty TNHH Hoàng Anh Khôi', DiaChi: 'Đà Nẵng', MST: '0401447476', SDT: '0911749449' }; // MST có trong dữ liệu mặc định của máy
 const name = 'nguoidung';
 const oldPassword = 'matkhau123';
 const newPassword = 'matkhau-moi-456';
@@ -76,23 +77,41 @@ async function main() {
 
     // 2) Có khóa: yêu cầu đúng định dạng HTML cấp phép; mã sai / thiếu file / khóa giả bị từ chối; mật khẩu cũ vẫn dùng được.
     await toLogin(page);
-    const request = await openLicense(page);
+    let request = await openLicense(page);
     const parsed = JSON.parse(Buffer.from(request.slice(5), 'base64url').toString('utf8'));
     assert.equal(parsed.product, 'com.hakgroup.xuathang');
     assert.equal(Buffer.from(parsed.machine, 'base64url').length, 16);
     assert.equal(Buffer.from(parsed.nonce, 'base64url').length, 16);
     assert.equal(Buffer.from(parsed.key, 'base64url').length, 32);
-    const good = issue({ privateKey: issuer.privateKey, wire: request });
+    let good = issue({ privateKey: issuer.privateKey, wire: request, company });
     await fillReset(page, 'HAKA4.AAAA', good.setup, newPassword);
     await page.getByText('Mã cấp phép không đúng định dạng').waitFor();
     await fillReset(page, good.code, null, newPassword);
     await page.getByText('Chọn file .haksetup').waitFor();
-    const fake = issue({ privateKey: generateIssuer().privateKey, wire: request });
+    const fake = issue({ privateKey: generateIssuer().privateKey, wire: request, company });
     await fillReset(page, fake.code, fake.setup, newPassword);
     await page.getByText('Mã cấp phép không khớp').waitFor();
+    const otherTax = issue({ privateKey: issuer.privateKey, wire: request, company: { ...company, MST: '3300123456' } });
+    await fillReset(page, otherTax.code, otherTax.setup, newPassword);
+    await page.getByText('không khớp dữ liệu công ty lưu trên máy').waitFor();
+    // Mở lại màn hình khôi phục (như người dùng thật): bộ đếm nhập sai về 0, yêu cầu mới thay yêu cầu cũ.
+    const oldRequest = request;
+    await toLogin(page);
+    request = await openLicense(page);
+    assert.notEqual(request, oldRequest, 'mỗi lần mở màn hình tạo yêu cầu mới');
+    good = issue({ privateKey: issuer.privateKey, wire: request, company });
+    await fillReset(page, good.code, null, newPassword);
+    await page.getByText('Chọn file .haksetup').waitFor();
+    const stale = issue({ privateKey: issuer.privateKey, wire: oldRequest, company }); // giấy phép của yêu cầu cũ
+    await fillReset(page, stale.code, stale.setup, newPassword);
+    await page.getByText('Mã cấp phép không khớp').waitFor();
+    const noCompany = issue({ privateKey: issuer.privateKey, wire: request });
+    await fillReset(page, noCompany.code, noCompany.setup, newPassword);
+    await page.getByText('không có thông tin công ty hợp lệ').waitFor();
     const expired = issue({
       privateKey: issuer.privateKey,
       wire: request,
+      company,
       issuedAt: Math.floor(Date.now() / 1000) - 7200,
       expiresAt: Math.floor(Date.now() / 1000) - 3600,
     });
@@ -109,6 +128,11 @@ async function main() {
     assert.notEqual(after.users[0].hash, before.users[0].hash);
     assert.deepEqual(after.rec, before.rec);
     assert.equal(after.reset, undefined, 'yêu cầu đã dùng phải bị bỏ');
+    assert.equal(
+      (await page.evaluate(() => HAK.License.state())).pending,
+      undefined,
+      'yêu cầu đã dùng phải bị bỏ khỏi trạng thái giấy phép'
+    );
     const log = await page.evaluate(() => HAK.Audit.list({ entity: 'auth' }));
     assert.ok(
       log.some((r) => r.action === 'AUTH_RESET_BY_LICENSE' && r.actor === 'nguoidung'),

@@ -1,0 +1,308 @@
+// Giấy phép HAK gắn với công ty: cài mới / cập nhật, đối chiếu mã số thuế khi mở app, hết hạn, khóa chỉnh sửa, cài lại.
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { chromium } = require('playwright');
+const { generateIssuer, issue } = require('./license-issuer-sim.cjs');
+
+const url = process.env.HAK_APP_URL || pathToFileURL(path.resolve(__dirname, '../app/index.html')).href;
+const issuer = generateIssuer();
+const HAK_CO = { TenCty: 'Công ty TNHH Hoàng Anh Khôi', DiaChi: 'Địa chỉ mới theo giấy phép', MST: '0401447476', SDT: '0911000111' };
+const DH_CO = {
+  TenCty: 'Công ty TNHH SX-TM-DV Đại Hiệp',
+  DiaChi: 'Địa chỉ Đại Hiệp mới',
+  MST: '4000858740',
+  SDT: '02353000000',
+  NhaMay: 'Nhà máy Đại Hiệp (theo giấy phép)',
+};
+const NEW_CO = { TenCty: 'Công ty TNHH Công Ty Mới', DiaChi: '9 Đường Mới, Đà Nẵng', MST: '3300123456', SDT: '0905123456' };
+
+const state = (page) => page.evaluate(() => HAK.License.state());
+// Chế độ cài đặt giả lập được truyền qua window.name: giữ nguyên qua lần tải lại của cùng tab (localStorage của file:// không ổn định).
+const setSeed = (page, seed) => page.evaluate((s) => (window.name = 'e2e-seed:' + JSON.stringify(s)), seed);
+
+async function newContext(browser) {
+  const context = await browser.newContext();
+  // Khóa công khai và chế độ cài đặt đặt trước khi script của app chạy (install-mode.js / recovery-key.js sẽ không ghi đè được).
+  await context.addInitScript((pub) => {
+    const raw = window.name.startsWith('e2e-seed:') ? window.name.slice(9) : null;
+    const def = (k, v) => {
+      try {
+        Object.defineProperty(window, k, { value: v, writable: false, configurable: false });
+      } catch (e) {
+        /* đã đặt */
+      }
+    };
+    def('HAK_RECOVERY_PUB', pub);
+    if (raw) def('HAK_INSTALL_MODE', JSON.parse(raw));
+  }, issuer.pub);
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  return { context, page, errors };
+}
+async function gateRequest(page) {
+  await page.locator('#licGate #liReq').waitFor();
+  return (await page.locator('#liReq').inputValue()).trim();
+}
+async function submitGrant(page, wire, company, extra) {
+  const g = issue({ privateKey: issuer.privateKey, wire, company, ...extra });
+  await page.fill('#liCode', g.code);
+  await page.setInputFiles('#liSetup', {
+    name: 'HAK-CaiDat.haksetup',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(g.setup)),
+  });
+  await page.locator('#liForm button[type=submit]').click();
+  return g;
+}
+async function pickSingle(page) {
+  await page.locator('#auSingle').waitFor();
+  await page.click('#auSingle');
+}
+async function enterApp(page) {
+  await page.waitForFunction(
+    () => document.querySelector('#auCos button') || (!document.querySelector('#authGate') && !document.querySelector('#licGate'))
+  );
+  const company = page.locator('#auCos button').first();
+  if (await company.isVisible()) await company.click();
+  await page.locator('#authGate').waitFor({ state: 'hidden' });
+}
+const companiesOf = (page) =>
+  page.evaluate(() =>
+    HAK.Config.data.companies.map((c) => ({
+      id: c.id,
+      tax: c.tax,
+      name: c.name,
+      address: c.address,
+      phone: c.phone,
+      factory: c.factory,
+      rep: c.rep,
+      email: c.email,
+    }))
+  );
+
+async function main() {
+  const browser = await chromium.launch(
+    process.env.HAK_CHROMIUM ? { executablePath: process.env.HAK_CHROMIUM, args: ['--no-sandbox'] } : {}
+  );
+  try {
+    // 1) CÀI MỚI: công ty trong app = công ty trong giấy phép; khóa chỉnh sửa; mở lại không hỏi lại; sửa tay bị đưa về giấy phép.
+    {
+      const { context, page, errors } = await newContext(browser);
+      await page.goto(url);
+      await setSeed(page, { id: 'seed-1', mode: 'new' });
+      await page.reload();
+      const wire = await gateRequest(page);
+      assert.equal(JSON.parse(Buffer.from(wire.slice(5), 'base64url').toString()).product, 'com.hakgroup.xuathang');
+      await page.fill('#liCode', 'HAKA4.AAAA');
+      await page.locator('#liForm button[type=submit]').click();
+      await page.getByText('Chọn file .haksetup').waitFor();
+      await submitGrant(page, wire, { TenCty: 'Thiếu MST', MST: '' });
+      await page.getByText('không có thông tin công ty hợp lệ').waitFor();
+      await submitGrant(page, wire, NEW_CO);
+      await pickSingle(page);
+      await enterApp(page);
+      const cos = await companiesOf(page);
+      assert.equal(cos.length, 1, 'cài mới: chỉ còn công ty của giấy phép');
+      assert.equal(cos[0].tax, NEW_CO.MST);
+      assert.equal(cos[0].name, NEW_CO.TenCty);
+      assert.equal(cos[0].address, NEW_CO.DiaChi);
+      assert.equal(cos[0].phone, NEW_CO.SDT);
+      const st = await state(page);
+      assert.equal(st.active.tax, NEW_CO.MST);
+      assert.equal(st.pending, undefined, 'yêu cầu đã dùng bị bỏ');
+      // Khóa: không thêm / xóa công ty, sửa tên-MST-địa chỉ-SĐT bị đưa về giấy phép.
+      const guard = await page.evaluate(() => {
+        const c = HAK.Config.data.companies[0];
+        const values = {
+          name: 'Tên sửa tay',
+          tax: '0000000000',
+          address: 'x',
+          phone: '1',
+          rep: 'Người mới',
+          factory: 'Nhà máy sửa tay',
+          email: 'a@b.vn',
+        };
+        return {
+          addErrors: HAK.License.guardCompanyEdit({ isNew: true }),
+          editErrors: HAK.License.guardCompanyEdit({ isNew: false, company: c, values }),
+          values,
+          canDelete: HAK.License.canDeleteCompany(c),
+          locked: HAK.License.lockedKeys(),
+        };
+      });
+      assert.equal(guard.addErrors.length, 1);
+      assert.deepEqual(guard.editErrors, []);
+      assert.equal(guard.values.name, NEW_CO.TenCty);
+      assert.equal(guard.values.tax, NEW_CO.MST);
+      assert.equal(guard.values.rep, 'Người mới', 'trường ngoài giấy phép vẫn sửa được');
+      assert.equal(guard.values.email, 'a@b.vn', 'trường ngoài giấy phép vẫn sửa được');
+      assert.equal(guard.values.factory, 'Nhà máy sửa tay', 'HTML để trống nhà máy → không khóa, sửa tay được');
+      assert.deepEqual(guard.locked.sort(), ['address', 'name', 'phone', 'tax'], 'chỉ khóa các trường trùng và có giá trị trong giấy phép');
+      assert.equal(guard.canDelete, false);
+      await page.evaluate(() => {
+        HAK.Config.data.companies[0].name = 'Tên sửa tay';
+        HAK.Config.data.companies[0].address = 'Địa chỉ sửa tay';
+        HAK.Config.save();
+      });
+      await page.reload(); // cùng bộ cài (cùng seed) → không hỏi lại giấy phép
+      await pickOrEnter(page);
+      assert.equal(await page.locator('#licGate').count(), 0);
+      const again = await companiesOf(page);
+      assert.equal(again[0].name, NEW_CO.TenCty, 'sửa tay được đưa về theo giấy phép');
+      assert.equal(again[0].address, NEW_CO.DiaChi);
+
+      // 2) Hết hạn: chỉ cảnh báo, vẫn mở được.
+      await page.evaluate(() => {
+        const s = HAK.License.state();
+        s.active.expiresAt = Math.floor(Date.now() / 1000) - 3600;
+        HAK.Store.set(HAK.License.KEY, s);
+      });
+      await page.reload();
+      await pickOrEnter(page);
+      await page.getByText('Giấy phép HAK đã hết hạn').waitFor({ timeout: 8000 });
+      assert.equal(await page.locator('#licGate').count(), 0, 'hết hạn không khóa app');
+
+      // 3) LỆCH MST khi mở app (dữ liệu bị đổi sang công ty khác): chặn, nêu lý do, không sửa dữ liệu; nạp giấy phép đúng thì mở lại.
+      await page.evaluate(() => {
+        const c = HAK.Store.get('hak.config.v1');
+        c.companies = c.companies.map((x) => ({ ...x, tax: '3300999999' }));
+        HAK.Store.set('hak.config.v1', c);
+      });
+      await page.reload();
+      const wire2 = await gateRequest(page);
+      await page.getByText('không khớp dữ liệu công ty lưu trên máy').waitFor();
+      assert.equal(
+        await page.evaluate(() => HAK.Store.get('hak.config.v1').companies[0].tax),
+        '3300999999',
+        'dữ liệu máy không bị sửa khi chặn'
+      );
+      await submitGrant(page, wire2, NEW_CO); // giấy phép vẫn là MST cũ → vẫn lệch
+      await page.locator('#liErr').getByText('không khớp dữ liệu công ty lưu trên máy').waitFor();
+      await submitGrant(page, wire2, { ...NEW_CO, MST: '3300999999', TenCty: 'Công ty Khác' });
+      await pickOrEnter(page);
+      assert.equal((await state(page)).active.tax, '3300999999');
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+
+    // 4) CÀI LẠI "cài mới" trên máy đã kích hoạt: bỏ giấy phép cũ, nạp giấy phép mới; máy có dữ liệu công ty khác phải tích xác nhận.
+    {
+      const { context, page, errors } = await newContext(browser);
+      await page.goto(url);
+      await setSeed(page, { id: 'seed-a', mode: 'new' });
+      await page.reload();
+      let wire = await gateRequest(page);
+      await submitGrant(page, wire, DH_CO);
+      await pickSingle(page);
+      await enterApp(page);
+      assert.equal((await state(page)).active.tax, DH_CO.MST);
+      await page.evaluate(() => HAK.Config.save()); // máy đã có cấu hình lưu
+      await setSeed(page, { id: 'seed-b', mode: 'new' });
+      await page.reload();
+      wire = await gateRequest(page);
+      assert.equal((await state(page)).active, undefined, 'cài mới: giấy phép cũ bị bỏ');
+      await submitGrant(page, wire, NEW_CO);
+      await page.getByText('Tích xác nhận thay thông tin công ty').waitFor();
+      await page.check('#liConfirm');
+      await page.locator('#liForm button[type=submit]').click();
+      await pickOrEnter(page);
+      assert.equal((await companiesOf(page))[0].tax, NEW_CO.MST);
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+
+    // 5) CẬP NHẬT trên máy có sẵn 4 công ty mặc định: MST không có trong dữ liệu → chặn; có → kích hoạt, chỉ làm công ty đó.
+    {
+      const { context, page, errors } = await newContext(browser);
+      await page.goto(url);
+      await setSeed(page, { id: 'seed-u', mode: 'update' });
+      await page.reload();
+      const wire = await gateRequest(page);
+      await submitGrant(page, wire, NEW_CO);
+      await page.locator('#liErr').getByText('không khớp dữ liệu công ty lưu trên máy').waitFor();
+      assert.equal(await page.locator('#licGate').count(), 1, 'vẫn bị chặn');
+      await submitGrant(page, wire, DH_CO);
+      await pickOrEnter(page);
+      const cos = await companiesOf(page);
+      assert.equal(cos.length, 4, 'cập nhật: giữ nguyên các công ty khác trong dữ liệu');
+      const dh = cos.find((c) => c.tax === DH_CO.MST);
+      assert.equal(dh.address, DH_CO.DiaChi);
+      assert.equal(dh.phone, DH_CO.SDT);
+      assert.deepEqual(await page.evaluate(() => HAK.Auth.allowedCompanies()), [dh.id], 'chỉ làm công ty của giấy phép');
+      assert.equal(dh.factory, DH_CO.NhaMay, 'nhà máy có trong giấy phép → lấy theo giấy phép');
+      // Form công ty trong Cài đặt: ô trùng với HTML cấp phép khóa (chỉ đọc), ô còn lại sửa tay và lưu tay được.
+      await page.evaluate(() => {
+        location.hash = '#/settings';
+      });
+      await page.locator('#companyList tr', { hasText: 'Đại Hiệp' }).locator('[data-co-edit]').click();
+      for (const k of ['name', 'tax', 'address', 'phone', 'factory'])
+        assert.equal(await page.locator('#sf-' + k).getAttribute('readonly'), '', 'ô ' + k + ' phải khóa theo giấy phép');
+      for (const k of ['short', 'rep', 'position', 'email', 'cua'])
+        assert.equal(await page.locator('#sf-' + k).getAttribute('readonly'), null, 'ô ' + k + ' sửa tay được');
+      assert.equal(await page.locator('#sf-address').inputValue(), DH_CO.DiaChi);
+      await page.fill('#sf-rep', 'Người đại diện nhập tay');
+      await page.fill('#sf-email', 'nhaptay@example.vn');
+      await page.click('#setModalSave');
+      await page.locator('#setModal').waitFor({ state: 'hidden' });
+      const edited = (await companiesOf(page)).find((c) => c.tax === DH_CO.MST);
+      assert.equal(edited.rep, 'Người đại diện nhập tay');
+      assert.equal(edited.email, 'nhaptay@example.vn');
+      assert.equal(edited.address, DH_CO.DiaChi, 'ô khóa vẫn theo giấy phép');
+      await page.reload(); // mở lại: phần sửa tay còn, phần theo giấy phép vẫn đúng
+      await pickOrEnter(page);
+      const reopened = (await companiesOf(page)).find((c) => c.tax === DH_CO.MST);
+      assert.equal(reopened.rep, 'Người đại diện nhập tay');
+      assert.equal(reopened.address, DH_CO.DiaChi);
+      // Nạp giấy phép mới cho cùng công ty (đổi thông tin) ở tab Tài khoản.
+      await page.evaluate(() => {
+        location.hash = '#/settings';
+      });
+      await page.locator('[data-bs-target="#tab-account"]').click();
+      await page.locator('#liRenew').click();
+      const wire2 = await gateRequest(page);
+      await submitGrant(page, wire2, { ...DH_CO, MST: '3300123456' });
+      await page.getByText('khác công ty đang dùng').waitFor();
+      await submitGrant(page, wire2, { ...DH_CO, DiaChi: 'Địa chỉ cập nhật lần 2' });
+      await page.locator('#licGate').waitFor({ state: 'detached' });
+      assert.equal((await companiesOf(page)).find((c) => c.tax === DH_CO.MST).address, 'Địa chỉ cập nhật lần 2');
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+
+    // 6) Bản chạy trực tiếp (không bộ cài, chưa kích hoạt): không bị chặn.
+    {
+      const { context, page, errors } = await newContext(browser);
+      await page.goto(url);
+      await pickSingle(page);
+      await enterApp(page);
+      assert.equal(await page.locator('#licGate').count(), 0);
+      assert.equal((await state(page)).active, undefined);
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+  } finally {
+    await browser.close();
+  }
+}
+async function pickOrEnter(page) {
+  await page.waitForFunction(
+    () =>
+      document.querySelector('#auSingle') ||
+      document.querySelector('#auCos button') ||
+      (!document.querySelector('#authGate') && !document.querySelector('#licGate'))
+  );
+  if (await page.locator('#auSingle').count()) await page.click('#auSingle');
+  await enterApp(page);
+}
+main().then(
+  () =>
+    console.log(
+      'Giấy phép gắn công ty đạt: cài mới, cập nhật, lệch MST bị chặn, hết hạn chỉ cảnh báo, khóa chỉnh sửa, cài lại, nạp giấy phép mới.'
+    ),
+  (e) => {
+    console.error(e);
+    process.exit(1);
+  }
+);

@@ -1,23 +1,50 @@
-# Khôi phục mật khẩu tài khoản bằng giấy phép HAK
+# Giấy phép HAK: thông tin công ty và khôi phục mật khẩu
 
-Dùng khi người dùng ở chế độ đăng nhập quên mật khẩu **và** mất mã khôi phục. Dùng chung công cụ HTML "Quản trị giấy phép HAK" (không cần sửa HTML); app báo mã ứng dụng `com.hakgroup.xuathang`.
+App dùng chung công cụ HTML "Quản trị giấy phép HAK" (bản đã vá cho XUATHANG, xem mục "Công cụ cấp phép"). Mã ứng dụng là `com.hakgroup.xuathang`. **Một giấy phép = một công ty (một mã số thuế).**
 
-## Luồng
-1. Màn đăng nhập → **Quên mật khẩu?** → **Khôi phục bằng giấy phép HAK**. App tạo yêu cầu `HAK4.…` (mỗi lần mở là một yêu cầu mới, yêu cầu cũ hết tác dụng) và hiện mã.
-2. Người dùng gửi mã yêu cầu cho HAK. HAK dán vào HTML cấp phép, kiểm tra **Ứng dụng** = `com.hakgroup.xuathang`, chọn ngày hết hạn, bấm **Tạo mã và file HAK**, gửi lại mã `HAKA4.…` và file `.haksetup`.
-3. Người dùng nhập mã `HAKA4.…`, chọn file `.haksetup` và mật khẩu mới. App kiểm tra: chữ ký Ed25519 của HAK trên mã và trên file, file thuộc đúng yêu cầu đang chờ, yêu cầu còn chờ (tối đa 7 ngày), đúng ứng dụng và đúng mã máy của bản cài, giấy phép còn hạn (`expiresAt`). Hợp lệ thì đặt mật khẩu mới, ghi nhật ký `AUTH_RESET_BY_LICENSE`, giữ nguyên tài khoản, dữ liệu và mã khôi phục. Cặp mã và file đã dùng không dùng lại được.
+## Thông tin công ty lấy từ giấy phép
+Đối chiếu trường giữa công cụ cấp phép (HTML) và công ty trong app:
+
+| HTML cấp phép | Công ty trong app | Cách xử lý |
+|---|---|---|
+| Tên công ty (`TenCty`) | Tên công ty (`name`) | Trùng: lấy theo giấy phép, **khóa** |
+| Mã số thuế (`MST`) | Mã số thuế (`tax`) | Trùng: lấy theo giấy phép, **khóa** |
+| Địa chỉ công ty (`DiaChi`) | Địa chỉ (`address`) | Trùng: lấy theo giấy phép, **khóa** |
+| Số điện thoại (`SDT`) | Số điện thoại (`phone`) | Trùng: lấy theo giấy phép, **khóa** |
+| Nhà máy (`NhaMay`) | Nhà máy (`factory`) | Trùng: lấy theo giấy phép, **khóa** |
+| (không có) | Tên viết tắt, loại, người đại diện, xưng hô, chức vụ, email, tên ghi trên chứng từ, kho xuất mặc định | Sửa tay, lưu tay như bình thường |
+| Mã HS, địa chỉ thu mua, link Google Sheets… | (không có chỗ tương ứng) | Bỏ qua |
+
+- Trường trùng mà HTML để trống thì không ghi đè và không khóa (sửa tay được).
+- Sửa trường bị khóa phải xin HAK cấp lại mã `HAKA4` và file `.haksetup` rồi nạp lại (Cài đặt → Tài khoản → Giấy phép HAK → Nạp giấy phép mới, cùng mã số thuế). Trong form Sửa công ty các ô khóa chỉ đọc; app cũng đưa các ô này về đúng giấy phép mỗi lần mở.
+- Không thêm, không xóa công ty được cấp phép trong app. App chỉ làm việc với công ty của giấy phép; công ty khác trong dữ liệu không hiện.
+
+## Bộ cài: Cài mới hay Cập nhật
+Bộ cài ghi `js/install-mode.js`:
+- **Cài mới** (máy chưa có bản cài, hoặc chọn "Không" khi bộ cài hỏi trên máy đã có bản cài): giấy phép cũ bị bỏ; lần mở app đầu tiên yêu cầu nạp giấy phép, rồi công ty trong app đúng như giấy phép. Máy đã có dữ liệu công ty khác phải tích xác nhận trước khi thay.
+- **Cập nhật** (chọn "Có", hoặc cài ở chế độ im lặng trên máy đã có bản cài): giữ giấy phép đang dùng. Nếu chưa kích hoạt, mã số thuế trong giấy phép phải trùng một công ty trong dữ liệu máy; không trùng thì chặn và nêu rõ lý do.
+
+## Kiểm tra mỗi lần mở app
+- Mã số thuế của giấy phép phải có trong dữ liệu công ty lưu trên máy. Lệch (copy dữ liệu sang máy khác, khôi phục sao lưu của công ty khác…) thì **không mở app**, hiện lý do và yêu cầu nạp giấy phép đúng; dữ liệu trên máy không bị sửa hay xóa.
+- Giấy phép hết hạn: chỉ cảnh báo (14 ngày trước hạn và sau khi hết hạn), app vẫn dùng được.
+- Chỉ bật khi có bộ cài hoặc máy đã kích hoạt; bản chạy trực tiếp / thử nghiệm không bị chặn.
+- Trạng thái giấy phép gắn với máy (mã máy, khóa giải mã, giấy phép đang dùng) nên **không** nằm trong sao lưu và không bị khôi phục ghi đè.
+
+## Khôi phục mật khẩu bằng giấy phép
+1. Màn đăng nhập → **Quên mật khẩu?** → **Khôi phục bằng giấy phép HAK**. App tạo yêu cầu `HAK4.…` (mỗi lần mở là một yêu cầu mới) và hiện mã.
+2. Gửi mã cho HAK. HAK dán vào HTML cấp phép, kiểm tra **Ứng dụng** = `com.hakgroup.xuathang`, nhập thông tin công ty, chọn hạn, bấm **Tạo mã và file HAK**, gửi lại mã `HAKA4.…` và file `.haksetup`.
+3. Nhập mã và chọn file, đặt mật khẩu mới. App kiểm tra chữ ký Ed25519 của HAK trên mã và file, file đúng yêu cầu đang chờ (tối đa 7 ngày), đúng ứng dụng và máy, còn hạn, và **mã số thuế trong giấy phép khớp công ty đã kích hoạt (hoặc dữ liệu trên máy)**; lệch thì từ chối và nêu lý do. Hợp lệ thì đặt mật khẩu mới, ghi nhật ký `AUTH_RESET_BY_LICENSE`, giữ nguyên tài khoản, dữ liệu, mã khôi phục. Cặp mã và file đã dùng không dùng lại được.
 
 ## Thiết lập một lần
-Trong HTML cấp phép bấm **Tải khóa công khai để đóng bộ cài** để lấy `HAK-PublicKey.jwk`, rồi dán nội dung vào `app/js/recovery-key.js`:
-```js
-window.HAK_RECOVERY_PUB = { kty: 'OKP', crv: 'Ed25519', x: '…' };
-```
-Đây là khóa công khai (đã dùng chung cho các app HAK). Khóa riêng chỉ nằm trong HTML cấp phép của HAK. Khi chưa có khóa công khai, nút vẫn hiện nhưng báo chưa dùng được.
+Khóa công khai Ed25519 của HAK (`HAK-PublicKey.jwk`, nút "Tải khóa công khai để đóng bộ cài" trong HTML) nằm ở `app/js/recovery-key.js`. Khóa riêng (`HAK-KhoaChung.hakkey`) chỉ HAK giữ, không đưa vào repo.
+
+## Công cụ cấp phép
+HTML cấp phép gốc chỉ đính kèm thông tin công ty cho app Báo cáo ngày và bắt buộc link Google Sheets. Bản đã vá (`HAK-CapPhep_XUATHANG.html`) thêm app `com.hakgroup.xuathang`: đính kèm thông tin công ty, chỉ bắt buộc tên và mã số thuế (10 số, 10 số-3 số chi nhánh, hoặc 13 số). Báo cáo ngày giữ nguyên yêu cầu cũ khi cấp phép. **Giấy phép cấp bằng HTML gốc không dùng được ở XUATHANG** vì không có thông tin công ty. Kiểm chứng: `HAK_CAPPHEP_HTML=<HTML> node tools/e2e-license-html.cjs`.
 
 ## Định dạng
-- Yêu cầu: `HAK4.` + base64url(JSON `{product, machine (16 byte), nonce (16 byte), key (32 byte)}`).
+- Yêu cầu: `HAK4.` + base64url(JSON `{product, machine (16 byte), nonce (16 byte), key (X25519, 32 byte)}`); app giữ khóa riêng X25519 để giải mã thông tin công ty.
 - Mã trả lời: `HAKA4.` + base64url(chữ ký Ed25519 trên `hak-unlock-v4\n` + yêu cầu).
-- File `.haksetup` (`haksetup-ed25519-v4`): `body` (JSON gồm `request`, `issuedAt`, `expiresAt`, …) và chữ ký Ed25519 trên `hak-setup-v4\n` + `body`. Hạn dùng chỉ có trong file này, nên app bắt buộc phải có cả hai.
+- File `.haksetup` (`haksetup-ed25519-v4`): `body` (JSON gồm `request`, `issuedAt`, `expiresAt`, `ephemeral`, `iv`, `ciphertext` = thông tin công ty mã hóa) và chữ ký Ed25519 trên `hak-setup-v4\n` + `body`. Hạn dùng chỉ có trong file này nên cần cả hai.
 
 ## Giới hạn
-"Đúng máy" nghĩa là đúng bản cài này (mã máy lưu trong cấu hình đăng nhập), không gắn phần cứng. Kiểm tra chạy ở trình duyệt (cần Chrome/Edge hỗ trợ Ed25519, như chính HTML cấp phép) nên chỉ bảo vệ trước người quên mật khẩu, không chống được người có quyền sửa tệp app. `tools/license-issuer-sim.cjs` chỉ mô phỏng HTML cấp phép để kiểm thử.
+"Đúng máy" nghĩa là đúng bản cài này (mã máy lưu trên máy), không gắn phần cứng. Kiểm tra chạy ở trình duyệt (cần Chrome/Edge hỗ trợ Ed25519 và X25519, như chính HTML cấp phép) nên chỉ ngăn dùng nhầm công ty và quên mật khẩu, không chống được người có quyền sửa tệp app hoặc dữ liệu trên máy. `tools/license-issuer-sim.cjs` chỉ mô phỏng HTML cấp phép để kiểm thử.

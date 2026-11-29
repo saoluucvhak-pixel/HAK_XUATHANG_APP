@@ -11,6 +11,7 @@
   const HAK = (root.HAK = root.HAK || {});
   const APP = 'hak-bienban-backup',
     LAST_KEY = 'hak.backup.last',
+    LICENSE_KEY = 'hak.license.v1', // trạng thái giấy phép HAK gắn với máy này: không đưa vào sao lưu, không bị khôi phục ghi đè / xóa
     DIR_KEY = 'backupDir',
     AUTO_KEY = 'hak.autobk',
     SQL_KEY = 'hak.sqlbk.v1', // cấu hình tự sao lưu SQLite — gắn với thư mục / máy này → không mang đi theo sao lưu
@@ -137,7 +138,7 @@
   async function collect() {
     const keys = {};
     HAK.Store.keys().forEach((k) => {
-      if (k !== LAST_KEY && k !== AUTO_KEY && k !== SQL_KEY && k !== PRE_KEY) keys[k] = HAK.Store.get(k, null);
+      if (k !== LAST_KEY && k !== AUTO_KEY && k !== SQL_KEY && k !== PRE_KEY && k !== LICENSE_KEY) keys[k] = HAK.Store.get(k, null);
     }); // v2.7.5: cài đặt tự sao lưu gắn với thư mục của máy này → không mang đi
     const items = HAK.Archive ? await HAK.Archive.collectItems() : [];
     const batches = HAK.Batches ? await HAK.Batches.exportAll() : [];
@@ -409,7 +410,8 @@
       if (prev && prev.incomplete && prev.keys) return true;
       const keys = {};
       HAK.Store.keys().forEach((k) => {
-        if (k.indexOf('hak.') === 0 && k !== LAST_KEY && k !== AUTO_KEY && k !== SQL_KEY && k !== PRE_KEY) keys[k] = HAK.Store.get(k, null);
+        if (k.indexOf('hak.') === 0 && k !== LAST_KEY && k !== AUTO_KEY && k !== SQL_KEY && k !== PRE_KEY && k !== LICENSE_KEY)
+          keys[k] = HAK.Store.get(k, null);
       });
       await writeRestoreKey(PRE_KEY, { at: Date.now(), keys, incomplete: true });
       return true;
@@ -438,7 +440,15 @@
       removed = 0;
     for (const k of HAK.Store.keys()) {
       if (accountActive() && AUTH_KEYS.includes(k)) continue;
-      if (k.indexOf('hak.') === 0 && k !== LAST_KEY && k !== AUTO_KEY && k !== SQL_KEY && k !== PRE_KEY && !(k in p.keys)) {
+      if (
+        k.indexOf('hak.') === 0 &&
+        k !== LAST_KEY &&
+        k !== AUTO_KEY &&
+        k !== SQL_KEY &&
+        k !== PRE_KEY &&
+        k !== LICENSE_KEY &&
+        !(k in p.keys)
+      ) {
         await removeRestoreKey(k);
         removed++;
       }
