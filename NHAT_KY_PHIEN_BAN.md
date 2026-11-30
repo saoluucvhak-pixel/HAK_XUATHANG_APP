@@ -1,5 +1,17 @@
 # Nhật ký thay đổi — App "Quản lý xuất hàng" (hak-bienban)
 
+## v2.26.0 — Giấy phép HAK gắn với công ty, đăng nhập tùy chọn, khôi phục mật khẩu bằng giấy phép
+- **Hai chế độ sử dụng:** cài mới chọn Bỏ qua (một người, mở trực tiếp) hoặc tạo tài khoản đăng nhập ngay trong bộ cài. Cài đặt → Tài khoản để bật đăng nhập, đổi mật khẩu, chuyển về một người. Bỏ quản lý tài khoản Nhân viên và phân quyền cũ; máy nâng cấp xác thực Quản trị cũ một lần để chuyển tài khoản và nhận mã khôi phục mới.
+- **Giấy phép HAK gắn với công ty (một giấy phép = một công ty, một mã số thuế):** thông tin công ty (tên, MST, địa chỉ, SĐT, nhà máy, Mã HS) lấy từ file `.haksetup` do công cụ cấp phép HAK cấp và bị khóa trong app; muốn đổi phải xin cấp lại mã và file. Các trường còn lại (viết tắt, người đại diện, chức vụ, email, kho xuất…) vẫn sửa tay. Mã HS làm mặc định cho BKLS xuất khẩu / ủy thác. App chỉ làm việc với công ty của giấy phép.
+- **Bộ cài hỏi Cài mới hay Cập nhật** khi máy đã có bản cài. Cài mới: công ty trong app theo giấy phép. Cập nhật: mã số thuế giấy phép phải khớp dữ liệu công ty trên máy.
+- **Mỗi lần mở app:** mã số thuế giấy phép phải có trong dữ liệu công ty trên máy; lệch thì không mở app, nêu rõ lý do và đề nghị cấp phép lại, dữ liệu không bị sửa hay xóa. Giấy phép hết hạn chỉ cảnh báo.
+- **Cảnh báo:** Cài mới cho công ty khác phải tích xác nhận (dữ liệu cũ không xóa, giữ bản sao cấu hình cũ); dữ liệu cũ chưa có MST không nhận âm thầm; cùng MST đổi thông tin thì báo từng trường (cũ → mới) và ghi nhật ký.
+- **Khôi phục mật khẩu bằng giấy phép HAK** (Quên mật khẩu → Khôi phục bằng giấy phép HAK): yêu cầu `HAK4…`, mã `HAKA4…` và file `.haksetup`, đối chiếu mã số thuế; ghi nhật ký `AUTH_RESET_BY_LICENSE`.
+- **Máy có giấy phép không khôi phục sao lưu hoặc nhập gói cấu hình của công ty khác** (từ chối trước khi ghi, nêu lý do) để app không bị chặn ở lần mở sau.
+- Màn hình giấy phép: nút Sao chép mã yêu cầu; công ty có giấy phép có biểu tượng khóa.
+- Công cụ cấp phép chính thức: `tools/HAK-CapPhep-MoiApp.html` (bắt buộc đủ thông tin công ty, mã số thuế đúng định dạng, Mã HS 10 số cho XUATHANG). Giấy phép cấp bằng bản cũ không kèm thông tin công ty thì không dùng được. Xem `docs/KHOI_PHUC_MAT_KHAU_GIAY_PHEP.md`.
+- Máy cần giấy phép riêng cho từng công ty (không hỗ trợ nhiều giấy phép trên một máy).
+
 ## v2.25.25 — Sửa xuất hồ sơ, nhập Excel và khôi phục
 - Bỏ qua ô ngày ký trong cột khối lượng. Mẫu ghép theo tên cột tự tìm lại dòng tiêu đề bị dịch chuyển khi chỉ có một dòng khớp.
 - Cảnh báo đối chiếu chỉ dùng tấn tươi trên tờ khai gắn đúng chi tiết hợp đồng. Phần chứng thư và hợp đồng đối chiếu theo BDMT.
