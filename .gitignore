@@ -5,3 +5,5 @@ qa-before/
 qa-app.html
 qa-fixture.js
 _evidence*/
+
+.claude-flow/
