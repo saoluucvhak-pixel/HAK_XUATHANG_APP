@@ -93,7 +93,7 @@
       "MaHS (bắt buộc theo chuẩn; công cụ cấp phép đã bắt buộc)",
       "NhaMay (tùy chọn)"
     ],
-    "expiryPolicy": "Hết hạn chỉ CẢNH BÁO, app vẫn dùng (khác chuẩn V3.3 mục 07.1) - cần quyết định chủ dự án",
+    "expiryPolicy": "D1 ĐÃ TRIỂN KHAI: hết hạn chặn ghi nghiệp vụ của công ty đó (app/js/license-gate.js), vẫn xem/xuất/sao lưu/gia hạn",
     "goldenFixtures": []
   },
   "auth": {
@@ -148,14 +148,14 @@
     "requirements": [],
     "tests": [
       "npm test 750/750 (thêm tests/auth-lockout.test.cjs, tests/license-clock.test.cjs)",
-      "smoke, e2e:license-reset/multi/company, roundtrip, roundtrip-cross, persist-keys(+sqlite), month-backup, login-modes: đạt trên môi trường Linux/Chromium"
+      "smoke, e2e:license-reset/multi/company, roundtrip, roundtrip-cross, persist-keys(+sqlite), month-backup, login-modes: đạt trên môi trường Linux/Chromium",
+      "npm test 756/756; e2e-license-expiry (IDB+SQLite) đạt"
     ],
     "ciRuns": [],
     "artifacts": []
   },
   "progress": {
     "blockers": [
-      "B1 Kiến trúc: chuẩn V3.3 yêu cầu hồ sơ công ty cô lập (registry, dataDir riêng, Launcher, 1 process/hồ sơ); app hiện lưu nhiều công ty trong MỘT kho dữ liệu lọc theo phạm vi - cần quyết định chủ dự án + kế hoạch migration",
       "B2 Không có môi trường Windows sạch / bộ cài production liền trước: G3, TC-27/28/30/64/66/70 BLOCKED",
       "B3 Recovery cần capability đã ký mục đích: V4 chưa có (LC-43..45) - cần giao thức mở rộng được phê duyệt",
       "B4 Không có Install Admin/3 vai trò: cần đặc tả quyền và migration tài khoản được chấp thuận"
@@ -163,7 +163,9 @@
     "decisions": [
       "Giữ nguyên HAK4/HAKA4; chỉ thêm metadata cục bộ của máy (không vào payload)",
       "Khóa đăng nhập và mốc đồng hồ nằm ở khóa của máy, loại khỏi sao lưu và không bị khôi phục ghi đè",
-      "Không đổi hành vi hết hạn (cảnh báo) khi chưa có quyết định"
+      "Không đổi hành vi hết hạn (cảnh báo) khi chưa có quyết định",
+      "B1 (chủ dự án): giữ một kho, lọc theo công ty - ngoại lệ so với V3.3",
+      "D1 (chủ dự án): chặn ghi khi hết hạn, vẫn xem/xuất/sao lưu"
     ],
     "nextAction": "Chủ dự án quyết định B1 (mô hình hồ sơ cô lập) và B4; sau đó triển khai theo lớp registry→auth→license→migration. Việc độc lập có thể làm tiếp: journal giao dịch gia hạn, mở rộng kiểm tra MaHS 10 số ở trusted layer, scrypt cho tài khoản mới."
   },

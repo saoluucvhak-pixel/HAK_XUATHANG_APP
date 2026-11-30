@@ -264,6 +264,7 @@
    * sheets = [{name, keyCol, cols:[{h, n?}], rows:[[…]]}]. Script cũ (VERSION < 2) không có các sheet này → báo rõ cần dán lại Code.gs.
    */
   async function pushSheets(cid, sheets) {
+    if (HAK.LicenseGate) HAK.LicenseGate.assertWritable(); // giấy phép hết hạn: chặn ghi (D1)
     if (!configured(cid)) return { skipped: true };
     const pg = await call({ action: 'ping' }, cid);
     if ((pg.version || 0) < 3)
@@ -322,6 +323,7 @@
    * @returns {Promise<{lots, trips, per:[{cid, name, lots, trips, added, removed, updated, skipped?, error?}]}>}
    */
   async function push(sheets, onStep, coOf) {
+    if (HAK.LicenseGate) HAK.LicenseGate.assertWritable(); // giấy phép hết hạn: chặn ghi (D1)
     const dh = sheets.find((s) => s.name === 'NL_DH_XB'),
       pc = sheets.find((s) => s.name === 'NL_PC_XH');
     if (!dh || !pc) throw new Error('Thiếu dữ liệu 2 sheet NL_DH_XB / NL_PC_XH.');

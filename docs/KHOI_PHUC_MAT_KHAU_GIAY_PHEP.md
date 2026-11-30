@@ -36,7 +36,7 @@ Máy có giấy phép KHÔNG cho **khôi phục bản sao lưu** (Thay thế) ho
 
 ## Kiểm tra mỗi lần mở app
 - Mã số thuế của giấy phép phải có trong dữ liệu công ty lưu trên máy. Lệch (copy dữ liệu sang máy khác, khôi phục sao lưu của công ty khác…) thì **không mở app**, hiện lý do và yêu cầu nạp giấy phép đúng; dữ liệu trên máy không bị sửa hay xóa.
-- Giấy phép hết hạn: chỉ cảnh báo (14 ngày trước hạn và sau khi hết hạn), app vẫn dùng được.
+- Giấy phép hết hạn: cảnh báo 14 ngày trước hạn. **Sau hạn, công ty đó chỉ xem / in / xuất báo cáo / sao lưu / gia hạn / khôi phục mật khẩu được; chặn nhập, sửa, xóa, đồng bộ Google Sheet và khôi phục sao lưu** (`app/js/license-gate.js`, mã lỗi `LICENSE_EXPIRED`). Hạn tính theo mốc đồng hồ đã xác minh (lùi đồng hồ không kéo dài hạn). Công ty khác còn hạn và công ty chưa có giấy phép không bị ảnh hưởng. Nạp giấy phép mới thì ghi lại được ngay.
 - Chỉ bật khi có bộ cài hoặc máy đã kích hoạt; bản chạy trực tiếp / thử nghiệm không bị chặn.
 - Trạng thái giấy phép gắn với máy (mã máy, khóa giải mã, giấy phép đang dùng) nên **không** nằm trong sao lưu và không bị khôi phục ghi đè.
 

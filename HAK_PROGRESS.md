@@ -12,8 +12,11 @@
 ## Đã làm (chi tiết ở `HAK_CONFORMANCE_REPORT.md` mục 3)
 Khóa thử sai bền · loại khỏi sao lưu/khôi phục · mốc đồng hồ giấy phép · 9 test mới · manifest/báo cáo/tiến độ. Sau thay đổi: `npm test` 750/750, lint/format/check OK, smoke + e2e (license-reset/multi/company, login-modes, roundtrip, roundtrip-cross, persist-keys + SQLite, month-backup) đạt.
 
+## Quyết định đã nhận
+B1: giữ một kho, lọc theo công ty. D1: chặn ghi khi hết hạn (đã triển khai, đợt 2).
+
 ## Blocker
-B1 kiến trúc hồ sơ cô lập · B2 không có Windows/bộ cài liền trước · B3 recovery cần protocol có mục đích đã ký · B4 Install Admin + 3 vai trò. Chi tiết và quyết định cần chủ dự án: báo cáo mục 4.
+B2 không có Windows/bộ cài liền trước · B3 recovery cần protocol có mục đích đã ký · B4 Install Admin + 3 vai trò. Chi tiết và quyết định cần chủ dự án: báo cáo mục 4.
 
 ## Bước tiếp theo có thể làm ngay (độc lập với blocker)
 1. Chạy `npm run quality`, `npm run release`, toàn bộ `e2e:*` và full CI GitHub trên SHA ổn định (cần quyền chạy workflow/PR).
