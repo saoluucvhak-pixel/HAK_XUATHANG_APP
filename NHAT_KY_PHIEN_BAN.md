@@ -1,5 +1,8 @@
 # Nhật ký thay đổi — App "Quản lý xuất hàng" (hak-bienban)
 
+## v2.27.1 — Sửa bộ cài bị treo ở bước dừng HAKDocs
+- Bộ cài (và gỡ cài) chạy PowerShell dừng HAKDocs có giới hạn 20 giây: PowerShell treo thì bị ngắt và cài tiếp, không còn đứng mãi ở màn hình "Installing" sau dòng `Extract: stop-hakdocs.ps1`.
+
 ## v2.27.0 — Nhiều giấy phép trên một máy (máy chính của nhóm công ty)
 - **Danh sách giấy phép:** mỗi công ty vẫn một giấy phép riêng (một MST, cặp `HAK4`/`HAKA4` + `.haksetup`, công cụ HTML cấp phép không đổi) nhưng một máy giữ được nhiều giấy phép. App làm việc với mọi công ty có giấy phép; đổi công ty bằng nút đổi công ty, công tắc "Xem tất cả công ty" gộp đúng các công ty này.
 - **Cài đặt → Tài khoản → Giấy phép HAK:** bảng từng công ty (tên, MST, ngày cấp, hạn — đỏ khi hết, ghi chú lần cập nhật gần nhất), nút **Nạp giấy phép mới** theo từng công ty và **Thêm giấy phép công ty**. Thêm giấy phép không thay danh sách công ty; MST chưa có trong dữ liệu máy thì phải tích xác nhận mới thêm công ty mới (nhật ký `LICENSE_COMPANY_ADDED`). "Cài mới" vẫn bỏ mọi giấy phép cũ và thay bằng công ty của giấy phép đầu tiên.
