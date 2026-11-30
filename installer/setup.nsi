@@ -9,7 +9,7 @@ Unicode true
 
 Name "HAK - Quan ly xuat hang"
 !ifndef VERSION
-  !define VERSION "2.27.0"
+  !define VERSION "2.27.1"
 !endif
 OutFile "HAK_QuanLyXuatHang_Setup.exe"
 VIProductVersion "${VERSION}.0"
@@ -68,9 +68,37 @@ FunctionEnd
 
 ; HAKDocs.exe chay ngam (--serve) sau khi dung app nen khoa file khi cap nhat -> dung truoc khi ghi de / go cai.
 ; CHI dung HAKDocs cua thu muc cai nay (stop-hakdocs.ps1 loc theo duong dan $INSTDIR\native\), KHONG dung theo ten tien trinh de khong anh huong ban cai / ban portable khac.
+; PowerShell chay an va CHO TOI DA 20 giay (CreateProcess + WaitForSingleObject): neu PowerShell treo (Defender, chinh sach may...) thi ngat no
+; va cai tiep, khong de bo cai dung vinh vien o man hinh "Installing". Loi / het gio khong chan viec cai dat (nhu truoc day).
 !macro StopHakDocs SCRIPT
-  nsExec::Exec 'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "${SCRIPT}" -InstallDir "$INSTDIR"'
-  Pop $0
+  Push $R0
+  Push $R1
+  Push $R2
+  Push $R3
+  Push $R4
+  System::Alloc 68
+  Pop $R0
+  System::Alloc 16
+  Pop $R1
+  System::Call '*$R0(i 68)'
+  StrCpy $R2 'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "${SCRIPT}" -InstallDir "$INSTDIR"'
+  System::Call 'kernel32::CreateProcessW(p 0, w R2, p 0, p 0, i 0, i 0x08000000, p 0, p 0, p R0, p R1) i .R3'
+  ${If} $R3 <> 0
+    System::Call '*$R1(p .R3, p .R4)'
+    System::Call 'kernel32::WaitForSingleObject(p R3, i 20000) i .R2'
+    ${If} $R2 <> 0
+      System::Call 'kernel32::TerminateProcess(p R3, i 1)'
+    ${EndIf}
+    System::Call 'kernel32::CloseHandle(p R3)'
+    System::Call 'kernel32::CloseHandle(p R4)'
+  ${EndIf}
+  System::Free $R0
+  System::Free $R1
+  Pop $R4
+  Pop $R3
+  Pop $R2
+  Pop $R1
+  Pop $R0
   Sleep 1200
 !macroend
 
