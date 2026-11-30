@@ -190,7 +190,8 @@ Cộng các hồ sơ trong Lưu trữ: thẻ tổng theo loại (Ủy thác xu�
 - Bộ cài hỏi **Cập nhật** hay **Cài mới** khi máy đã có bản cài. Cài mới: công ty trong app theo giấy phép mới. Cập nhật: mã số thuế của giấy phép phải khớp dữ liệu công ty trên máy.
 - Mỗi lần mở app, nếu mã số thuế của giấy phép không khớp dữ liệu trên máy, app không mở và nêu rõ lý do; dữ liệu không bị sửa hay xóa. Cần xin HAK cấp phép lại.
 - Máy có giấy phép không khôi phục sao lưu hoặc nhập gói cấu hình của công ty khác (app từ chối và nêu lý do); muốn chuyển sang công ty khác, cài lại bằng "Cài mới" với giấy phép của công ty đó.
-- Đổi thông tin công ty: xin HAK cấp lại mã và file, rồi vào **Cài đặt → Tài khoản → Giấy phép HAK → Nạp giấy phép mới**. Giấy phép hết hạn chỉ hiện cảnh báo, app vẫn dùng được.
+- Máy chính làm nhiều công ty: mỗi công ty xin một giấy phép riêng, vào **Cài đặt → Tài khoản → Giấy phép HAK → Thêm giấy phép công ty**. Đổi công ty bằng nút đổi công ty. Giấy phép nào lệch dữ liệu máy chỉ chặn công ty đó; hạn mỗi giấy phép tính riêng (chỉ cảnh báo).
+- Đổi thông tin công ty: xin HAK cấp lại mã và file, rồi vào **Cài đặt → Tài khoản → Giấy phép HAK → Nạp giấy phép mới** của đúng công ty. Giấy phép hết hạn chỉ hiện cảnh báo, app vẫn dùng được.
 - Khi quên mật khẩu, dùng **Quên mật khẩu?** và nhập mã khôi phục. Đăng nhập là khóa mở giao diện offline. Quyền truy cập dữ liệu cục bộ do tài khoản Windows quản lý.
 
 ## Công ty làm việc (🏢 — v2.6.2)

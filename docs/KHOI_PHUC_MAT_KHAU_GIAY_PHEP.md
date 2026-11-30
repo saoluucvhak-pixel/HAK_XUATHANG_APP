@@ -1,6 +1,6 @@
 # Giấy phép HAK: thông tin công ty và khôi phục mật khẩu
 
-App dùng chung công cụ HTML "Quản trị giấy phép HAK" (bản đã vá cho XUATHANG, xem mục "Công cụ cấp phép"). Mã ứng dụng là `com.hakgroup.xuathang`. **Một giấy phép = một công ty (một mã số thuế).**
+App dùng chung công cụ HTML "Quản trị giấy phép HAK" (bản đã vá cho XUATHANG, xem mục "Công cụ cấp phép"). Mã ứng dụng là `com.hakgroup.xuathang`. **Một giấy phép = một công ty (một mã số thuế).** Từ v2.27.0 một máy giữ được **nhiều giấy phép** (mỗi công ty một giấy phép riêng): Cài đặt → Tài khoản → Giấy phép HAK liệt kê từng công ty, có nút "Nạp giấy phép mới" (cùng MST) và "Thêm giấy phép công ty". Trạng thái lưu ở `hak.license.v1` dạng `licenses: { [MST]: … }`; dạng một giấy phép cũ (`active`) tự di trú. Mỗi lần mở app: giấy phép lệch MST chỉ chặn công ty đó (còn giấy phép khớp thì vẫn mở), hạn từng giấy phép độc lập (chỉ cảnh báo). Sao lưu / gói nhận vào phải có đủ mọi MST đã cấp phép; khôi phục mật khẩu nhận giấy phép của bất kỳ công ty nào trên máy. Kiểm chứng: `node tools/e2e-license-multi.cjs`.
 
 ## Thông tin công ty lấy từ giấy phép
 Đối chiếu trường giữa công cụ cấp phép (HTML) và công ty trong app:

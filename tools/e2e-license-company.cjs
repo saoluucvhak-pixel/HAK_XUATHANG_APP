@@ -19,6 +19,7 @@ const DH_CO = {
 const NEW_CO = { TenCty: 'Công ty TNHH Công Ty Mới', DiaChi: '9 Đường Mới, Đà Nẵng', MST: '3300123456', SDT: '0905123456' };
 
 const state = (page) => page.evaluate(() => HAK.License.state());
+const licOf = async (page, tax) => ((await state(page)).licenses || {})[tax];
 // Chế độ cài đặt giả lập được truyền qua window.name: giữ nguyên qua lần tải lại của cùng tab (localStorage của file:// không ổn định).
 // Tải lại sau khi chờ ghi nền xong: ở chế độ SQLite lệnh ghi là bất đồng bộ, tải lại ngay có thể làm mất thay đổi vừa ghi.
 const reload = async (page) => {
@@ -126,7 +127,7 @@ async function main() {
       assert.equal(cos[0].address, NEW_CO.DiaChi);
       assert.equal(cos[0].phone, NEW_CO.SDT);
       const st = await state(page);
-      assert.equal(st.active.tax, NEW_CO.MST);
+      assert.equal(st.licenses[NEW_CO.MST].tax, NEW_CO.MST);
       assert.equal(st.pending, undefined, 'yêu cầu đã dùng bị bỏ');
       // Khóa: không thêm / xóa công ty, sửa tên-MST-địa chỉ-SĐT bị đưa về giấy phép.
       const guard = await page.evaluate(() => {
@@ -145,7 +146,7 @@ async function main() {
           editErrors: HAK.License.guardCompanyEdit({ isNew: false, company: c, values }),
           values,
           canDelete: HAK.License.canDeleteCompany(c),
-          locked: HAK.License.lockedKeys(),
+          locked: HAK.License.lockedKeys(c.tax),
         };
       });
       assert.equal(guard.addErrors.length, 1);
@@ -185,12 +186,12 @@ async function main() {
       // 2) Hết hạn: chỉ cảnh báo, vẫn mở được.
       await page.evaluate(() => {
         const s = HAK.License.state();
-        s.active.expiresAt = Math.floor(Date.now() / 1000) - 3600;
+        Object.values(s.licenses)[0].expiresAt = Math.floor(Date.now() / 1000) - 3600;
         HAK.Store.set(HAK.License.KEY, s);
       });
       await reload(page);
       await pickOrEnter(page);
-      await page.getByText('Giấy phép HAK đã hết hạn').waitFor({ timeout: 8000 });
+      await page.getByText('đã hết hạn từ').waitFor({ timeout: 8000 });
       assert.equal(await page.locator('#licGate').count(), 0, 'hết hạn không khóa app');
 
       // 3) LỆCH MST khi mở app (dữ liệu bị đổi sang công ty khác): chặn, nêu lý do, không sửa dữ liệu; nạp giấy phép đúng thì mở lại.
@@ -211,7 +212,7 @@ async function main() {
       await page.locator('#liErr').getByText('không khớp dữ liệu công ty lưu trên máy').waitFor();
       await submitGrant(page, wire2, { ...NEW_CO, MST: '3300999999', TenCty: 'Công ty Khác' });
       await pickOrEnter(page);
-      assert.equal((await state(page)).active.tax, '3300999999');
+      assert.equal((await licOf(page, '3300999999')).tax, '3300999999');
       assert.deepEqual(errors, []);
       await context.close();
     }
@@ -226,12 +227,12 @@ async function main() {
       await submitGrant(page, wire, DH_CO);
       await pickSingle(page);
       await enterApp(page);
-      assert.equal((await state(page)).active.tax, DH_CO.MST);
+      assert.equal((await licOf(page, DH_CO.MST)).tax, DH_CO.MST);
       await page.evaluate(() => HAK.Config.save()); // máy đã có cấu hình lưu
       await setSeed(page, { id: 'seed-b', mode: 'new' });
       await reload(page);
       wire = await gateRequest(page);
-      assert.equal((await state(page)).active, undefined, 'cài mới: giấy phép cũ bị bỏ');
+      assert.equal(await licOf(page, NEW_CO.MST), undefined, 'cài mới: giấy phép cũ bị bỏ');
       await submitGrant(page, wire, NEW_CO);
       const warn = page.locator('#liErr');
       await warn.getByText('CẢNH BÁO: mã số thuế trong giấy phép (' + NEW_CO.MST).waitFor();
@@ -327,10 +328,10 @@ async function main() {
         location.hash = '#/settings';
       });
       await page.locator('[data-bs-target="#tab-account"]').click();
-      await page.locator('#liRenew').click();
+      await page.locator('.li-renew').first().click();
       const wire2 = await gateRequest(page);
       await submitGrant(page, wire2, { ...DH_CO, MST: '3300123456' });
-      await page.getByText('khác công ty đang dùng').waitFor();
+      await page.getByText('khác công ty cần nạp lại').waitFor();
       await submitGrant(page, wire2, { ...DH_CO, DiaChi: 'Địa chỉ cập nhật lần 2' });
       await page.locator('#licGate').waitFor({ state: 'detached' });
       assert.equal((await companiesOf(page)).find((c) => c.tax === DH_CO.MST).address, 'Địa chỉ cập nhật lần 2');
@@ -359,7 +360,7 @@ async function main() {
         SDT: '0911749449',
       });
       await pickOrEnter(page);
-      assert.equal((await state(page)).active.tax, '0401447476-001');
+      assert.equal((await licOf(page, '0401447476-001')).tax, '0401447476-001');
       assert.deepEqual(await page.evaluate(() => HAK.Auth.allowedCompanies()), ['cn']);
       assert.deepEqual(errors, []);
       await context.close();
@@ -383,7 +384,7 @@ async function main() {
       await msg.getByText('Dữ liệu cũ chưa có mã số thuế').waitFor();
       assert.match(await msg.textContent(), new RegExp(NEW_CO.MST));
       assert.match(await msg.textContent(), /Công ty Chưa Có MST|CCM/);
-      assert.equal((await state(page)).active, undefined, 'chưa xác nhận thì chưa kích hoạt');
+      assert.equal(Object.keys((await state(page)).licenses || {}).length, 0, 'chưa xác nhận thì chưa kích hoạt');
       await page.check('#liConfirm');
       await page.locator('#liForm button[type=submit]').click();
       await pickOrEnter(page);
@@ -455,7 +456,7 @@ async function main() {
         }, text);
       const refused = await restore(backupB);
       assert.equal(refused.ok, false, 'bản sao lưu của công ty khác bị từ chối');
-      assert.match(refused.msg, /thuộc công ty khác/);
+      assert.match(refused.msg, /thiếu công ty đã có giấy phép/);
       assert.match(refused.msg, /3300999888/);
       assert.deepEqual(
         await A.page.evaluate(() => HAK.Store.get('hak.config.v1').companies.map((c) => c.tax)),
@@ -480,7 +481,7 @@ async function main() {
         }
       }, pack);
       assert.equal(packResult.ok, false);
-      assert.match(packResult.msg, /Gói cấu hình này thuộc công ty khác/);
+      assert.match(packResult.msg, /Gói cấu hình này thiếu công ty đã có giấy phép/);
       assert.match(await A.page.evaluate((j) => HAK.Backup.packSummaryHtml(j), pack), /alert-danger/);
       assert.deepEqual(await A.page.evaluate(() => HAK.Store.get('hak.config.v1').companies.map((c) => c.tax)), [NEW_CO.MST]);
       await reload(A.page); // vẫn mở được, không bị cổng giấy phép chặn
@@ -498,7 +499,7 @@ async function main() {
       await pickSingle(page);
       await enterApp(page);
       assert.equal(await page.locator('#licGate').count(), 0);
-      assert.equal((await state(page)).active, undefined);
+      assert.equal(Object.keys((await state(page)).licenses || {}).length, 0);
       assert.deepEqual(errors, []);
       await context.close();
     }

@@ -25,7 +25,20 @@
     return m ? m[1] + '-' + m[2] : t;
   };
   const fmtDate = (sec) => new Date(sec * 1000).toLocaleDateString('vi-VN');
-  const state = () => (HAK.Store && HAK.Store.get(KEY, null)) || {};
+  /**
+   * Trạng thái giấy phép: { machine, pending, required, seedId, installMode, licenses: { [MST]: {tax, name, company, issuedAt, expiresAt, at, lastChange} } }.
+   * Dạng cũ (một giấy phép ở `active`, `lastChange` chung) được di trú sang `licenses` mỗi lần đọc và được ghi lại khi lưu lần kế tiếp.
+   */
+  const state = () => {
+    const s = (HAK.Store && HAK.Store.get(KEY, null)) || {};
+    if (!s.active) return s;
+    const { active, lastChange, ...rest } = s;
+    const licenses = { ...(rest.licenses || {}) };
+    if (!licenses[active.tax]) licenses[active.tax] = lastChange ? { ...active, lastChange } : active;
+    return { ...rest, licenses };
+  };
+  const licenseList = () => Object.values(state().licenses || {});
+  const getLicense = (tax) => (state().licenses || {})[normTax(tax)] || null;
   async function put(next) {
     if (HAK.Store.set(KEY, next) === false) throw new Error('Không lưu được trạng thái giấy phép trên máy này.');
     if (HAK.Store.flush) await HAK.Store.flush();
@@ -62,10 +75,10 @@
     }
     return out;
   };
-  /** Danh sách trường của công ty trong app đang bị khóa theo giấy phép đang dùng ([] nếu chưa kích hoạt). */
-  const lockedKeys = () => {
-    const st = state();
-    return st.active ? Object.keys(licensedFields(st.active.company)) : [];
+  /** Danh sách trường của công ty (theo MST) đang bị khóa theo giấy phép của công ty đó ([] nếu công ty chưa có giấy phép). */
+  const lockedKeys = (tax) => {
+    const l = tax ? getLicense(tax) : null;
+    return l ? Object.keys(licensedFields(l.company)) : [];
   };
   function newCompany(p) {
     const f = licensedFields(p);
@@ -101,6 +114,7 @@
    * Trả { changed, changes } — changes là các trường của công ty đã có bị đổi (cũ → mới) để báo cho người dùng và ghi nhật ký.
    */
   function applyCompany(profile, mode, opts) {
+    // mode: 'new' (thay cả danh sách công ty), 'add' (thêm công ty mới, giữ các công ty khác), 'update' (chỉ cập nhật công ty đã có)
     const cfg = HAK.Config;
     const tax = normTax(profile.MST);
     const list = cfg.data.companies;
@@ -116,7 +130,7 @@
         if ((company[k] || '') !== v) changes.push({ key: k, label: FIELD_LABELS[k] || k, old: company[k] || '', next: v });
       }
       Object.assign(company, fields);
-    } else if (mode === 'new') {
+    } else if (mode === 'new' || mode === 'add') {
       company = newCompany(profile);
       list.push(company);
     } else {
@@ -192,17 +206,17 @@
     delete st.pending;
     await put(st);
   }
-  /** Đối chiếu khi khôi phục mật khẩu: MST giấy phép phải trùng công ty đã kích hoạt (hoặc có trong dữ liệu máy nếu chưa kích hoạt). */
+  /** Đối chiếu khi khôi phục mật khẩu: MST giấy phép phải thuộc một trong các công ty đã kích hoạt (hoặc có trong dữ liệu máy nếu chưa kích hoạt). */
   function recoveryTaxReason(company) {
     const tax = normTax(company.MST);
-    const st = state();
-    if (st.active)
-      return st.active.tax === tax
+    const lic = licenseList();
+    if (lic.length)
+      return lic.some((l) => l.tax === tax)
         ? ''
         : 'Mã số thuế trong giấy phép (' +
             tax +
-            ') không khớp công ty đã kích hoạt trên máy (' +
-            st.active.tax +
+            ') không thuộc các công ty đã kích hoạt trên máy (' +
+            lic.map((l) => l.tax).join(', ') +
             '). Nhờ HAK cấp phép lại cho đúng công ty.';
     return storedTaxes().includes(tax) ? '' : mismatchReason(tax, company.TenCty);
   }
@@ -212,45 +226,55 @@
    * trả '' nếu được phép. Máy chưa có giấy phép, hoặc danh sách trống thì không chặn.
    */
   function restoreGuard(list, what) {
-    const st = state();
-    if (!st.active || !Array.isArray(list) || !list.length) return '';
-    if (list.some((c) => normTax(c && c.tax) === st.active.tax)) return '';
+    const lic = licenseList();
+    if (!lic.length || !Array.isArray(list) || !list.length) return '';
+    const missing = lic.filter((l) => !list.some((c) => normTax(c && c.tax) === l.tax));
+    if (!missing.length) return '';
     const names = list.map((c) => ((c && (c.short || c.name)) || '?') + ' (MST ' + (normTax(c && c.tax) || 'chưa có') + ')').join('; ');
     return (
       (what || 'Dữ liệu') +
-      ' này thuộc công ty khác: ' +
+      ' này thiếu công ty đã có giấy phép trên máy: ' +
+      missing.map((l) => l.name + ' (MST ' + l.tax + ')').join('; ') +
+      ' — dữ liệu nhận vào gồm: ' +
       names +
-      '. Máy này có giấy phép của ' +
-      st.active.name +
-      ' (MST ' +
-      st.active.tax +
-      '), nên không ghi đè cấu hình công ty — nếu làm vậy app sẽ bị chặn ở lần mở sau. Dùng bản của đúng công ty, hoặc cài lại bằng "Cài mới" với giấy phép của công ty kia.'
+      '. Nếu ghi đè cấu hình công ty, công ty thiếu sẽ bị chặn ở lần mở sau. Dùng bản có đủ các công ty đã cấp phép, hoặc cài lại bằng "Cài mới" với giấy phép của công ty kia.'
     );
   }
 
   /* ---------------- Kiểm tra khi mở app ---------------- */
+  /** Kiểm từng giấy phép: công ty có MST trong dữ liệu thì được dùng (và thông tin đưa về theo giấy phép); lệch thì chỉ công ty đó bị chặn. */
   function enforce(st) {
-    const tax = st.active.tax;
-    if (!storedTaxes().includes(tax)) return { ok: false, reason: mismatchReason(tax, st.active.name) };
-    try {
-      const r = applyCompany(st.active.company, 'update'); // thông tin công ty luôn theo giấy phép, sửa tay trong app sẽ được đưa về lại
-      announce(
-        'LICENSE_COMPANY_RESTORED',
-        companies().find((c) => normTax(c.tax) === tax),
-        r.changes
-      );
-    } catch (e) {
-      return { ok: false, reason: e.message, conflict: !!(HAK.Config && HAK.Config.conflict) };
+    const bad = [];
+    let good = 0;
+    for (const l of Object.values(st.licenses || {})) {
+      if (!storedTaxes().includes(l.tax)) {
+        bad.push({ tax: l.tax, name: l.name, reason: mismatchReason(l.tax, l.name) });
+        continue;
+      }
+      try {
+        const r = applyCompany(l.company, 'update'); // thông tin công ty luôn theo giấy phép, sửa tay trong app sẽ được đưa về lại
+        announce(
+          'LICENSE_COMPANY_RESTORED',
+          companies().find((c) => normTax(c.tax) === l.tax),
+          r.changes
+        );
+        good++;
+      } catch (e) {
+        return { ok: false, bad, reason: e.message, conflict: !!(HAK.Config && HAK.Config.conflict) };
+      }
     }
-    return { ok: true };
+    return { ok: good > 0, bad, reason: bad.map((b) => b.reason).join(' ') };
   }
-  const required = () => !!(root.HAK_INSTALL_MODE || state().required || state().active);
-  const companyId = () => {
-    const st = state();
-    if (!st.active) return null;
-    const c = companies().find((x) => normTax(x.tax) === st.active.tax);
-    return c ? c.id : null;
+  const required = () => !!(root.HAK_INSTALL_MODE || state().required || licenseList().length);
+  /** Id các công ty có giấy phép (và có trong dữ liệu máy). Rỗng nếu máy chưa có giấy phép. */
+  const companyIds = () => {
+    const taxes = licenseList().map((l) => l.tax);
+    return companies()
+      .filter((c) => taxes.includes(normTax(c.tax)))
+      .map((c) => c.id);
   };
+  /** Tương thích: id công ty đầu tiên có giấy phép. */
+  const companyId = () => companyIds()[0] || null;
 
   /* ---------------- Màn hình ---------------- */
   let gate = null;
@@ -302,7 +326,7 @@
     describeStored() +
     '. Dữ liệu hiện tại thuộc công ty cũ; cài mới cho công ty trong giấy phép sẽ tách dữ liệu cũ (không xóa: hồ sơ cũ vẫn còn nhưng không hiện, cấu hình công ty cũ được giữ một bản sao). Tiếp tục?';
 
-  /** Màn hình nạp giấy phép. opts: { mode: 'new'|'update'|'renew', banner, onCancel }. Trả Promise, xong khi kích hoạt thành công. */
+  /** Màn hình nạp giấy phép. opts: { mode: 'new'|'update'|'renew'|'add', tax (renew: MST công ty cần nạp lại), banner, onCancel }. Trả Promise, xong khi kích hoạt thành công. */
   function screenActivate(opts) {
     return new Promise((resolve) => {
       (async () => {
@@ -317,8 +341,10 @@
           mode === 'new'
             ? 'Cài mới: thông tin công ty trong app sẽ lấy đúng theo giấy phép.'
             : mode === 'renew'
-              ? 'Nạp giấy phép mới cho đúng công ty đang dùng (cùng mã số thuế) để cập nhật thông tin.'
-              : 'Cập nhật: mã số thuế trong giấy phép phải khớp dữ liệu công ty đang lưu trên máy.';
+              ? 'Nạp giấy phép mới cho đúng công ty này (cùng mã số thuế' + (opts.tax ? ' ' + opts.tax : '') + ') để cập nhật thông tin.'
+              : mode === 'add'
+                ? 'Thêm giấy phép cho một công ty khác trên máy này: các công ty đã có giấy phép được giữ nguyên.'
+                : 'Cập nhật: mã số thuế trong giấy phép phải khớp dữ liệu công ty đang lưu trên máy.';
         show(
           '<h5 class="mb-2">Kích hoạt giấy phép</h5>' +
             (opts.banner ? '<div class="alert alert-warning small" role="alert">' + esc(opts.banner) + '</div>' : '') +
@@ -407,36 +433,61 @@
                 adopt = pick.i;
               } else throw new Error(mismatchReason(tax, r.grant.company.TenCty));
             }
-            if (mode === 'renew' && (!st.active || st.active.tax !== tax))
+            const have = st.licenses || {};
+            if (mode === 'renew' && (!have[tax] || (opts.tax && opts.tax !== tax)))
               throw new Error(
                 'Mã số thuế trong giấy phép mới (' +
                   tax +
-                  ') khác công ty đang dùng (' +
-                  (st.active ? st.active.tax : '—') +
-                  '). Muốn đổi công ty hãy cài lại bằng "Cài mới".'
+                  ') khác công ty cần nạp lại (' +
+                  (opts.tax || Object.keys(have).join(', ') || '—') +
+                  '). Công ty khác thì dùng "Thêm giấy phép công ty"; đổi hẳn công ty thì cài lại bằng "Cài mới".'
               );
+            if (mode === 'add') {
+              if (have[tax])
+                throw new Error(
+                  'Công ty MST ' + tax + ' đã có giấy phép trên máy. Muốn cập nhật hãy dùng "Nạp giấy phép mới" của công ty đó.'
+                );
+              if (!storedTaxes().includes(tax))
+                confirm(
+                  'Công ty "' +
+                    r.grant.company.TenCty +
+                    '" (MST ' +
+                    tax +
+                    ') chưa có trong dữ liệu máy: sẽ thêm công ty mới theo giấy phép, các công ty khác giữ nguyên.'
+                );
+            }
             if (mode === 'new' && !storedTaxes().includes(tax) && (await hasOldData()))
               confirm(replaceWarning(tax, r.grant.company.TenCty));
             const oldCompanies = describeStored();
-            const applied = applyCompany(r.grant.company, mode === 'new' ? 'new' : 'update', { adopt });
-            const applyKind = mode === 'new' ? 'LICENSE_COMPANY_REPLACED' : 'LICENSE_COMPANY_UPDATED';
+            const applied = applyCompany(r.grant.company, mode === 'new' || mode === 'add' ? mode : 'update', { adopt });
+            const applyKind =
+              mode === 'new' ? 'LICENSE_COMPANY_REPLACED' : mode === 'add' ? 'LICENSE_COMPANY_ADDED' : 'LICENSE_COMPANY_UPDATED';
             const company = companies().find((c) => normTax(c.tax) === tax);
             const noticeText =
-              mode === 'new' && !oldCompanies.includes(tax)
+              mode === 'add'
                 ? announce(applyKind, company, [
-                    { label: 'Công ty', old: oldCompanies, next: r.grant.company.TenCty + ' (MST ' + tax + ')' },
+                    { label: 'Giấy phép công ty', old: '', next: r.grant.company.TenCty + ' (MST ' + tax + ')' },
+                    ...applied.changes,
                   ])
-                : announce(applyKind, company, applied.changes);
+                : mode === 'new' && !oldCompanies.includes(tax)
+                  ? announce(applyKind, company, [
+                      { label: 'Công ty', old: oldCompanies, next: r.grant.company.TenCty + ' (MST ' + tax + ')' },
+                    ])
+                  : announce(applyKind, company, applied.changes);
+            const prevChange = (have[tax] || {}).lastChange;
             await consume({
               required: true,
-              ...(noticeText ? { lastChange: { at: Date.now(), text: noticeText } } : {}),
-              active: {
-                tax,
-                name: r.grant.company.TenCty,
-                company: r.grant.company,
-                issuedAt: r.grant.issuedAt,
-                expiresAt: r.grant.expiresAt,
-                at: Date.now(),
+              licenses: {
+                ...(mode === 'new' ? {} : have),
+                [tax]: {
+                  tax,
+                  name: r.grant.company.TenCty,
+                  company: r.grant.company,
+                  issuedAt: r.grant.issuedAt,
+                  expiresAt: r.grant.expiresAt,
+                  at: Date.now(),
+                  ...(noticeText ? { lastChange: { at: Date.now(), text: noticeText } } : prevChange ? { lastChange: prevChange } : {}),
+                },
               },
             });
             hide();
@@ -451,18 +502,37 @@
     });
   }
 
+  /** Cảnh báo hết hạn riêng từng giấy phép (chỉ cảnh báo, không khóa). */
   function warnExpiry(st) {
-    const left = st.active.expiresAt - Date.now() / 1000;
-    if (left > 14 * 86400 || !HAK.UI || !HAK.UI.toast) return;
+    if (!HAK.UI || !HAK.UI.toast) return;
+    Object.values(st.licenses || {}).forEach((l, i) => {
+      const left = l.expiresAt - Date.now() / 1000;
+      if (left > 14 * 86400) return;
+      const who = 'Giấy phép HAK của ' + l.name + ' (MST ' + l.tax + ')';
+      root.setTimeout(
+        () =>
+          HAK.UI.toast(
+            left <= 0
+              ? who + ' đã hết hạn từ ' + fmtDate(l.expiresAt) + '. App vẫn dùng được; hãy xin HAK cấp lại.'
+              : who + ' sẽ hết hạn ngày ' + fmtDate(l.expiresAt) + '. Hãy xin HAK cấp lại.',
+            'warning'
+          ),
+        2000 + i * 400
+      );
+    });
+  }
+  /** Công ty có giấy phép lệch MST bị chặn (không có trong phạm vi làm việc); các công ty còn lại vẫn dùng được. */
+  function warnBlocked(bad) {
+    if (!bad.length || !HAK.UI || !HAK.UI.toast) return;
     root.setTimeout(
       () =>
         HAK.UI.toast(
-          left <= 0
-            ? 'Giấy phép HAK đã hết hạn từ ' + fmtDate(st.active.expiresAt) + '. App vẫn dùng được; hãy xin HAK cấp lại.'
-            : 'Giấy phép HAK sẽ hết hạn ngày ' + fmtDate(st.active.expiresAt) + '. Hãy xin HAK cấp lại.',
-          'warning'
+          'Công ty bị chặn do giấy phép không khớp dữ liệu máy: ' +
+            bad.map((b) => b.name + ' (MST ' + b.tax + ')').join('; ') +
+            '. Nhờ HAK cấp phép lại hoặc cài lại cho đúng công ty.',
+          'error'
         ),
-      2000
+      2200
     );
   }
 
@@ -474,12 +544,15 @@
     if (seed && seed.id !== st.seedId) {
       // Bộ cài vừa chạy: "cài mới" bỏ giấy phép cũ để nạp giấy phép của công ty mới; "cập nhật" giữ giấy phép đang có.
       st = { ...st, required: true, seedId: seed.id, installMode: seed.mode === 'new' ? 'new' : 'update' };
-      if (st.installMode === 'new') delete st.active;
+      if (st.installMode === 'new') delete st.licenses;
       await put(st);
     }
-    if (st.active) {
+    if (Object.keys(st.licenses || {}).length) {
       const r = enforce(st);
-      if (r.ok) return warnExpiry(st);
+      if (r.ok) {
+        warnBlocked(r.bad);
+        return warnExpiry(st);
+      }
       if (r.conflict) {
         // Hai cửa sổ cùng sửa cấu hình: không phải lỗi giấy phép, chỉ cần tải lại.
         show(
@@ -497,48 +570,67 @@
   /* ---------------- Cài đặt công ty ---------------- */
   /** Công ty theo giấy phép không được thêm, xóa, đổi tên / MST / địa chỉ / SĐT trong app. Trả danh sách lỗi (rỗng nếu được phép). */
   function guardCompanyEdit({ isNew, company, values }) {
-    const st = state();
-    if (!st.active) return [];
-    if (isNew) return ['Thông tin công ty lấy từ giấy phép HAK: không thêm công ty trong app. Cần công ty khác thì xin giấy phép riêng.'];
-    if (company && normTax(company.tax) === st.active.tax && values) Object.assign(values, licensedFields(st.active.company));
+    if (!licenseList().length) return [];
+    if (isNew)
+      return [
+        'Thông tin công ty lấy từ giấy phép HAK: không thêm công ty trong app. Cần công ty khác thì dùng "Thêm giấy phép công ty" ở tab Tài khoản.',
+      ];
+    const l = company ? getLicense(company.tax) : null;
+    if (l && values) Object.assign(values, licensedFields(l.company));
     return [];
   }
-  const canDeleteCompany = (company) => !(state().active && company && normTax(company.tax) === state().active.tax);
+  const canDeleteCompany = (company) => !(company && getLicense(company.tax));
 
   function renderCard(selector) {
     const box = document.querySelector(selector);
     if (!box) return;
-    const st = state();
-    if (!st.active) {
+    const lic = licenseList();
+    if (!lic.length) {
       box.innerHTML = '';
       return;
     }
-    const a = st.active;
-    const exp = a.expiresAt <= Date.now() / 1000;
+    const stored = storedTaxes();
+    const rows = lic
+      .map((a) => {
+        const exp = a.expiresAt <= Date.now() / 1000;
+        return (
+          '<div class="border rounded p-2 mb-2"><p class="mb-1"><strong>' +
+          esc(a.name) +
+          '</strong>' +
+          (stored.includes(a.tax) ? '' : ' <span class="text-danger small">(bị chặn: MST không có trong dữ liệu máy)</span>') +
+          '</p><p class="mb-2 small muted">MST ' +
+          esc(a.tax) +
+          ' · cấp ' +
+          esc(fmtDate(a.issuedAt)) +
+          ' · hạn ' +
+          esc(fmtDate(a.expiresAt)) +
+          (exp ? ' <span class="text-danger">(đã hết hạn)</span>' : '') +
+          '</p>' +
+          (a.lastChange
+            ? '<div class="alert alert-info small" role="status"><b>Lần cập nhật theo giấy phép gần nhất (' +
+              esc(new Date(a.lastChange.at).toLocaleString('vi-VN')) +
+              '):</b> ' +
+              esc(a.lastChange.text) +
+              '</div>'
+            : '') +
+          '<button class="btn btn-sm btn-outline-primary li-renew" type="button" data-tax="' +
+          esc(a.tax) +
+          '">Nạp giấy phép mới</button></div>'
+        );
+      })
+      .join('');
     box.innerHTML =
-      '<div class="card"><div class="card-header">Giấy phép HAK</div><div class="card-body"><p class="mb-1"><strong>' +
-      esc(a.name) +
-      '</strong></p><p class="mb-2 small muted">MST ' +
-      esc(a.tax) +
-      ' · cấp ' +
-      esc(fmtDate(a.issuedAt)) +
-      ' · hạn ' +
-      esc(fmtDate(a.expiresAt)) +
-      (exp ? ' <span class="text-danger">(đã hết hạn)</span>' : '') +
-      '</p><p class="small muted">Thông tin công ty (tên, MST, địa chỉ, SĐT, nhà máy, Mã HS) lấy từ giấy phép. Muốn đổi, xin HAK cấp lại mã và file rồi nạp tại đây.</p>' +
-      (st.lastChange
-        ? '<div class="alert alert-info small" role="status"><b>Lần cập nhật theo giấy phép gần nhất (' +
-          esc(new Date(st.lastChange.at).toLocaleString('vi-VN')) +
-          '):</b> ' +
-          esc(st.lastChange.text) +
-          '</div>'
-        : '') +
-      '<button class="btn btn-outline-primary" type="button" id="liRenew">Nạp giấy phép mới</button></div></div>';
-    document.getElementById('liRenew').addEventListener('click', () => {
-      screenActivate({ mode: 'renew', onCancel: () => {} }).then((ok) => {
-        if (ok) renderCard(selector);
-      });
-    });
+      '<div class="card"><div class="card-header">Giấy phép HAK</div><div class="card-body">' +
+      rows +
+      '<p class="small muted">Thông tin công ty (tên, MST, địa chỉ, SĐT, nhà máy, Mã HS) lấy từ giấy phép. Muốn đổi, xin HAK cấp lại mã và file rồi nạp tại đây. Mỗi công ty một giấy phép riêng.</p>' +
+      '<button class="btn btn-outline-secondary" type="button" id="liAdd">Thêm giấy phép công ty</button></div></div>';
+    const done = (ok) => ok && renderCard(selector);
+    box
+      .querySelectorAll('.li-renew')
+      .forEach((b) =>
+        b.addEventListener('click', () => screenActivate({ mode: 'renew', tax: b.dataset.tax, onCancel: () => {} }).then(done))
+      );
+    document.getElementById('liAdd').addEventListener('click', () => screenActivate({ mode: 'add', onCancel: () => {} }).then(done));
   }
 
   HAK.License = {
@@ -548,6 +640,9 @@
     normTax,
     require,
     companyId,
+    companyIds,
+    list: licenseList,
+    get: getLicense,
     state,
     beginRequest,
     openGrant,
