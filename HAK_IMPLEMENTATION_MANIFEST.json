@@ -1,0 +1,171 @@
+{
+  "schemaVersion": 1,
+  "standardVersion": "3.3",
+  "status": "PARTIAL",
+  "repository": {
+    "url": "https://github.com/saoluucvhak-pixel/hak_xuathang_app",
+    "baseBranch": "main",
+    "baseSha": "3c58a63a3b62ca9e8eaac6239e424ffc4bbc9a7f",
+    "workBranch": "claude/epic-volta-sw0cz3",
+    "headSha": "xem HAK_PROGRESS.md (SHA commit cuối của nhánh)",
+    "pullRequest": null,
+    "sourceVersion": "2.27.1",
+    "targetVersion": null
+  },
+  "permissions": {
+    "commit": true,
+    "push": true,
+    "pullRequest": false,
+    "merge": false,
+    "release": false,
+    "tag": false,
+    "sign": false,
+    "production": false
+  },
+  "identity": {
+    "appName": "HAK Quản lý xuất hàng (HAK_XUATHANG_APP)",
+    "productId": "com.hakgroup.xuathang",
+    "appId": "hak-xuathang-app (theo Phụ lục B; chưa có userData Electron - app hybrid HTML + HAKDocs.exe)",
+    "userData": "%LOCALAPPDATA%\\HAK_XUATHANG\\data (hak.db, backups\\); cài tại %LOCALAPPDATA%\\HAK\\QuanLyXuatHang; bản HTML/portable: IndexedDB+localStorage của trình duyệt",
+    "databaseIdStrategy": "CHƯA CÓ databaseId/binding MST trong DB (GAP P0)"
+  },
+  "runtime": {
+    "stack": "Hybrid: HTML/JS offline (Chrome/Edge) + HAKDocs.exe (C#/.NET Framework, localhost, winsqlite3.dll) + NSIS (installer/setup.nsi) + HAKSetup.cs",
+    "versions": {
+      "node(CI/test)": "18/20/22",
+      "appVersion": "2.27.1"
+    },
+    "platforms": [
+      "windows-x64 (bản cài)",
+      "linux (chỉ test CI)"
+    ],
+    "nativeHelpers": [
+      "app/native/HAKDocs.exe (installer/native/HAKDocs.cs, HakDb.cs, InstallLogin.cs)",
+      "installer/windows/HAKSetup.cs"
+    ]
+  },
+  "storage": {
+    "dataRoots": [
+      "%LOCALAPPDATA%\\HAK_XUATHANG\\data\\hak.db",
+      "%LOCALAPPDATA%\\HAK_XUATHANG\\data\\backups"
+    ],
+    "dbEngine": "SQLite qua HAKDocs (winsqlite3) khi có HAKDocs; IndexedDB khi chạy HTML trực tiếp",
+    "schemaVersions": [
+      "installer/native/db/schema.v1.sql"
+    ],
+    "registry": null,
+    "accountStore": "localStorage 'hak.auth.v1' (kv) - một quản trị + chế độ single/account; chưa có 3 vai trò admin/entry/view",
+    "audit": "bảng audit_log SQLite (append-only) / app/js/audit.js",
+    "backup": [
+      "app/js/backup.js",
+      "backup-month.js",
+      "backup-schedule.js"
+    ],
+    "cacheTempDrafts": [
+      "localStorage hak.* (bộ lọc, nháp)"
+    ],
+    "browserStorage": [
+      "localStorage hak.*",
+      "IndexedDB hak-app, hak-archive"
+    ],
+    "integrationTokenStores": [
+      "Google Sheet link/secret trong cấu hình (gsync.js) - chưa tách theo công ty"
+    ],
+    "canonicalPathPolicy": null,
+    "lockPolicy": "HAKDocs một thể hiện; chưa có khóa liên tiến trình theo hồ sơ"
+  },
+  "license": {
+    "protocol": "HAK4/HAKA4/.haksetup (haksetup-ed25519-v4) - app/js/auth-license.js; giữ nguyên",
+    "issuerPublicFingerprint": "app/js/recovery-key.js (khóa ghim Ed25519)",
+    "bindingPolicy": "machine 16 byte + request nonce; một giấy phép/MST, nhiều giấy phép/máy từ v2.27.0 (hak.license.v1.licenses)",
+    "clockPolicy": "MỚI (phiên này): clockMark lớn nhất trong hak.license.v1, lùi >5 phút = bất thường; trước đó KHÔNG có",
+    "capabilities": {
+      "activation": "có (V4)",
+      "renewal": "có (nạp lại cùng MST) - chưa journal/diff pending theo V3.3",
+      "recoveryCompany": "BLOCKED - V4 không xác thực mục đích; hiện dùng HAKA4+.haksetup cùng cặp yêu cầu (LC-43 chưa đạt)",
+      "recoveryInstall": "BLOCKED - app chưa có Install Admin"
+    },
+    "lockedFields": [
+      "TenCty",
+      "DiaChi",
+      "MST",
+      "SDT",
+      "MaHS (bắt buộc theo chuẩn; công cụ cấp phép đã bắt buộc)",
+      "NhaMay (tùy chọn)"
+    ],
+    "expiryPolicy": "Hết hạn chỉ CẢNH BÁO, app vẫn dùng (khác chuẩn V3.3 mục 07.1) - cần quyết định chủ dự án",
+    "goldenFixtures": []
+  },
+  "auth": {
+    "installAdmin": null,
+    "roles": [
+      "một tài khoản quản trị (mode account) hoặc single"
+    ],
+    "kdf": "PBKDF2-SHA256 210.000 vòng (chuẩn yêu cầu scrypt - GAP)",
+    "lockout": "MỚI: bền ở hak.auth.lockout.v1, 5 lần sai→khóa 30s tăng dần tối đa 15 phút",
+    "stepUp": "có xác thực lại mật khẩu cho tắt đăng nhập/đổi mật khẩu; chưa theo thao tác",
+    "endpointPermissions": []
+  },
+  "migration": {
+    "supportedSources": [
+      "v2.x IndexedDB→SQLite (migrate.js, e2e-migrate)"
+    ],
+    "previousProductionInstaller": null,
+    "journal": null,
+    "rollback": null
+  },
+  "build": {
+    "commands": {
+      "check": "npm run check",
+      "test": "npm test",
+      "lint": "npm run lint",
+      "format": "npm run format:check",
+      "smoke": "npm run smoke",
+      "quality": "npm run quality",
+      "e2e": "xem package.json scripts e2e:*",
+      "installer": "bash tools/build-setup.sh (NSIS)"
+    },
+    "installer": "installer/setup.nsi + installer/windows/HAKSetup.cs",
+    "ciWorkflows": [
+      ".github/workflows/quality.yml",
+      ".github/workflows/build-setup.yml"
+    ],
+    "qaProductionSeparation": null
+  },
+  "business": {
+    "invariants": [
+      "Số liệu cân/BKLS/tờ khai: e2e export-parity, reports, customs",
+      "Không đổi HAK4/HAKA4/.haksetup, khóa ghim, Product ID"
+    ],
+    "reports": [],
+    "integrations": [],
+    "appSpecificTests": []
+  },
+  "evidence": {
+    "baseline": [
+      "npm run check OK; format:check OK; lint OK; npm test 741/741 pass (Node 22.23.5) trên 3c58a63"
+    ],
+    "requirements": [],
+    "tests": [
+      "npm test 750/750 (thêm tests/auth-lockout.test.cjs, tests/license-clock.test.cjs)",
+      "smoke, e2e:license-reset/multi/company, roundtrip, roundtrip-cross, persist-keys(+sqlite), month-backup, login-modes: đạt trên môi trường Linux/Chromium"
+    ],
+    "ciRuns": [],
+    "artifacts": []
+  },
+  "progress": {
+    "blockers": [
+      "B1 Kiến trúc: chuẩn V3.3 yêu cầu hồ sơ công ty cô lập (registry, dataDir riêng, Launcher, 1 process/hồ sơ); app hiện lưu nhiều công ty trong MỘT kho dữ liệu lọc theo phạm vi - cần quyết định chủ dự án + kế hoạch migration",
+      "B2 Không có môi trường Windows sạch / bộ cài production liền trước: G3, TC-27/28/30/64/66/70 BLOCKED",
+      "B3 Recovery cần capability đã ký mục đích: V4 chưa có (LC-43..45) - cần giao thức mở rộng được phê duyệt",
+      "B4 Không có Install Admin/3 vai trò: cần đặc tả quyền và migration tài khoản được chấp thuận"
+    ],
+    "decisions": [
+      "Giữ nguyên HAK4/HAKA4; chỉ thêm metadata cục bộ của máy (không vào payload)",
+      "Khóa đăng nhập và mốc đồng hồ nằm ở khóa của máy, loại khỏi sao lưu và không bị khôi phục ghi đè",
+      "Không đổi hành vi hết hạn (cảnh báo) khi chưa có quyết định"
+    ],
+    "nextAction": "Chủ dự án quyết định B1 (mô hình hồ sơ cô lập) và B4; sau đó triển khai theo lớp registry→auth→license→migration. Việc độc lập có thể làm tiếp: journal giao dịch gia hạn, mở rộng kiểm tra MaHS 10 số ở trusted layer, scrypt cho tài khoản mới."
+  },
+  "notes": "Không chứa secret/khóa/giấy phép thật. null = chưa xác minh. Cập nhật 2026-11-30."
+}

@@ -12,6 +12,7 @@
   const APP = 'hak-bienban-backup',
     LAST_KEY = 'hak.backup.last',
     LICENSE_KEY = 'hak.license.v1', // trạng thái giấy phép HAK gắn với máy này: không đưa vào sao lưu, không bị khôi phục ghi đè / xóa
+    LOCKOUT_KEY = 'hak.auth.lockout.v1', // khóa thử sai đăng nhập của máy này: không sao lưu, khôi phục không xóa/đặt lại được
     DIR_KEY = 'backupDir',
     AUTO_KEY = 'hak.autobk',
     SQL_KEY = 'hak.sqlbk.v1', // cấu hình tự sao lưu SQLite — gắn với thư mục / máy này → không mang đi theo sao lưu
@@ -138,7 +139,8 @@
   async function collect() {
     const keys = {};
     HAK.Store.keys().forEach((k) => {
-      if (k !== LAST_KEY && k !== AUTO_KEY && k !== SQL_KEY && k !== PRE_KEY && k !== LICENSE_KEY) keys[k] = HAK.Store.get(k, null);
+      if (k !== LAST_KEY && k !== AUTO_KEY && k !== SQL_KEY && k !== PRE_KEY && k !== LICENSE_KEY && k !== LOCKOUT_KEY)
+        keys[k] = HAK.Store.get(k, null);
     }); // v2.7.5: cài đặt tự sao lưu gắn với thư mục của máy này → không mang đi
     const items = HAK.Archive ? await HAK.Archive.collectItems() : [];
     const batches = HAK.Batches ? await HAK.Batches.exportAll() : [];
@@ -410,7 +412,15 @@
       if (prev && prev.incomplete && prev.keys) return true;
       const keys = {};
       HAK.Store.keys().forEach((k) => {
-        if (k.indexOf('hak.') === 0 && k !== LAST_KEY && k !== AUTO_KEY && k !== SQL_KEY && k !== PRE_KEY && k !== LICENSE_KEY)
+        if (
+          k.indexOf('hak.') === 0 &&
+          k !== LAST_KEY &&
+          k !== AUTO_KEY &&
+          k !== SQL_KEY &&
+          k !== PRE_KEY &&
+          k !== LICENSE_KEY &&
+          k !== LOCKOUT_KEY
+        )
           keys[k] = HAK.Store.get(k, null);
       });
       await writeRestoreKey(PRE_KEY, { at: Date.now(), keys, incomplete: true });
@@ -447,6 +457,7 @@
         k !== SQL_KEY &&
         k !== PRE_KEY &&
         k !== LICENSE_KEY &&
+        k !== LOCKOUT_KEY &&
         !(k in p.keys)
       ) {
         await removeRestoreKey(k);
@@ -777,7 +788,7 @@
           out.filtersSkipped = 0;
           for (const k0 of Object.keys(j.keys)) {
             let k = k0;
-            if (k === PRE_KEY) continue;
+            if (k === PRE_KEY || k === LOCKOUT_KEY || k === LICENSE_KEY) continue; // trạng thái của máy: gói nhận vào không được đặt lại khóa đăng nhập / giấy phép
             if (keepAuth && AUTH_KEYS.indexOf(k) >= 0) continue; // giữ tài khoản / mật khẩu / khóa khôi phục / loại máy hiện tại
             if (FILTER_KEY.test(k)) {
               k = remapFilterKey(k, fctx);

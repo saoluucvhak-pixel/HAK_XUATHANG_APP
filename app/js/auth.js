@@ -270,9 +270,7 @@
   }
   /* ---------------- Màn hình chặn (đăng nhập / tạo quản trị / khôi phục) ---------------- */
   let gate = null,
-    resolveGate = null,
-    fails = 0,
-    lockUntil = 0;
+    resolveGate = null;
   function showGate(html) {
     if (!gate) {
       gate = document.createElement('div');
@@ -335,15 +333,37 @@
     });
   }
 
+  /* Khóa thử sai BỀN (TC-39 / chuẩn V3.3 mục 08): đếm sai và mốc mở khóa lưu ở khóa cục bộ của máy, nên tải lại trang, đổi công ty
+   * hay mở lại app không làm mất. Khóa tăng dần 30 giây → 60 → … tối đa 15 phút sau mỗi 5 lần sai; đăng nhập/đặt lại đúng thì xóa.
+   * Khóa này thuộc máy (không đưa vào sao lưu, khôi phục không xóa được). Đồng hồ lùi không kéo dài khóa quá mức tối đa. */
+  const LOCKOUT_KEY = 'hak.auth.lockout.v1',
+    LOCK_BASE_MS = 30000,
+    LOCK_MAX_MS = 15 * 60000;
+  const readLock = () => {
+    const s = (HAK.Store && HAK.Store.get(LOCKOUT_KEY, null)) || {};
+    return { fails: Math.max(0, +s.fails || 0), rounds: Math.max(0, +s.rounds || 0), until: +s.until || 0 };
+  };
+  const writeLock = (s) => {
+    if (HAK.Store.set(LOCKOUT_KEY, s) === false) throw new Error('Không lưu được trạng thái khóa đăng nhập; từ chối thử tiếp để an toàn.');
+  };
   function checkAttempts() {
-    if (Date.now() < lockUntil) throw new Error('Sai nhiều lần. Thử lại sau ' + Math.ceil((lockUntil - Date.now()) / 1000) + ' giây.');
+    const left = Math.min(readLock().until - Date.now(), LOCK_MAX_MS);
+    if (left > 0) throw new Error('Sai nhiều lần. Thử lại sau ' + Math.ceil(left / 1000) + ' giây.');
   }
   function rejected(message) {
-    if (++fails >= 5) {
-      lockUntil = Date.now() + 30000;
-      fails = 0;
+    const s = readLock();
+    s.fails += 1;
+    if (s.fails >= 5) {
+      s.until = Date.now() + Math.min(LOCK_BASE_MS * 2 ** s.rounds, LOCK_MAX_MS);
+      s.rounds += 1;
+      s.fails = 0;
     }
+    writeLock(s);
     throw new Error(message);
+  }
+  function clearAttempts() {
+    const s = readLock();
+    if (s.fails || s.rounds || s.until) writeLock({ fails: 0, rounds: 0, until: 0 });
   }
   function newPassword(form) {
     const pw = form.querySelector('#auPw').value;
@@ -512,7 +532,7 @@
         $('#auPw').value = '';
         rejected('Sai tên đăng nhập hoặc mật khẩu.');
       }
-      fails = 0;
+      clearAttempts();
       if (!legacyLogin(old)) return login(account);
       const next = migratedAccount(account);
       if (isLegacy(next) && subtleHas()) await setPassword(next, password);
@@ -579,7 +599,7 @@
       const state = modeData(old, 'account', next);
       const recovery = await setRecovery(state);
       await save(old, state);
-      fails = 0;
+      clearAttempts();
       screenRecovery(recovery, () => login(next));
     });
   }
@@ -636,7 +656,7 @@
       await setPassword(next, password);
       await save(state, modeData(state, 'account', next, state.rec));
       await HAK.License.consume(); // yêu cầu đã dùng bị bỏ nên cặp mã và file này không dùng lại được
-      fails = 0;
+      clearAttempts();
       if (HAK.Audit && HAK.Audit.log)
         await HAK.Audit.log({
           action: 'AUTH_RESET_BY_LICENSE',
@@ -861,7 +881,7 @@
       const account = loginUser(expected, normUser($('#auUser').value));
       if (!(account && account.id === cur.id && (await checkPw(account, $('#auCurrent').value))))
         rejected('Sai tên đăng nhập hoặc mật khẩu.');
-      fails = 0;
+      clearAttempts();
       if (disable) {
         const next = modeData(expected, 'single');
         await save(expected, next);
@@ -985,6 +1005,10 @@
     _sha256: sha256hex,
     _hash: hashPw,
     _hashRec: hashRec,
+    _checkAttempts: checkAttempts,
+    _rejected: rejected,
+    _clearAttempts: clearAttempts,
+    LOCKOUT_KEY,
     _verifyRec: verifyRec,
     _isLegacy: isLegacy,
   };

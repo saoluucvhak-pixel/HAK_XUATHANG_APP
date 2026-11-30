@@ -1,0 +1,50 @@
+# HAK CONFORMANCE REPORT — HAK_XUATHANG_APP (V3.3 / License V1.1 / Dev V1.0)
+
+Trạng thái tổng: **PARTIAL** (G0 đạt một phần, G1 một phần, G2–G5 chưa đạt/BLOCKED). Không phải chứng nhận, không phải release-ready.
+Repo: saoluucvhak-pixel/hak_xuathang_app · base `main` @ `3c58a63` (v2.27.1) · nhánh `claude/epic-volta-sw0cz3` · PR: chưa tạo (chưa được cấp quyền) · Product ID `com.hakgroup.xuathang`.
+Môi trường kiểm thử: Linux, Node 22.23.5, Chromium/Playwright. **Không có Windows, không có bộ cài production liền trước.**
+
+## 1. Kết luận kiến trúc (chặn lớn nhất)
+
+Chuẩn V3.3 mô tả **mỗi hồ sơ công ty cô lập** (registry `companies.json`, dataDir/backupDir/auth/audit/clock riêng, Launcher, một tiến trình một hồ sơ, journal giao dịch, databaseId, tombstone). App này (v2.27.x) là **một kho dữ liệu dùng chung**: nhiều công ty nằm cùng `hak.db`/IndexedDB và chỉ được **lọc theo phạm vi công ty** (`hak.license.v1.licenses[MST]`, công tắc "Xem tất cả công ty"), một tài khoản quản trị cho cả máy. Chuyển sang mô hình cô lập là **đổi kiến trúc + migration dữ liệu thật** và đụng nghiệp vụ hiện hành (báo cáo gộp nhiều công ty). Không tự quyết trong phiên này: ghi **BLOCKED B1**, chờ quyết định chủ dự án. Phần độc lập an toàn đã làm (mục 3).
+
+## 2. Ma trận yêu cầu (TC-01–TC-72). PASS chỉ khi đã chạy ở phiên này
+
+| Nhóm | Trạng thái | Bằng chứng / lý do |
+|---|---|---|
+| TC-29 hồi quy nghiệp vụ, TC-72 (một phần) | **PASS (phạm vi test tự động trên Linux)** | `npm test` 750/750; `npm run smoke`; e2e `license-reset`, `license-multi`, `license-company`, `login-modes`, `roundtrip`, `roundtrip-cross`, `persist-keys` (+SQLite), `month-backup` đều đạt trên SHA làm việc. Chưa chạy full CI trên GitHub, chưa có so sánh trước/sau trên dữ liệu thật |
+| TC-05, TC-71 (clock) | **PARTIAL** | Mốc đồng hồ lớn nhất, lùi >5 phút = bất thường (`tests/license-clock.test.cjs`, 5 test). Chưa có: chặn nghiệp vụ khi bất thường (xem quyết định D1), clock toàn app tách khỏi `hak.license.v1`, recovery khi mất mốc, kiểm trong phiên |
+| TC-39 (lockout bền) | **PARTIAL** | Khóa thử sai bền, tăng dần ≤15 phút, loại khỏi sao lưu/khôi phục (`tests/auth-lockout.test.cjs`, 4 test + e2e license-reset). Chưa có: lockout theo tài khoản/hồ sơ, hỏng file lockout → fail closed có recovery |
+| TC-02, TC-03, TC-06 (một phần), TC-11/12 (một phần), TC-40/41 (một phần), TC-49/51/52 (một phần) | **PARTIAL (đã có từ trước, không đổi)** | Khóa trường theo giấy phép, `normTax` 10/10-3/13 số, chặn restore/nhập gói khác công ty, khôi phục mật khẩu bằng HAKA4+.haksetup đúng yêu cầu/hết hạn/dùng một lần. Chưa đối chiếu từng tiêu chí chuẩn, chưa có test phủ định đủ, MaHS 10 số chưa kiểm ở mọi điểm ghi |
+| TC-01, 04, 15, 16, 17, 18, 20–26, 35, 36, 38, 42, 43, 45, 57–68 | **NOT_STARTED / FAIL do kiến trúc (B1)** | Cần registry/context/dataDir/journal/Launcher/task registry/databaseId. Hiện không có, không giả lập |
+| TC-07, 14, 46, 58–60 (gia hạn/migration giao dịch) | **NOT_STARTED** | Gia hạn hiện nạp trực tiếp, chưa journal/pending riêng/diff trường khóa/crash injection |
+| TC-09, 10, 31, 32, 44, 61, 67 (quyền, IPC) | **NOT_STARTED (B4)** | Chưa có Install Admin, 3 vai trò admin/entry/view, `can()`/`authorizeOperation`, danh mục endpoint HAKDocs ↔ quyền |
+| TC-33, 50, 53–56 (recovery đủ phạm vi) | **BLOCKED (B3)** | V4 không xác thực mục đích/phạm vi; recovery hiện dùng HAKA4+.haksetup cùng cặp yêu cầu. Không tự phát minh protocol; cần đặc tả mở rộng được phê duyệt |
+| TC-08, 27, 28, 30, 64, 66, 70 (bộ cài) | **BLOCKED (B2)** | Cần Windows sạch + bộ cài production liền trước + NSIS `-WX`; chưa chạy |
+| TC-13, 19, 34, 37, 47, 48, 52, 69 | **NOT_STARTED** | Phụ thuộc journal/restore staging/hợp lệ hóa gói/CI đúng SHA |
+| TC-65 (A→B→C→A qua tiến trình mới) | **N/A hiện tại, FAIL theo chuẩn** | Một tiến trình, một kho |
+| LC-01–LC-48 | **N/A cho repo này** | Đây là phía issuer (CapPhep); repo chỉ chứa bản sao `tools/HAK-CapPhep-MoiApp.html` (không sửa). Phía app: golden fixture V4 qua `tools/license-issuer-sim.cjs` + e2e license-* (PASS các luồng đã nêu). LC-39 E2E với công cụ chính thức: chưa chạy |
+
+Không có test nào ở bảng được đánh PASS mà chưa chạy. Mọi ô PARTIAL nêu rõ phần còn thiếu.
+
+## 3. Thay đổi đã thực hiện (v2.27.1 → nhánh làm việc, chưa tăng phiên bản)
+
+1. `app/js/auth.js`: khóa thử sai **bền** (`hak.auth.lockout.v1`): 5 lần sai → khóa 30 s, nhân đôi mỗi vòng tới 15 phút; xóa khi xác thực/đặt lại thành công; không ghi được trạng thái khóa → từ chối (fail closed); trần 15 phút để đồng hồ lùi không khóa vô hạn. Trước đây chỉ là biến trong bộ nhớ (tải lại trang là hết).
+2. `app/js/backup.js`: khóa lockout loại khỏi sao lưu, bản chụp trước khôi phục, xóa-khi-khôi phục; gói nhận vào không đặt lại được lockout/giấy phép của máy.
+3. `app/js/license.js`: `clockCheck()` mốc đồng hồ đã xác minh trong trạng thái giấy phép của máy; cảnh báo hết hạn tính theo mốc và báo khi đồng hồ lùi. Hành vi "hết hạn chỉ cảnh báo" **giữ nguyên**.
+4. Test mới: `tests/auth-lockout.test.cjs`, `tests/license-clock.test.cjs`; `tools/e2e-license-reset.cjs` xóa lockout khi mô phỏng "đã chờ hết khóa" (trước đó test dựa vào việc tải lại trang làm bộ đếm về 0 — chính là điểm yếu đã sửa).
+5. Tài liệu: `HAK_IMPLEMENTATION_MANIFEST.json`, báo cáo này, `HAK_PROGRESS.md`.
+
+Không đổi HAK4/HAKA4/.haksetup, khóa ghim, Product ID, schema DB, bộ cài.
+
+## 4. Quyết định cần chủ dự án
+
+- **D1** Hết hạn giấy phép: hiện *chỉ cảnh báo*; chuẩn V3.3 §07.1 yêu cầu chặn sửa/nhập/xóa/đồng bộ khi hết hạn. Đổi sẽ khóa người dùng thật → cần quyết định + thời điểm áp dụng.
+- **B1** Mô hình hồ sơ cô lập (xem mục 1) hay chấp thuận ngoại lệ "một kho, lọc theo công ty" cho app này.
+- **B3** Giao thức recovery có xác thực mục đích (HAK5-lite/capability) — cần phê duyệt riêng, issuer và verifier cùng nâng.
+- **B4** Install Admin + vai trò admin/entry/view và migration tài khoản (hiện một quản trị).
+- Mật khẩu tài khoản: chuẩn yêu cầu scrypt, tối thiểu 8 ký tự; hiện PBKDF2 210.000 vòng, tối thiểu 6 ký tự. Nâng cấp tương thích ngược được (rehash khi đăng nhập) — làm được sau khi được đồng ý đổi chính sách mật khẩu.
+
+## 5. Rủi ro còn mở
+
+Lockout/clock là mốc **cục bộ trên máy**, người có quyền OS/trình duyệt xóa được (đúng giới hạn offline đã nêu trong chuẩn). Lockout dùng chung một bộ đếm cho mọi màn đăng nhập/khôi phục trên máy. Chưa chạy full CI trên GitHub cho SHA cuối; chưa có E2E ≥3 công ty đúng nghĩa chuẩn (e2e-license-multi chỉ là nhiều giấy phép trên một kho).

@@ -1,0 +1,72 @@
+/* Khóa thử sai đăng nhập BỀN (TC-39, chuẩn V3.3 mục 08): sống qua tải lại, tăng dần, xóa khi đúng, không nằm trong sao lưu. */
+const { test } = require('node:test'),
+  assert = require('node:assert/strict'),
+  fs = require('node:fs'),
+  path = require('node:path');
+global.window = global;
+if (!global.crypto) global.crypto = require('node:crypto').webcrypto;
+const mem = new Map();
+let failWrites = false;
+global.HAK = {
+  Store: {
+    get: (k, d) => (mem.has(k) ? JSON.parse(mem.get(k)) : d),
+    set: (k, v) => {
+      if (failWrites) return false;
+      mem.set(k, JSON.stringify(v));
+      return true;
+    },
+    keys: () => [...mem.keys()],
+  },
+};
+global.document = { querySelector: () => null, addEventListener() {} };
+const load = () => {
+  delete require.cache[require.resolve('../app/js/auth.js')];
+  require('../app/js/auth.js');
+  return HAK.Auth;
+};
+const fail = (A, n) => {
+  for (let i = 0; i < n; i++) assert.throws(() => A._rejected('sai'), /sai/);
+};
+
+test('4 lần sai chưa khóa; lần thứ 5 khóa và vẫn khóa sau khi "tải lại" (nạp lại module)', () => {
+  mem.clear();
+  let A = load();
+  fail(A, 4);
+  assert.doesNotThrow(() => A._checkAttempts());
+  fail(A, 1);
+  assert.throws(() => A._checkAttempts(), /Sai nhiều lần/);
+  A = load(); // tải lại trang: bộ nhớ biến mất, khóa còn trong kho cục bộ
+  assert.throws(() => A._checkAttempts(), /Sai nhiều lần/);
+});
+test('khóa tăng dần, có trần 15 phút; đồng hồ lùi không kéo dài quá trần', () => {
+  mem.clear();
+  const A = load();
+  const now = Date.now();
+  fail(A, 5);
+  const u1 = JSON.parse(mem.get(A.LOCKOUT_KEY)).until - now;
+  assert.ok(u1 >= 29000 && u1 <= 31000, 'vòng 1 ≈ 30s');
+  fail(A, 5);
+  const u2 = JSON.parse(mem.get(A.LOCKOUT_KEY)).until - now;
+  assert.ok(u2 >= 59000 && u2 <= 61000, 'vòng 2 ≈ 60s');
+  mem.set(A.LOCKOUT_KEY, JSON.stringify({ fails: 0, rounds: 9, until: now + 10 * 86400000 })); // đồng hồ bị lùi nhiều ngày
+  assert.throws(
+    () => A._checkAttempts(),
+    (e) => /Sai nhiều lần/.test(e.message) && +/(\d+) giây/.exec(e.message)[1] <= 900
+  );
+});
+test('đúng mật khẩu xóa đếm sai và khóa; kho hỏng/không ghi được thì từ chối an toàn', () => {
+  mem.clear();
+  const A = load();
+  fail(A, 5);
+  assert.throws(() => A._checkAttempts());
+  A._clearAttempts();
+  assert.doesNotThrow(() => A._checkAttempts());
+  failWrites = true;
+  assert.throws(() => A._rejected('sai'), /Không lưu được trạng thái khóa/);
+  failWrites = false;
+});
+test('khóa đăng nhập thuộc máy: không vào sao lưu và gói khôi phục không ghi đè được', () => {
+  const src = fs.readFileSync(path.join(__dirname, '../app/js/backup.js'), 'utf8');
+  assert.equal((src.match(/k !== LOCKOUT_KEY/g) || []).length, 3, 'loại khỏi sao lưu, bản chụp trước khôi phục, xóa-khi-khôi phục');
+  assert.match(src, /k === LOCKOUT_KEY \|\| k === LICENSE_KEY\) continue/);
+});
