@@ -268,10 +268,10 @@
         value: k === 'cua' ? (isNew ? '' : C().companyAttr(c, 'cua')) : c[k] || '',
         req: k === 'name' || k === 'short',
       };
-      if (!isNew && licensedCompany(c) && HAK.License.lockedKeys().includes(k)) {
+      if (!isNew && licensedCompany(c) && HAK.License.lockedKeys(c.tax).includes(k)) {
         // Trường trùng với công cụ cấp phép: lấy theo giấy phép, chỉ đọc; muốn đổi phải xin cấp lại mã và file.
         f.ro = true;
-        f.value = HAK.License.licensedFields(HAK.License.state().active.company)[k];
+        f.value = HAK.License.licensedFields(HAK.License.get(c.tax).company)[k];
         f.help = 'Lấy từ giấy phép HAK. Muốn đổi, xin HAK cấp lại mã và file rồi nạp ở tab Tài khoản.';
       }
       if (k === 'kind')
@@ -336,8 +336,7 @@
       return {};
     });
   }
-  const licensedCompany = (c) =>
-    !!(HAK.License && HAK.License.state().active && HAK.License.normTax(c.tax) === HAK.License.state().active.tax);
+  const licensedCompany = (c) => !!(HAK.License && HAK.License.get(c.tax));
   function renderCompanies() {
     $('#companyList').innerHTML =
       '<div class="tbl-wrap" style="max-height:none"><table class="table align-middle mb-0 set-tbl"><thead><tr><th>Tên viết tắt</th><th style="min-width:200px">Tên công ty</th><th>Loại</th><th>Mã số thuế</th><th>Kho xuất mặc định</th><th>Người đại diện</th><th></th></tr></thead><tbody>' +

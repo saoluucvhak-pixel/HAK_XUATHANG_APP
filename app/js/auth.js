@@ -107,10 +107,10 @@
   const companies = () => (HAK.Config && HAK.Config.data && HAK.Config.data.companies) || [];
   function allowedCos() {
     const st = station();
-    const licensed = HAK.License && HAK.License.companyId ? HAK.License.companyId() : null; // giấy phép HAK: chỉ làm công ty của giấy phép
+    const licensed = HAK.License && HAK.License.companyIds ? HAK.License.companyIds() : []; // giấy phép HAK: chỉ làm các công ty có giấy phép
     return companies()
       .map((c) => c.id)
-      .filter((id) => (!st || st.includes(id)) && (!licensed || id === licensed));
+      .filter((id) => (!st || st.includes(id)) && (!licensed.length || licensed.includes(id)));
   }
   let cur = null,
     curCo = '',

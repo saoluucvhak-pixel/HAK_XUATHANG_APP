@@ -33,6 +33,7 @@
     "e2e:license-reset": "node tools/e2e-license-reset.cjs",
     "e2e:license-company": "node tools/e2e-license-company.cjs",
     "e2e:license-html": "node tools/e2e-license-html.cjs",
+    "e2e:license-multi": "node tools/e2e-license-multi.cjs",
     "e2e:report-tick": "node tools/e2e-report-tick.cjs",
     "e2e:contract-status-scope": "node tools/e2e-contract-status-scope.cjs",
     "e2e:backup-ui-sqlite": "node tools/e2e-sqlite.cjs tools/e2e-backup-ui.cjs",

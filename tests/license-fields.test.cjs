@@ -33,5 +33,5 @@ test('Mã HS lấy theo giấy phép (bỏ dấu chấm, khoảng trắng); MST 
 });
 
 test('chưa kích hoạt giấy phép thì không khóa trường nào', () => {
-  assert.deepStrictEqual(L.lockedKeys(), []);
+  assert.deepStrictEqual(L.lockedKeys('3300123456'), []);
 });

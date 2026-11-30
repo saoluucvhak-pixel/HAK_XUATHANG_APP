@@ -1,5 +1,12 @@
 # Nhật ký thay đổi — App "Quản lý xuất hàng" (hak-bienban)
 
+## v2.27.0 — Nhiều giấy phép trên một máy (máy chính của nhóm công ty)
+- **Danh sách giấy phép:** mỗi công ty vẫn một giấy phép riêng (một MST, cặp `HAK4`/`HAKA4` + `.haksetup`, công cụ HTML cấp phép không đổi) nhưng một máy giữ được nhiều giấy phép. App làm việc với mọi công ty có giấy phép; đổi công ty bằng nút đổi công ty, công tắc "Xem tất cả công ty" gộp đúng các công ty này.
+- **Cài đặt → Tài khoản → Giấy phép HAK:** bảng từng công ty (tên, MST, ngày cấp, hạn — đỏ khi hết, ghi chú lần cập nhật gần nhất), nút **Nạp giấy phép mới** theo từng công ty và **Thêm giấy phép công ty**. Thêm giấy phép không thay danh sách công ty; MST chưa có trong dữ liệu máy thì phải tích xác nhận mới thêm công ty mới (nhật ký `LICENSE_COMPANY_ADDED`). "Cài mới" vẫn bỏ mọi giấy phép cũ và thay bằng công ty của giấy phép đầu tiên.
+- **Mỗi lần mở app:** kiểm từng giấy phép. Giấy phép lệch MST chỉ **chặn công ty đó** (kèm cảnh báo nêu rõ công ty nào), các công ty còn lại vẫn mở; không còn giấy phép nào khớp thì chặn cả máy như trước. Hạn từng giấy phép độc lập: chỉ cảnh báo đúng công ty, không khóa.
+- **Khôi phục sao lưu / nhập gói:** danh sách công ty nhận vào phải có đủ mọi MST đã có giấy phép, thiếu MST nào thì từ chối và nêu MST thiếu. **Khôi phục mật khẩu:** MST trong giấy phép nhận vào phải thuộc một trong các giấy phép đang dùng.
+- Máy đang dùng một giấy phép (v2.26.0) tự chuyển sang danh sách, không cần làm gì.
+
 ## v2.26.0 — Giấy phép HAK gắn với công ty, đăng nhập tùy chọn, khôi phục mật khẩu bằng giấy phép
 - **Hai chế độ sử dụng:** cài mới chọn Bỏ qua (một người, mở trực tiếp) hoặc tạo tài khoản đăng nhập ngay trong bộ cài. Cài đặt → Tài khoản để bật đăng nhập, đổi mật khẩu, chuyển về một người. Bỏ quản lý tài khoản Nhân viên và phân quyền cũ; máy nâng cấp xác thực Quản trị cũ một lần để chuyển tài khoản và nhận mã khôi phục mới.
 - **Giấy phép HAK gắn với công ty (một giấy phép = một công ty, một mã số thuế):** thông tin công ty (tên, MST, địa chỉ, SĐT, nhà máy, Mã HS) lấy từ file `.haksetup` do công cụ cấp phép HAK cấp và bị khóa trong app; muốn đổi phải xin cấp lại mã và file. Các trường còn lại (viết tắt, người đại diện, chức vụ, email, kho xuất…) vẫn sửa tay. Mã HS làm mặc định cho BKLS xuất khẩu / ủy thác. App chỉ làm việc với công ty của giấy phép.
