@@ -82,6 +82,7 @@
   // Mutations form one catalog snapshot. UI callers await persist before reporting success.
   const save = () => true;
   async function persist() {
+    if (HAK.LicenseGate) HAK.LicenseGate.assertWritable(); // giấy phép công ty hết hạn: chặn ghi danh mục (điểm ghi duy nhất của UI)
     const backupKey = KEY + '.before-parent-child';
     await HAK.DB.open();
     if (migrationBackup) {

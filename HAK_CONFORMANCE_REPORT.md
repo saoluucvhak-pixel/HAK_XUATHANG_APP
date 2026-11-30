@@ -39,8 +39,8 @@ Không đổi HAK4/HAKA4/.haksetup, khóa ghim, Product ID, schema DB, bộ cài
 
 ## 4. Quyết định cần chủ dự án
 
-- **D1** Hết hạn giấy phép: hiện *chỉ cảnh báo*; chuẩn V3.3 §07.1 yêu cầu chặn sửa/nhập/xóa/đồng bộ khi hết hạn. Đổi sẽ khóa người dùng thật → cần quyết định + thời điểm áp dụng.
-- **B1** Mô hình hồ sơ cô lập (xem mục 1) hay chấp thuận ngoại lệ "một kho, lọc theo công ty" cho app này.
+- **D1 — ĐÃ QUYẾT (chặn ghi, vẫn xem/xuất/sao lưu) và ĐÃ TRIỂN KHAI** ở `license-gate.js` (mục 6).
+- **B1 — ĐÃ QUYẾT: giữ một kho, lọc theo công ty** (ngoại lệ có ghi nhận so với V3.3 §02/§05/§06: không registry/dataDir riêng/Launcher/một tiến trình một hồ sơ; TC-01, 15–26, 35–38, 57–68 giữ trạng thái N/A-theo-quyết-định, không phải PASS). Bù bằng guard trong kiến trúc hiện tại (mục 6).
 - **B3** Giao thức recovery có xác thực mục đích (HAK5-lite/capability) — cần phê duyệt riêng, issuer và verifier cùng nâng.
 - **B4** Install Admin + vai trò admin/entry/view và migration tài khoản (hiện một quản trị).
 - Mật khẩu tài khoản: chuẩn yêu cầu scrypt, tối thiểu 8 ký tự; hiện PBKDF2 210.000 vòng, tối thiểu 6 ký tự. Nâng cấp tương thích ngược được (rehash khi đăng nhập) — làm được sau khi được đồng ý đổi chính sách mật khẩu.
@@ -48,3 +48,9 @@ Không đổi HAK4/HAKA4/.haksetup, khóa ghim, Product ID, schema DB, bộ cài
 ## 5. Rủi ro còn mở
 
 Lockout/clock là mốc **cục bộ trên máy**, người có quyền OS/trình duyệt xóa được (đúng giới hạn offline đã nêu trong chuẩn). Lockout dùng chung một bộ đếm cho mọi màn đăng nhập/khôi phục trên máy. Chưa chạy full CI trên GitHub cho SHA cuối; chưa có E2E ≥3 công ty đúng nghĩa chuẩn (e2e-license-multi chỉ là nhiều giấy phép trên một kho).
+
+## 6. Cập nhật đợt 2 (quyết định B1, D1)
+
+**D1 — hết hạn chặn ghi.** `app/js/license-gate.js` bọc các hàm ghi công khai (Archive, Batches, Issued, Catalog, Customs, Yearbook, YearClose, GSync, Backup.restore/pack/undo, Vehicles) và có kiểm tra ở điểm ghi nội bộ (`catalog.js persist`, `gsync.js push/pushSheets`, `backup.js restoreFile/packApply/undoRestore`). Phạm vi theo công ty đang làm việc; hạn tính theo mốc đồng hồ; không chặn xem/in/xuất/sao lưu/gia hạn/khôi phục mật khẩu. Test: `tests/license-gate.test.cjs` (6), `tools/e2e-license-expiry.cjs` (IndexedDB và SQLite). TC-04, TC-47 (một phần): **PARTIAL** — lớp chặn ở ứng dụng, chưa ở HAKDocs; chưa đóng giao dịch đang chạy giữa phiên (TC-47) và chưa phủ mọi đường ghi (cấu hình công ty, một số store nội bộ của Yearbook/Archive gọi trực tiếp).
+
+**B1 — một kho.** Không đổi dữ liệu. Phần còn làm được trong kiến trúc này: kiểm MST ở mọi điểm ghi, audit từ chối, test cô lập A/B/C trên cùng kho.

@@ -6,7 +6,7 @@
  * - Bộ cài ghi chế độ vào js/install-mode.js: "new" (cài mới: công ty trong app = công ty trong giấy phép) hoặc
  *   "update" (cập nhật: đối chiếu MST giấy phép với dữ liệu công ty lưu trên máy).
  * - Mỗi lần mở app: MST giấy phép phải có trong dữ liệu công ty trên máy, nếu lệch thì chặn mở app, nêu rõ lý do, đề nghị cấp phép lại.
- * - Giấy phép hết hạn: chỉ cảnh báo, không khóa app.
+ * - Giấy phép hết hạn: cảnh báo trước hạn; sau hạn chặn GHI nghiệp vụ của công ty đó (license-gate.js), vẫn xem / xuất / sao lưu / gia hạn.
  * - Chỉ bật khi có bộ cài (install-mode.js) hoặc máy đã kích hoạt; bản chạy trực tiếp / thử nghiệm không bị chặn.
  */
 (function (root) {
@@ -548,7 +548,10 @@
         () =>
           HAK.UI.toast(
             left <= 0
-              ? who + ' đã hết hạn từ ' + fmtDate(l.expiresAt) + '. App vẫn dùng được; hãy xin HAK cấp lại.'
+              ? who +
+                  ' đã hết hạn từ ' +
+                  fmtDate(l.expiresAt) +
+                  '. Chỉ xem, in, xuất báo cáo và sao lưu được; không nhập / sửa / xóa / đồng bộ. Hãy xin HAK cấp lại.'
               : who + ' sẽ hết hạn ngày ' + fmtDate(l.expiresAt) + '. Hãy xin HAK cấp lại.',
             'warning'
           ),
