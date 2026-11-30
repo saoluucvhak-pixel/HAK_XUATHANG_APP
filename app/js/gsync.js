@@ -265,6 +265,7 @@
    */
   async function pushSheets(cid, sheets) {
     if (HAK.LicenseGate) HAK.LicenseGate.assertWritable(); // giấy phép hết hạn: chặn ghi (D1)
+    if (HAK.Auth && HAK.Auth.authorize) HAK.Auth.authorize('biz.write'); // quyền theo vai trò (B4)
     if (!configured(cid)) return { skipped: true };
     const pg = await call({ action: 'ping' }, cid);
     if ((pg.version || 0) < 3)
@@ -324,6 +325,7 @@
    */
   async function push(sheets, onStep, coOf) {
     if (HAK.LicenseGate) HAK.LicenseGate.assertWritable(); // giấy phép hết hạn: chặn ghi (D1)
+    if (HAK.Auth && HAK.Auth.authorize) HAK.Auth.authorize('biz.write'); // quyền theo vai trò (B4)
     const dh = sheets.find((s) => s.name === 'NL_DH_XB'),
       pc = sheets.find((s) => s.name === 'NL_PC_XH');
     if (!dh || !pc) throw new Error('Thiếu dữ liệu 2 sheet NL_DH_XB / NL_PC_XH.');

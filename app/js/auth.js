@@ -151,10 +151,18 @@
     }
   }
 
+  /** Dữ liệu đăng nhập mới. Chế độ tài khoản giữ các tài khoản khác (thay đúng tài khoản `account` tại chỗ); về một người thì
+   * tài khoản cũ chuyển sang archivedUsers (không đăng nhập được). Quản trị bản cài (`install`) luôn được giữ. */
   function modeData(previous, mode, account, rec) {
-    const id = account ? account.id : previous.profileId || 'u' + newStamp();
-    const next = { v: 2, mode, profileId: id, users: account ? [account] : [] };
+    const prev = previous.v === 2 && previous.mode === 'account' && Array.isArray(previous.users) ? previous.users : [];
+    const known = account && prev.some((u) => u.id === account.id);
+    const id = known && previous.profileId ? previous.profileId : account ? account.id : previous.profileId || 'u' + newStamp();
+    const users = !account ? [] : known ? prev.map((u) => (u.id === account.id ? account : u)) : [account];
+    const next = { v: 2, mode, profileId: id, users };
     if (rec) next.rec = rec;
+    const kept = [...(previous.archivedUsers || []), ...(mode === 'single' && !account ? prev : [])];
+    if (kept.length) next.archivedUsers = kept.slice(-50);
+    if (previous.install) next.install = previous.install;
     if (previous.station) next.station = previous.station;
     return next;
   }
@@ -820,7 +828,7 @@
     }
     if (d.v === 2 && d.mode === 'single') return enterSingle(d);
     const session = sessGet(),
-      account = d.v === 2 && d.mode === 'account' && d.users[0];
+      account = d.v === 2 && d.mode === 'account' && session ? d.users.find((u) => u.id === session.uid && !u.disabled) : null;
     if (account && session && session.uid === account.id && session.stamp === account.stamp) {
       const allowed = allowedCos();
       if (allowed.includes(session.co) || !allowed.length) {
@@ -837,6 +845,272 @@
     });
   }
 
+  /* ---------------- Vai trò, quyền và quản lý tài khoản (B4, chuẩn V3.3 mục 08) ---------------- */
+  const P = () => HAK.Permissions;
+  /** Vai trò của phiên hiện tại: 'admin' | 'entry' | 'view' (chế độ tài khoản), 'single' (một người), null (chưa đăng nhập / phiên hết hiệu lực).
+   * Đọc lại kho mỗi lần để vai trò đổi / vô hiệu ở nơi khác có hiệu lực ngay (con dấu stamp đổi → phiên cũ mất quyền). */
+  function role() {
+    const d = rawData();
+    if (!(d && d.v === 2 && d.mode === 'account')) return 'single';
+    if (!loggedIn || !cur) return null;
+    const u = (d.users || []).find((x) => x.id === cur.id && !x.disabled && x.stamp === cur.stamp);
+    return u ? P().roleOf(u) : null;
+  }
+  const can = (perm) => !!P() && P().can(role(), perm);
+  /** Ném lỗi PERMISSION_DENIED (và ghi nhật ký) nếu phiên hiện tại không có quyền `perm`. */
+  function authorize(perm) {
+    if (can(perm)) return true;
+    const e = new Error('Tài khoản không có quyền thực hiện thao tác này.');
+    e.code = 'PERMISSION_DENIED';
+    if (HAK.Audit && HAK.Audit.log)
+      HAK.Audit.log({
+        action: 'PERMISSION_DENIED',
+        entity: 'auth',
+        id: cur ? cur.id : null,
+        actor: cur ? cur.username || cur.name : null,
+        after: 'perm=' + perm + '; role=' + role(),
+      }).catch(() => {});
+    throw e;
+  }
+  /* ---------------- Quản trị bản cài và xác thực lại (step-up) ---------------- */
+  const installRec = () => {
+    const d = rawData();
+    return d && d.v === 2 && d.install ? d.install : null;
+  };
+  /**
+   * Thao tác cần xác thực lại: { kind: 'install' | 'admin' | null, label }. Thêm giấy phép công ty (company.add) dùng Quản trị bản cài nếu
+   * đã thiết lập, nếu chưa thì mật khẩu của tài khoản Quản trị; cập nhật giấy phép (license.update) và các quyền khác dùng mật khẩu
+   * tài khoản. Chế độ một người chưa có Quản trị bản cài: không có thông tin xác thực để hỏi (xác thực qua hệ điều hành chưa hỗ trợ).
+   */
+  function stepUpInfo(perm) {
+    if (!(P() && P().needsStepUp(perm))) return { kind: null };
+    if (perm === 'company.add' && installRec()) return { kind: 'install', label: 'Mật khẩu Quản trị bản cài' };
+    const d = rawData();
+    if (d && d.v === 2 && d.mode === 'account' && loggedIn) return { kind: 'admin', label: 'Mật khẩu tài khoản của bạn' };
+    return { kind: null };
+  }
+  /** Kiểm tra quyền rồi xác thực lại bằng mật khẩu phù hợp (có khóa thử sai bền). Ném lỗi nếu sai. */
+  async function stepUp(perm, password) {
+    authorize(perm);
+    const info = stepUpInfo(perm);
+    if (!info.kind) return true;
+    checkAttempts();
+    const d = rawData();
+    const rec = info.kind === 'install' ? installRec() : (d.users || []).find((u) => u.id === cur.id);
+    if (!(rec && (await checkPw(rec, password || '')))) rejected('Mật khẩu xác nhận không đúng.');
+    clearAttempts();
+    return true;
+  }
+  /** Thiết lập / đổi mật khẩu Quản trị bản cài (tách khỏi tài khoản nghiệp vụ). Cần Quản trị đăng nhập + mật khẩu của họ; nếu đã có thì
+   * cần mật khẩu bản cài hiện tại. Quên mật khẩu bản cài: CHƯA có khôi phục bằng CapPhep (cần giao thức recovery được phê duyệt). */
+  async function setInstallAdmin(adminPassword, newPassword, currentInstallPassword) {
+    await stepUp('users.manage', adminPassword);
+    const expected = rawData();
+    if (expected.install) {
+      checkAttempts();
+      if (!(await checkPw(expected.install, currentInstallPassword || ''))) rejected('Mật khẩu Quản trị bản cài hiện tại không đúng.');
+      clearAttempts();
+    }
+    const problem = pwProblem(newPassword);
+    if (problem) throw new Error(problem);
+    const rec = { stamp: newStamp() };
+    await setPassword(rec, newPassword);
+    await save(expected, { ...expected, install: rec });
+    await audit('INSTALL_ADMIN_SET', cur, expected.install ? 'changed' : 'created');
+    return true;
+  }
+
+  const ROLE_LABEL = { admin: 'Quản trị', entry: 'Nhập liệu', view: 'Chỉ xem' };
+  const userList = () => {
+    const d = rawData();
+    return d && d.v === 2 && d.mode === 'account' ? d.users || [] : [];
+  };
+  const audit = (action, user, after) =>
+    HAK.Audit && HAK.Audit.log
+      ? HAK.Audit.log({ action, entity: 'auth', id: user && user.id, actor: cur && (cur.username || cur.name), after }).catch(() => {})
+      : null;
+  /**
+   * Thay đổi danh sách tài khoản (thêm / đổi vai trò / vô hiệu / đặt lại mật khẩu / xóa). Quản trị xác thực lại bằng mật khẩu của mình
+   * (step-up, có khóa thử sai). Quản trị chính (tài khoản đầu = profileId) không bị xóa / hạ quyền / vô hiệu; luôn còn ≥ 1 Quản trị
+   * đang hoạt động (LAST_ADMIN_PROTECTED) — kiểm tra trên danh sách KẾT QUẢ, trong cùng lần ghi có kiểm tra phiên bản (CAS).
+   * op: { type:'add'|'role'|'disable'|'enable'|'reset'|'remove', id?, username?, name?, role?, password? }.
+   */
+  async function manageUsers(stepPassword, op) {
+    authorize('users.manage');
+    checkAttempts();
+    const expected = rawData();
+    const self = (expected.users || []).find((u) => u.id === cur.id);
+    if (!(self && (await checkPw(self, stepPassword)))) rejected('Mật khẩu xác nhận không đúng.');
+    clearAttempts();
+    const users = expected.users.map((u) => ({ ...u }));
+    const target = op.id ? users.find((u) => u.id === op.id) : null;
+    if (op.type !== 'add' && !target) throw new Error('Không tìm thấy tài khoản.');
+    const primary = target && target.id === expected.profileId;
+    let detail = op.type;
+    if (op.type === 'add') {
+      const username = normUser(op.username),
+        name = String(op.name || '').trim();
+      if (!name || name.length > 80) throw new Error('Nhập họ tên từ 1 đến 80 ký tự.');
+      if (!/^[a-z0-9._-]{2,32}$/.test(username)) throw new Error('Tên đăng nhập 2–32 ký tự, gồm chữ không dấu, số hoặc dấu . _ -.');
+      if (users.some((u) => u.username.trim().toLowerCase() === username)) throw new Error('Tên đăng nhập đã có.');
+      if (!P().isRole(op.role)) throw new Error('Vai trò không hợp lệ.');
+      if (users.length >= 50) throw new Error('Tối đa 50 tài khoản.');
+      const problem = pwProblem(op.password);
+      if (problem) throw new Error(problem);
+      const u = { id: 'u' + newStamp(), username, name, role: op.role, stamp: newStamp() };
+      await setPassword(u, op.password);
+      users.push(u);
+      detail = 'add ' + username + ' role=' + op.role;
+    } else if (op.type === 'role') {
+      if (!P().isRole(op.role)) throw new Error('Vai trò không hợp lệ.');
+      if (primary && op.role !== 'admin') throw new Error('Quản trị chính luôn là Quản trị.');
+      target.role = op.role;
+      target.stamp = newStamp();
+      detail = 'role ' + target.username + '=' + op.role;
+    } else if (op.type === 'disable' || op.type === 'enable') {
+      if (primary && op.type === 'disable') throw new Error('Không vô hiệu hóa được Quản trị chính.');
+      target.disabled = op.type === 'disable';
+      target.stamp = newStamp();
+      detail = op.type + ' ' + target.username;
+    } else if (op.type === 'reset') {
+      const problem = pwProblem(op.password);
+      if (problem) throw new Error(problem);
+      await setPassword(target, op.password);
+      target.stamp = newStamp();
+      detail = 'reset ' + target.username;
+    } else if (op.type === 'remove') {
+      if (primary) throw new Error('Không xóa được Quản trị chính.');
+      if (target.id === cur.id) throw new Error('Không tự xóa tài khoản đang đăng nhập.');
+      users.splice(users.indexOf(target), 1);
+      detail = 'remove ' + target.username;
+    } else throw new Error('Thao tác không hợp lệ.');
+    if (P().lastAdminProblem(users)) {
+      const e = new Error('Phải còn ít nhất một Quản trị đang hoạt động.');
+      e.code = 'LAST_ADMIN_PROTECTED';
+      throw e;
+    }
+    await save(expected, { ...expected, users });
+    await audit('USER_' + op.type.toUpperCase(), target || users[users.length - 1], detail);
+    return users;
+  }
+
+  function screenUsers(message) {
+    const d = rawData(),
+      users = userList();
+    const opt = (v, cur0) => '<option value="' + v + '"' + (v === cur0 ? ' selected' : '') + '>' + ROLE_LABEL[v] + '</option>';
+    showGate(
+      '<h5 class="mb-2">Tài khoản và vai trò</h5>' +
+        (message ? '<div class="alert alert-success py-1 small" role="status">' + esc(message) + '</div>' : '') +
+        '<div class="table-responsive mb-2"><table class="table table-sm align-middle mb-1"><thead><tr><th>Tài khoản</th><th>Vai trò</th><th></th></tr></thead><tbody>' +
+        users
+          .map((u) => {
+            const primary = u.id === d.profileId;
+            return (
+              '<tr><td>' +
+              esc(u.name) +
+              ' <span class="muted small">(' +
+              esc(u.username) +
+              ')</span>' +
+              (primary ? ' <span class="badge text-bg-secondary">chính</span>' : '') +
+              (u.disabled ? ' <span class="badge text-bg-warning">vô hiệu</span>' : '') +
+              '</td><td><select class="form-select form-select-sm" data-role="' +
+              esc(u.id) +
+              '" aria-label="Vai trò của ' +
+              esc(u.username) +
+              '"' +
+              (primary ? ' disabled' : '') +
+              '>' +
+              ['admin', 'entry', 'view'].map((r) => opt(r, P().roleOf(u))).join('') +
+              '</select></td><td class="text-nowrap">' +
+              (primary
+                ? ''
+                : '<button class="btn btn-sm btn-outline-secondary" type="button" data-act="' +
+                  (u.disabled ? 'enable' : 'disable') +
+                  '" data-id="' +
+                  esc(u.id) +
+                  '">' +
+                  (u.disabled ? 'Bật' : 'Vô hiệu') +
+                  '</button> <button class="btn btn-sm btn-outline-danger" type="button" data-act="remove" data-id="' +
+                  esc(u.id) +
+                  '">Xóa</button> ') +
+              '<button class="btn btn-sm btn-outline-primary" type="button" data-act="reset" data-id="' +
+              esc(u.id) +
+              '">Đặt lại mật khẩu</button></td></tr>'
+            );
+          })
+          .join('') +
+        '</tbody></table></div>' +
+        '<form id="authForm"><h6 class="mt-2">Thêm tài khoản</h6>' +
+        field('auName', 'Họ tên') +
+        field('auUser', 'Tên đăng nhập') +
+        '<div class="mb-2"><label class="form-label" for="auRole">Vai trò</label><select class="form-select" id="auRole">' +
+        ['entry', 'view', 'admin'].map((r) => opt(r, 'entry')).join('') +
+        '</select></div>' +
+        field('auPw', 'Mật khẩu (ít nhất 6 ký tự)', 'password') +
+        '<hr>' +
+        field('auStep', 'Mật khẩu của bạn (xác nhận mọi thay đổi)', 'password') +
+        '<div class="auth-err text-danger small mb-2" role="status"></div><button class="btn btn-primary w-100" type="submit">Thêm tài khoản</button></form>' +
+        '<button class="btn btn-outline-secondary w-100 mt-2" type="button" id="auCancel">Đóng</button>'
+    );
+    $('#auCancel').addEventListener('click', hideGate);
+    const run = async (op, ok) => {
+      try {
+        err('');
+        await manageUsers($('#auStep').value, op);
+        screenUsers(ok);
+      } catch (e) {
+        err(e.message);
+      }
+    };
+    gate
+      .querySelectorAll('[data-role]')
+      .forEach((sel) =>
+        sel.addEventListener('change', () => run({ type: 'role', id: sel.dataset.role, role: sel.value }, 'Đã đổi vai trò.'))
+      );
+    gate.querySelectorAll('[data-act]').forEach((btn) =>
+      btn.addEventListener('click', () => {
+        const type = btn.dataset.act;
+        if (type === 'reset') {
+          const pw = root.prompt('Mật khẩu mới cho tài khoản này (ít nhất 6 ký tự):');
+          if (pw) run({ type, id: btn.dataset.id, password: pw }, 'Đã đặt lại mật khẩu.');
+        } else if (type !== 'remove' || root.confirm('Xóa tài khoản này?')) run({ type, id: btn.dataset.id }, 'Đã cập nhật tài khoản.');
+      })
+    );
+    formHandler($('#authForm'), async () => {
+      await manageUsers($('#auStep').value, {
+        type: 'add',
+        name: $('#auName').value,
+        username: $('#auUser').value,
+        role: $('#auRole').value,
+        password: $('#auPw').value,
+      });
+      screenUsers('Đã thêm tài khoản.');
+    });
+  }
+
+  function screenInstall() {
+    const has = !!installRec();
+    showGate(
+      '<h5 class="mb-2">' +
+        (has ? 'Đổi mật khẩu Quản trị bản cài' : 'Thiết lập Quản trị bản cài') +
+        '</h5><p class="small">Quản trị bản cài là mật khẩu riêng để thêm giấy phép công ty. Không dùng được để xem dữ liệu công ty. <strong>Nếu quên, hiện chưa khôi phục được bằng CapPhep</strong> (cần giao thức khôi phục được phê duyệt): hãy cất mật khẩu cẩn thận.</p><form id="authForm">' +
+        field('auStep', 'Mật khẩu tài khoản của bạn', 'password') +
+        (has ? field('auCurrent', 'Mật khẩu Quản trị bản cài hiện tại', 'password') : '') +
+        field('auPw', 'Mật khẩu Quản trị bản cài mới (ít nhất 6 ký tự)', 'password') +
+        field('auPw2', 'Nhập lại mật khẩu mới', 'password') +
+        '<div class="auth-err text-danger small mb-2" role="status"></div><button class="btn btn-primary w-100" type="submit">Lưu</button></form>' +
+        '<button class="btn btn-outline-secondary w-100 mt-2" type="button" id="auCancel">Hủy</button>'
+    );
+    $('#auCancel').addEventListener('click', hideGate);
+    formHandler($('#authForm'), async () => {
+      const pw = newPassword($('#authForm'));
+      await setInstallAdmin($('#auStep').value, pw, has ? $('#auCurrent').value : undefined);
+      hideGate();
+      renderAccount();
+      HAK.UI.toast('Đã lưu mật khẩu Quản trị bản cài.', 'success');
+    });
+  }
+
   function renderAccount() {
     const box = $('#authAccount');
     if (!box || !cur) return;
@@ -850,14 +1124,27 @@
       (loggedIn
         ? '<p>Sử dụng tài khoản đăng nhập · <strong>' +
           esc(cur.username) +
-          '</strong></p>' +
+          '</strong> · ' +
+          esc(ROLE_LABEL[role()] || '—') +
+          '</p>' +
           '<div class="d-flex flex-wrap gap-2"><button class="btn btn-outline-primary" type="button" id="acPassword">Đổi mật khẩu</button>' +
-          '<button class="btn btn-outline-secondary" type="button" id="acDisable">Chuyển sang một người sử dụng</button></div>'
+          (can('users.manage')
+            ? '<button class="btn btn-outline-primary" type="button" id="acUsers">Tài khoản và vai trò</button>' +
+              '<button class="btn btn-outline-primary" type="button" id="acInstall">' +
+              (installRec() ? 'Đổi mật khẩu Quản trị bản cài' : 'Thiết lập Quản trị bản cài') +
+              '</button>'
+            : '') +
+          (can('auth.mode')
+            ? '<button class="btn btn-outline-secondary" type="button" id="acDisable">Chuyển sang một người sử dụng</button>'
+            : '') +
+          '</div>'
         : '<p>Một người sử dụng · Mở ứng dụng trực tiếp.</p><button class="btn btn-primary" type="button" id="acEnable">Sử dụng tài khoản đăng nhập</button>') +
       '</div></div>';
     if (loggedIn) {
       $('#acPassword').addEventListener('click', () => screenAccountChange(false));
-      $('#acDisable').addEventListener('click', () => screenAccountChange(true));
+      if ($('#acUsers')) $('#acUsers').addEventListener('click', screenUsers);
+      if ($('#acInstall')) $('#acInstall').addEventListener('click', screenInstall);
+      if ($('#acDisable')) $('#acDisable').addEventListener('click', () => screenAccountChange(true));
     } else $('#acEnable').addEventListener('click', () => screenSetup(false));
   }
 
@@ -883,6 +1170,7 @@
         rejected('Sai tên đăng nhập hoặc mật khẩu.');
       clearAttempts();
       if (disable) {
+        authorize('auth.mode');
         const next = modeData(expected, 'single');
         await save(expected, next);
         sessSet(null);
@@ -981,7 +1269,7 @@
       root.addEventListener('storage', (e) => {
         if (e.key !== KEY || e.newValue === e.oldValue || !cur) return;
         const state = data();
-        if (state.mode === 'account' && (!loggedIn || state.users[0]?.stamp !== cur.stamp)) {
+        if (state.mode === 'account' && (!loggedIn || (state.users.find((u) => u.id === cur.id) || {}).stamp !== cur.stamp)) {
           showGate('<p class="mb-0">Chế độ đăng nhập đã thay đổi. Đang tải lại…</p>');
           reload();
         } else if (state.mode === 'single' && loggedIn) reload();
@@ -991,6 +1279,15 @@
     current: () => cur,
     usesAccount: () => loggedIn,
     isAdmin: () => !!cur,
+    role,
+    can,
+    authorize,
+    stepUp,
+    stepUpInfo,
+    setInstallAdmin,
+    installConfigured: () => !!installRec(),
+    manageUsers,
+    ROLE_LABEL,
     who: () => (loggedIn && cur ? cur.name + ' (' + cur.username + ')' : ''),
     company: () => curCo,
     allowedCompanies: allowedCos,

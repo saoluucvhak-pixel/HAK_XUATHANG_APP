@@ -118,18 +118,37 @@
         )
       )
         invalid();
-      if (raw.mode === 'single' && raw.users.length === 0 && raw.rec === undefined) return raw;
-      const account = raw.users[0];
+      // Quản trị bản cài (B4): thông tin xác thực riêng, tùy chọn, cùng dạng với mật khẩu tài khoản.
+      if (raw.install !== undefined && !(validVerifier(raw.install) && validId(raw.install.stamp))) invalid();
+      if (raw.mode === 'single' && raw.users.length === 0 && raw.rec === undefined) {
+        // Chuyển từ chế độ tài khoản về một người: tài khoản cũ được giữ ở trạng thái không hoạt động (không dùng đăng nhập được).
+        if (
+          raw.archivedUsers !== undefined &&
+          !(Array.isArray(raw.archivedUsers) && raw.archivedUsers.length <= 50 && raw.archivedUsers.every(isPlainObj))
+        )
+          invalid();
+        return raw;
+      }
+      const ROLES = ['admin', 'entry', 'view'];
+      const validUser = (u) =>
+        validVerifier(u) &&
+        validId(u.id) &&
+        validId(u.stamp) &&
+        typeof u.name === 'string' &&
+        !!u.name.trim() &&
+        typeof u.username === 'string' &&
+        !!u.username.trim() &&
+        (u.role === undefined || ROLES.includes(u.role)) &&
+        (u.disabled === undefined || typeof u.disabled === 'boolean');
       if (
         raw.mode !== 'account' ||
-        raw.users.length !== 1 ||
-        !validVerifier(account) ||
-        account.id !== raw.profileId ||
-        !validId(account.stamp) ||
-        typeof account.name !== 'string' ||
-        !account.name.trim() ||
-        typeof account.username !== 'string' ||
-        !account.username.trim() ||
+        raw.users.length < 1 ||
+        raw.users.length > 50 ||
+        !raw.users.every(validUser) ||
+        raw.users[0].id !== raw.profileId ||
+        new Set(raw.users.map((u) => u.id)).size !== raw.users.length ||
+        new Set(raw.users.map((u) => u.username.trim().toLowerCase())).size !== raw.users.length ||
+        !raw.users.some((u) => (u.role === undefined || u.role === 'admin') && !u.disabled) || // LAST_ADMIN_PROTECTED
         (raw.rec !== undefined && !validVerifier(raw.rec))
       )
         invalid();

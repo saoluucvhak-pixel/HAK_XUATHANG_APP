@@ -194,6 +194,13 @@ Cộng các hồ sơ trong Lưu trữ: thẻ tổng theo loại (Ủy thác xu�
 - Đổi thông tin công ty: xin HAK cấp lại mã và file, rồi vào **Cài đặt → Tài khoản → Giấy phép HAK → Nạp giấy phép mới** của đúng công ty. Giấy phép hết hạn chỉ hiện cảnh báo, app vẫn dùng được.
 - Khi quên mật khẩu, dùng **Quên mật khẩu?** và nhập mã khôi phục. Đăng nhập là khóa mở giao diện offline. Quyền truy cập dữ liệu cục bộ do tài khoản Windows quản lý.
 
+## Tài khoản, vai trò và Quản trị bản cài
+- Ở chế độ **tài khoản đăng nhập**, Quản trị vào **Cài đặt → Tài khoản → Tài khoản và vai trò** để thêm, vô hiệu, xóa tài khoản, đổi vai trò và đặt lại mật khẩu. Mọi thay đổi cần nhập lại mật khẩu của Quản trị. Tài khoản đầu tiên là **Quản trị chính**: không xóa, không hạ quyền, không vô hiệu được. Luôn còn ít nhất một Quản trị đang hoạt động.
+- **Quản trị** làm mọi thao tác. **Nhập liệu** nhập / sửa / xóa nghiệp vụ, đồng bộ Google Sheet, sao lưu; không khôi phục, nhập dữ liệu cũ, đóng năm, đổi thư mục, đổi giấy phép, quản lý tài khoản. **Chỉ xem** xem, in, xuất báo cáo. Đổi vai trò có hiệu lực ngay: phiên cũ của người đó mất quyền.
+- **Quản trị bản cài** (Cài đặt → Tài khoản → Thiết lập Quản trị bản cài) là mật khẩu riêng để **thêm giấy phép công ty**; không xem được dữ liệu. Chưa thiết lập thì dùng mật khẩu Quản trị. **Nếu quên mật khẩu này, hiện chưa khôi phục được bằng CapPhep**; hãy cất kỹ. Nạp lại giấy phép cùng công ty dùng mật khẩu tài khoản của Quản trị.
+- Chuyển về **một người sử dụng** thì tài khoản cũ được giữ ở trạng thái không hoạt động, không dùng để đăng nhập. Chế độ một người tin cậy người dùng máy, không bảo vệ khỏi người có quyền hệ điều hành.
+- Sai mật khẩu 5 lần thì khóa 30 giây, tăng dần tới 15 phút; mở lại app không xóa khóa.
+
 ## Công ty làm việc (🏢 — v2.6.2)
 - Dùng nút 🏢 trên thanh trên cùng để chọn **công ty làm việc**. App nhớ công ty lần trước.
 - Công ty này là **bên xuất** (ô "Của" / chủ lâm sản): mỗi lần mở app, các trang biên bản (trừ Điều chuyển), BKLS và Chứng từ PXK tự chọn sẵn bên xuất + kho xuất / bàn cân theo kho mặc định của công ty (Cài đặt → Công ty). Vẫn đổi được trên từng trang khi cần. Số BKLS / PXK gợi ý theo dãy số của công ty.
