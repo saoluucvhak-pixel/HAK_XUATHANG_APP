@@ -17,6 +17,8 @@ const file = (setup) => ({ name: 'HAK-CaiDat.haksetup', mimeType: 'application/j
 
 async function toLogin(page) {
   await page.evaluate(() => sessionStorage.clear());
+  // Khóa thử sai nay bền qua tải lại (chuẩn V3.3 mục 08); kịch bản mô phỏng người dùng ĐÃ chờ hết thời gian khóa trước khi thử lại.
+  await page.evaluate(() => HAK.Store.set('hak.auth.lockout.v1', { fails: 0, rounds: 0, until: 0 }));
   await page.evaluate(() => (window.HAK && HAK.Store && HAK.Store.flush ? HAK.Store.flush() : null)); // chờ ghi nền (SQLite) xong
   await page.reload();
   await page.locator('#auForgot').waitFor();

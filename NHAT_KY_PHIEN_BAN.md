@@ -1,5 +1,10 @@
 # Nhật ký thay đổi — App "Quản lý xuất hàng" (hak-bienban)
 
+## Chưa phát hành — nâng cấp theo HAK V3.3 (đợt 1, chưa tăng phiên bản)
+- **Khóa thử sai đăng nhập bền:** 5 lần sai khóa 30 giây, tăng gấp đôi mỗi vòng tới tối đa 15 phút; tải lại trang hoặc mở lại app không làm mất khóa. Khóa thuộc máy: không đưa vào sao lưu, khôi phục không xóa được.
+- **Mốc đồng hồ giấy phép:** app ghi thời điểm lớn nhất đã thấy; đồng hồ lùi quá 5 phút thì cảnh báo và hạn giấy phép được tính theo mốc. Hết hạn vẫn chỉ cảnh báo như trước.
+- Thêm `HAK_IMPLEMENTATION_MANIFEST.json`, `HAK_CONFORMANCE_REPORT.md`, `HAK_PROGRESS.md` (ma trận đối chiếu chuẩn, blocker, quyết định cần chủ dự án).
+
 ## v2.27.1 — Sửa bộ cài bị treo ở bước dừng HAKDocs
 - Bộ cài (và gỡ cài) chạy PowerShell dừng HAKDocs có giới hạn 20 giây: PowerShell treo thì bị ngắt và cài tiếp, không còn đứng mãi ở màn hình "Installing" sau dòng `Extract: stop-hakdocs.ps1`.
 

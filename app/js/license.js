@@ -502,11 +502,46 @@
     });
   }
 
+  /**
+   * Mốc đồng hồ đã xác minh (LC-36, TC-05/71): lưu trong trạng thái giấy phép của MÁY (không vào sao lưu, khôi phục không hạ được) giá trị
+   * thời gian lớn nhất từng thấy. Đồng hồ lùi quá 5 phút so với mốc thì coi là bất thường: hạn giấy phép tính theo mốc (không tính theo
+   * đồng hồ lùi để kéo dài hạn) và báo cho người dùng. Chỉ ghi khi mốc tăng ≥ 1 giờ để tránh ghi liên tục. Không chống được người có toàn
+   * quyền hệ điều hành sửa cả trạng thái trên máy offline. Trả { now (giây), mark, anomaly }.
+   */
+  const CLOCK_TOLERANCE = 300,
+    CLOCK_STEP = 3600;
+  function clockCheck(wallMs) {
+    const wall = Math.floor((wallMs == null ? Date.now() : wallMs) / 1000);
+    const st = state();
+    const mark = Number.isFinite(st.clockMark) && st.clockMark > 0 ? st.clockMark : 0;
+    const anomaly = mark > 0 && wall < mark - CLOCK_TOLERANCE;
+    const now = Math.max(wall, mark);
+    if (now >= mark + CLOCK_STEP || (!mark && wall > 0)) {
+      try {
+        if (HAK.Store && HAK.Store.set(KEY, { ...st, clockMark: now }) !== false && HAK.Store.flush) HAK.Store.flush();
+      } catch (e) {
+        /* Không ghi được mốc: giữ hành vi cũ, không chặn app. */
+      }
+    }
+    return { now, mark, anomaly };
+  }
   /** Cảnh báo hết hạn riêng từng giấy phép (chỉ cảnh báo, không khóa). */
   function warnExpiry(st) {
+    const clk = clockCheck();
     if (!HAK.UI || !HAK.UI.toast) return;
+    if (clk.anomaly)
+      root.setTimeout(
+        () =>
+          HAK.UI.toast(
+            'Đồng hồ máy đang lùi so với lần dùng trước (' +
+              fmtDate(clk.mark) +
+              '). Hạn giấy phép được tính theo mốc thời gian đã ghi nhận; hãy chỉnh lại đồng hồ.',
+            'warning'
+          ),
+        1500
+      );
     Object.values(st.licenses || {}).forEach((l, i) => {
-      const left = l.expiresAt - Date.now() / 1000;
+      const left = l.expiresAt - clk.now;
       if (left > 14 * 86400) return;
       const who = 'Giấy phép HAK của ' + l.name + ' (MST ' + l.tax + ')';
       root.setTimeout(
@@ -644,6 +679,7 @@
     list: licenseList,
     get: getLicense,
     state,
+    clockCheck,
     beginRequest,
     openGrant,
     consume,
