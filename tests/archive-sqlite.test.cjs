@@ -20,7 +20,6 @@ global.localStorage = {
   key: (i) => Array.from(ls.keys())[i],
 };
 if (typeof navigator === 'undefined') Object.defineProperty(global, 'navigator', { value: {}, configurable: true });
-global.document = { querySelector: () => null, querySelectorAll: () => [], getElementById: () => null, addEventListener() {} };
 global.HAK = {
   Config: { company: () => ({ short: 'HAK' }) },
   Generator: {
@@ -31,7 +30,9 @@ global.HAK = {
   UI: { toast() {} },
 };
 const { createServer } = require('../tools/hakdb/server.cjs');
+// Không tự boot trước khi máy chủ thử nghiệm đã lắng nghe và HAK_DB_URL đã được đặt.
 require('../app/js/storage.js');
+global.document = { querySelector: () => null, querySelectorAll: () => [], getElementById: () => null, addEventListener() {} };
 require('../app/js/db.js');
 require('../app/js/db-sqlite.js');
 require('../app/js/archive.js');
@@ -91,8 +92,8 @@ test('lưu hồ sơ: meta + dữ liệu cùng giao dịch; cột kiểu đúng; 
 });
 test('lưu lặp cùng nội dung: không nhân đôi bản ghi (mã theo nội dung); nội dung khác: bản ghi mới', async () => {
   const srv = await boot();
-  assert.equal(await A.save(...args()), true);
-  assert.equal(await A.save(...args()), true);
+  assert.equal(await A.save(...args()), true, A.lastError);
+  assert.equal(await A.save(...args()), true, A.lastError);
   assert.equal(srv.hakdb.counts().archive_records, 1);
   assert.equal(await A.save(...args([{ idx: 1, net: 777 }])), true);
   assert.equal(srv.hakdb.counts().archive_records, 2);
@@ -148,7 +149,7 @@ test('mất kết nối khi lưu: trả false kèm lý do, không treo', async (
 
 test('cập nhật mục lục từ dữ liệu cũ không tạo lại hồ sơ đã xóa', async () => {
   const srv = await boot();
-  assert.equal(await A.save(...args()), true);
+  assert.equal(await A.save(...args()), true, A.lastError);
   const Q = HAK.DBSqlite.archive;
   const [held] = await A.list();
   await Q.del(held.id);
@@ -159,7 +160,7 @@ test('cập nhật mục lục từ dữ liệu cũ không tạo lại hồ sơ 
 
 test('cập nhật mục lục kiểm cả phiên bản và sự tồn tại của nội dung', async () => {
   const srv = await boot();
-  assert.equal(await A.save(...args()), true);
+  assert.equal(await A.save(...args()), true, A.lastError);
   const Q = HAK.DBSqlite.archive;
   const [held] = await A.list();
   await A.setContract([held.id], 'new-contract');
@@ -173,7 +174,7 @@ test('cập nhật mục lục kiểm cả phiên bản và sự tồn tại c�
 
 test('báo cáo loại mục lục cũ khi cửa sổ khác xóa hồ sơ trong lúc bổ sung thống kê', async () => {
   const srv = await boot();
-  assert.equal(await A.save(...args()), true);
+  assert.equal(await A.save(...args()), true, A.lastError);
   const Q = HAK.DBSqlite.archive;
   const [original] = await A.list();
   original.sv = 1;
