@@ -5,6 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright');
+const { stepUp } = require('./e2e-stepup.cjs');
 const XLSX = require('../app/libs/xlsx.full.min.js');
 
 const appUrl = process.env.HAK_APP_URL || pathToFileURL(path.resolve(__dirname, '../app/index.html')).href;
@@ -161,6 +162,7 @@ async function main() {
     assert.equal(await page.evaluate(() => HAK.App.ds.stats.kg), 25000);
     assert.equal(await page.locator('#batchTemplateSelect').inputValue(), '');
 
+    await stepUp(page); // khôi phục hỏi lại mật khẩu ở chế độ tài khoản
     const restored = await page.evaluate(async () => {
       const backup = await HAK.Backup.buildFull();
       HAK.Store.remove(HAK.Constants.KEYS.EXCEL_TEMPLATES);
