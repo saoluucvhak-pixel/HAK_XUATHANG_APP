@@ -389,6 +389,37 @@ class HAKDocs {
    s.RevokeAccount("b");return s.Resolve(s.Issue(a))==a;
   }
  }
+ // Mirror permissions.js V3.3/B4. Unknown roles and permissions deny by default.
+ // Account-mode only: single mode and installation administrator require separate trusted enrollment.
+ internal static bool NativeCan(NativePrincipal principal,string permission){
+  if(principal==null)return false;
+  string role=principal.Role;
+  if(role!="admin"&&role!="entry"&&role!="view")return false;
+  switch(permission){
+   case "report.read":return true;
+   case "biz.write":case "backup.run":return role=="admin"||role=="entry";
+   case "config.paths":case "data.restore":case "period.close":case "license.update":
+   case "users.manage":case "auth.mode":case "company.add":return role=="admin";
+   default:return false;
+  }
+ }
+ internal static bool NativeNeedsStepUp(string permission){
+  switch(permission){
+   case "config.paths":case "data.restore":case "license.update":
+   case "users.manage":case "auth.mode":case "company.add":return true;
+   default:return false;
+  }
+ }
+ static int NativePermissionSelfTest(string fixture){
+  var rows=new JavaScriptSerializer().Deserialize<Dictionary<string,object>[]>(File.ReadAllText(fixture,Encoding.UTF8));
+  if(rows==null||rows.Length==0)return 1;
+  foreach(var row in rows){
+   string role=(string)row["role"],permission=(string)row["permission"];
+   var principal=new NativePrincipal(new NativeAccount{Id="test",Username="test",Role=role});
+   if(NativeCan(principal,permission)!=(bool)row["allowed"]||NativeNeedsStepUp(permission)!=(bool)row["stepUp"])return 1;
+  }
+  return NativeCan(null,"report.read")?1:0;
+ }
  static int NativeLoginSelfTest(){
   string dir=Path.Combine(Path.GetTempPath(),"hak-login-test-"+Guid.NewGuid().ToString("N"));string file=Path.Combine(dir,"accounts.bin");
   try{
@@ -456,6 +487,7 @@ class HAKDocs {
   if(args.Length==1&&args[0]=="--selftest-credential-store")return CredentialStoreSelfTest();
   if(args.Length==1&&args[0]=="--selftest-native-login")return NativeLoginSelfTest();
   if(args.Length==1&&args[0]=="--selftest-native-sessions")return NativeSessionRegistry.SelfTest()?0:1;
+  if(args.Length==2&&args[0]=="--selftest-native-permissions")return NativePermissionSelfTest(args[1]);
   if(args.Length==1&&args[0]=="--setup-login")return InstallLogin.Configure(Root);
   if(args.Length>0&&args[0]=="--status"){Console.WriteLine(Json.Serialize(Status()));return 0;}
   if(args.Length>=3&&args[0]=="--ocr"){var result=Read(ParseFile(args[1]),args.Length>3?Int32.Parse(args[3]):1,args.Length>4?Int32.Parse(args[4]):0,"",args.Length>5?args[5]:"document").GetAwaiter().GetResult();File.WriteAllText(args[2],Json.Serialize(result),new UTF8Encoding(false));return 0;}
