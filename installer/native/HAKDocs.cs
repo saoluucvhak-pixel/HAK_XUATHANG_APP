@@ -100,6 +100,8 @@ class HAKDocs {
  /* ===== SQLite (HAKDB): cùng hợp đồng với tools/hakdb/server.cjs. Tệp dữ liệu nằm NGOÀI thư mục cài. ===== */
  class DbSession{public List<string> Scope;public string User;public DateTime Exp;}
  static readonly Dictionary<string,DbSession> DbSessions=new Dictionary<string,DbSession>();
+ static string NewDbSessionId(){var bytes=new byte[32];using(var rng=System.Security.Cryptography.RandomNumberGenerator.Create())rng.GetBytes(bytes);return BitConverter.ToString(bytes).Replace("-","").ToLowerInvariant();}
+ static void PruneDbSessions(DateTime now){foreach(var id in DbSessions.Where(kv=>kv.Value.Exp<=now).Select(kv=>kv.Key).ToArray())DbSessions.Remove(id);}
  static HakDb dbInstance=null;static readonly object dbLock=new object();
  static string DataDir{get{var e=Environment.GetEnvironmentVariable("HAK_DATA_DIR");return String.IsNullOrWhiteSpace(e)?Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"HAK_XUATHANG","data"):e;}}
  static HakDb GetDb(){lock(dbLock){if(dbInstance!=null)return dbInstance;string schema;using(var rs=Assembly.GetExecutingAssembly().GetManifestResourceStream("hak.schema.v1.sql"))using(var rd=new StreamReader(rs,Encoding.UTF8))schema=rd.ReadToEnd();dbInstance=HakDb.Open(Path.Combine(DataDir,"hak.db"),schema);/* CHỈ để CI / thử nghiệm: kích hoạt SQLite khi có HAK_DB_ACTIVATE=1 VÀ thư mục dữ liệu thử HAK_DATA_DIR; bản dùng thật không bao giờ tự kích hoạt (phải qua di trú có đối chiếu). */if(Environment.GetEnvironmentVariable("HAK_DB_ACTIVATE")=="1"&&!String.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("HAK_DATA_DIR"))&&dbInstance.Meta("active_backend")==null)dbInstance.SetMeta("active_backend","sqlite");return dbInstance;}}
@@ -139,24 +141,27 @@ class HAKDocs {
   try{
    if(!headers.ContainsKey("X-HAK-Client")||headers["X-HAK-Client"]!="documents-v1"){DrainBody(stream,headers);await Reply(stream,403,DbErr("client","Yêu cầu cục bộ không hợp lệ.",null),cors);return;}
    if(!headers.ContainsKey("X-HAK-Token")||!TokenOk(headers["X-HAK-Token"])){DrainBody(stream,headers);await Reply(stream,403,DbErr("token","Thiếu hoặc sai mã bảo vệ của app. Hãy mở app bằng lối tắt HAK.",null),cors);return;}
-   var db=GetDb();
-   if(method=="GET"&&path=="/db/status"){var fi=new FileInfo(db.File);resp=new Dictionary<string,object>{{"app","hak-db"},{"backend","sqlite"},{"active",db.Meta("active_backend")},{"schema",db.SchemaVersion()},{"file",db.File},{"dataDir",DataDir},{"size",fi.Exists?fi.Length:0},{"counts",db.Counts()},{"sqlite",HakDb.LibVersion()}};}
+   if(method=="GET"&&path=="/db/status"){var db=GetDb();var fi=new FileInfo(db.File);resp=new Dictionary<string,object>{{"app","hak-db"},{"backend","sqlite"},{"active",db.Meta("active_backend")},{"schema",db.SchemaVersion()},{"file",db.File},{"dataDir",DataDir},{"size",fi.Exists?fi.Length:0},{"counts",db.Counts()},{"sqlite",HakDb.LibVersion()}};}
    else if(method!="POST"){code=405;resp=DbErr("bad-request","Phương thức không hỗ trợ",null);}
    else{
     int length;if(!headers.ContainsKey("Content-Length")||!Int32.TryParse(headers["Content-Length"],out length)||length<1||length>36*1024*1024){DrainBody(stream,headers);await Reply(stream,413,DbErr("too-large","Yêu cầu quá lớn (giới hạn 36 MB)",null),cors);return;}
     var body=new byte[length];int count=0;while(count<length){int n=await stream.ReadAsync(body,count,length-count);if(n==0)throw new HakDbException("bad-request","Yêu cầu không đầy đủ");count+=n;}
     Dictionary<string,object> data;try{data=Json.Deserialize<Dictionary<string,object>>(Encoding.UTF8.GetString(body));}catch{throw new HakDbException("bad-request","JSON không hợp lệ");}
-    if(path=="/db/session"){var id=BitConverter.ToString(System.Security.Cryptography.SHA256.Create().ComputeHash(Guid.NewGuid().ToByteArray())).Replace("-","").ToLowerInvariant().Substring(0,32);List<string> scope=null;object sc=Get(data,"scope",null);if(sc!=null){scope=new List<string>();var arr=sc as System.Collections.IEnumerable;if(arr!=null)foreach(var x in arr)scope.Add(Convert.ToString(x));}lock(DbSessions){DbSessions[id]=new DbSession{Scope=scope,User=Convert.ToString(Get(data,"user","")),Exp=DateTime.UtcNow.AddHours(8)};}resp=new Dictionary<string,object>{{"session",id},{"scope",scope}};}
+    if(data==null)throw new HakDbException("bad-request","JSON phải là đối tượng.");
+    if(path=="/db/session"){var id=NewDbSessionId();List<string> scope=null;object sc=Get(data,"scope",null);if(sc!=null){scope=new List<string>();var arr=sc as System.Collections.IList;if(arr==null)throw new HakDbException("bad-request","Phạm vi công ty phải là danh sách.");foreach(var x in arr){var company=x as string;if(String.IsNullOrWhiteSpace(company))throw new HakDbException("bad-request","Mã công ty trong phạm vi không hợp lệ.");if(!scope.Contains(company))scope.Add(company);}}lock(DbSessions){PruneDbSessions(DateTime.UtcNow);DbSessions[id]=new DbSession{Scope=scope,User=Convert.ToString(Get(data,"user","")),Exp=DateTime.UtcNow.AddHours(8)};}resp=new Dictionary<string,object>{{"session",id},{"scope",scope}};}
     else if(path=="/db/session/close"){string sid=headers.ContainsKey("X-HAK-Session")?headers["X-HAK-Session"]:"";lock(DbSessions)DbSessions.Remove(sid);resp=new{ok=true};}
     else{
-     DbSession ses;string sk=headers.ContainsKey("X-HAK-Session")?headers["X-HAK-Session"]:"";lock(DbSessions){if(!DbSessions.TryGetValue(sk,out ses)||ses.Exp<DateTime.UtcNow)ses=null;}
+     DbSession ses;string sk=headers.ContainsKey("X-HAK-Session")?headers["X-HAK-Session"]:"";lock(DbSessions){PruneDbSessions(DateTime.UtcNow);if(!DbSessions.TryGetValue(sk,out ses))ses=null;}
      if(ses==null){code=401;resp=DbErr("no-session","Chưa đăng nhập hoặc phiên đã hết hạn",null);}
-     else if(path=="/db/tx")resp=new Dictionary<string,object>{{"results",db.Tx(Get(data,"ops",null),ses.Scope)}};
+     else if(path!="/db/tx"&&path!="/db/query"&&path!="/db/check"&&path!="/db/activate"&&path!="/db/deactivate"&&path!="/db/reset"&&path!="/db/backup"){code=404;resp=DbErr("bad-request","Không có điểm cuối "+path,null);}
+     else{
+     var db=GetDb();
+     if(path=="/db/tx")resp=new Dictionary<string,object>{{"results",db.Tx(Get(data,"ops",null),ses.Scope)}};
      else if(path=="/db/query")resp=db.Query(data,ses.Scope);
      else if(path=="/db/check")resp=db.Check();
      else if(path=="/db/activate"||path=="/db/deactivate"||path=="/db/reset"){if(ses.Scope!=null)throw new HakDbException("scope","Chỉ tài khoản toàn quyền được đổi nguồn dữ liệu");resp=path=="/db/activate"?db.Activate(Get(data,"expected",null) as Dictionary<string,object>):path=="/db/deactivate"?db.Deactivate():db.Reset();}
      else if(path=="/db/backup"){if(ses.Scope!=null)throw new HakDbException("scope","Chỉ tài khoản toàn quyền mới sao lưu toàn bộ cơ sở dữ liệu");var bdir=Get(data,"dir",null) as string;resp=String.IsNullOrEmpty(bdir)?db.Backup(Path.Combine(DataDir,"backups",SafeBackupName((string)Get(data,"name","")))):BackupToDir(db,data,bdir);}
-     else{code=404;resp=DbErr("bad-request","Không có điểm cuối "+path,null);}
+     }
     }
    }
   }catch(HakDbException e){code=e.Code=="conflict"||e.Code=="fk"||e.Code=="unique"?409:e.Code=="scope"?403:e.Code=="bad-request"?400:500;resp=DbErr(e.Code,HidePaths(e.Message),e.Extra);}

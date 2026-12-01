@@ -145,6 +145,39 @@ jobs:
           for ($i = 0; $i -lt 40 -and -not $up; $i++) { try { Invoke-RestMethod http://127.0.0.1:31879/status -TimeoutSec 2 | Out-Null; $up = $true } catch { Start-Sleep -Milliseconds 500 } }
           if (-not $up) { throw 'HAKDocs không trả lời' }
           $tok = [regex]::Match((Get-Content app/native/hakdocs-token.js -Raw), "HAK_DOCS_TOKEN='([0-9a-f]{32})'").Groups[1].Value
+          # Yêu cầu không có phiên hoặc endpoint sai không được tạo DB trước bootstrap.
+          $headers = @{ 'X-HAK-Client' = 'documents-v1'; 'X-HAK-Token' = $tok }
+          if (-not $tok) { throw 'Missing native token' }
+          $dbFile = Join-Path $env:HAK_DATA_DIR 'hak.db'
+          if (Test-Path $dbFile) { throw 'Expected fresh test database path' }
+          foreach ($badBody in @('null', '{"scope":"hak"}', '{"scope":[null]}', '{"scope":[" "]}', '{"scope":[123]}')) {
+            $res = Invoke-WebRequest -Uri http://127.0.0.1:31879/db/session -Method Post -Headers $headers -ContentType 'application/json' -Body $badBody -SkipHttpErrorCheck
+            if ($res.StatusCode -ne 400) { throw 'Malformed session body was not rejected' }
+            if (Test-Path $dbFile) { throw 'Malformed request created database' }
+          }
+          $res = Invoke-WebRequest -Uri http://127.0.0.1:31879/db/query -Method Post -Headers $headers -ContentType 'application/json' -Body '{}' -SkipHttpErrorCheck
+          if ($res.StatusCode -ne 401) { throw 'Expected 401 without session' }
+          if (Test-Path $dbFile) { throw 'Unauthorized request created database' }
+          $res = Invoke-WebRequest -Uri http://127.0.0.1:31879/db/session -Method Post -Headers $headers -ContentType 'application/json' -Body '{}' -SkipHttpErrorCheck
+          if ($res.StatusCode -ne 200) { throw 'Legacy session creation failed' }
+          $headers['X-HAK-Session'] = ($res.Content | ConvertFrom-Json).session
+          if ($headers['X-HAK-Session'] -cnotmatch '^[0-9a-f]{64}\z') { throw 'Expected 256-bit native session identifier' }
+          $second = Invoke-WebRequest -Uri http://127.0.0.1:31879/db/session -Method Post -Headers $headers -ContentType 'application/json' -Body '{}' -SkipHttpErrorCheck
+          if ($second.StatusCode -ne 200) { throw 'Second session creation failed' }
+          $secondId = ($second.Content | ConvertFrom-Json).session
+          if ($secondId -cnotmatch '^[0-9a-f]{64}\z' -or $secondId -eq $headers['X-HAK-Session']) { throw 'Session identifiers must be independent' }
+          $res = Invoke-WebRequest -Uri http://127.0.0.1:31879/db/unknown -Method Post -Headers $headers -ContentType 'application/json' -Body '{}' -SkipHttpErrorCheck
+          if ($res.StatusCode -ne 404) { throw 'Expected 404 for unsupported endpoint' }
+          $res = Invoke-WebRequest -Uri http://127.0.0.1:31879/db/session/close -Method Post -Headers $headers -ContentType 'application/json' -Body '{}' -SkipHttpErrorCheck
+          if ($res.StatusCode -ne 200) { throw 'Session close failed' }
+          $res = Invoke-WebRequest -Uri http://127.0.0.1:31879/db/query -Method Post -Headers $headers -ContentType 'application/json' -Body '{}' -SkipHttpErrorCheck
+          if ($res.StatusCode -ne 401) { throw 'Revoked session remained usable' }
+          $headers['X-HAK-Session'] = $secondId
+          $res = Invoke-WebRequest -Uri http://127.0.0.1:31879/db/unknown -Method Post -Headers $headers -ContentType 'application/json' -Body '{}' -SkipHttpErrorCheck
+          if ($res.StatusCode -ne 404) { throw 'Closing one session affected another session' }
+          $res = Invoke-WebRequest -Uri http://127.0.0.1:31879/db/session/close -Method Post -Headers $headers -ContentType 'application/json' -Body '{}' -SkipHttpErrorCheck
+          if ($res.StatusCode -ne 200) { throw 'Second session close failed' }
+          if (Test-Path $dbFile) { throw 'Session lifecycle or unknown endpoint created database' }
           node tools/hakdb/contract.cjs http://127.0.0.1:31879 $tok
           $code = $LASTEXITCODE
           if (-not (Test-Path (Join-Path $env:HAK_DATA_DIR 'hak.db'))) { throw 'không thấy hak.db trong thư mục dữ liệu có dấu' }
