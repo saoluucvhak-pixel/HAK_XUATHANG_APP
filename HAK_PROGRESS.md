@@ -21,7 +21,7 @@ B4: làm Install Admin + 3 vai trò (đã triển khai lớp ứng dụng, đợ
 B2 không có Windows/bộ cài liền trước · B3 recovery cần protocol có mục đích đã ký (kể cả quên mật khẩu Quản trị bản cài). Chi tiết và quyết định cần chủ dự án: báo cáo mục 4.
 
 ## Ma trận đầy đủ
-`HAK_CONFORMANCE_MATRIX.md` (72 TC + 48 LC, kiểm máy): PASS 45 · PARTIAL 46 · IMPLEMENTED 6 · DEFERRED 9 · NOT_STARTED 13 · N/A 1.
+`HAK_CONFORMANCE_MATRIX.md` (72 TC + 48 LC, kiểm máy): PASS 47 · PARTIAL 48 · IMPLEMENTED 6 · DEFERRED 9 · NOT_STARTED 9 · N/A 1.
 
 ## Còn lại (không làm được trong môi trường này hoặc cần quyết định)
 1. Lớp tin cậy HAKDocs (C#): kiểm tra vai trò / giấy phép hết hạn / token theo vai trò (TC-09, TC-61) — cần build và test trên Windows.
@@ -30,3 +30,9 @@ B2 không có Windows/bộ cài liền trước · B3 recovery cần protocol c�
 4. Mật khẩu: scrypt không có trong WebCrypto của trình duyệt — cần thư viện wasm được duyệt, hoặc ghi nhận ngoại lệ (giữ PBKDF2 210.000 vòng).
 5. Một kho / một tiến trình (B1 đã chọn): TC-01, 15–26, 35–38, 57–68 giữ trạng thái ngoại lệ có ghi nhận.
 6. Crash thật ở mức tiến trình / Windows cho journal; journal toàn DB; đóng giao dịch dài (OCR / import) khi giấy phép hết hạn giữa phiên.
+
+## Việc dở dang đã sắp xếp (tạm dừng theo yêu cầu, 2026-12-01)
+- **PR #82** (ma trận đầy đủ, crash injection, TC-54) mở; sau khi tiếp tục: kiểm CI đúng SHA hiện tại rồi gộp (chủ dự án đã cho phép "gộp khi CI xanh").
+- **Đã làm và nghiệm thu cục bộ:** sổ tác vụ + drain khi đổi công ty / đăng xuất (`app/js/tasks.js`, `tests/tasks.test.cjs`, `tools/e2e-switch-guard.cjs`); TC-17, TC-43 PASS, TC-16 PARTIAL.
+- **Đã viết, CHƯA nghiệm thu, nằm riêng ở `docs/wip/`:** nâng cấp công cụ cấp phép HTML (LC-06–09, 25–27, 31) — xem `docs/wip/README.md`. Không nằm trong mã chạy.
+- **Chưa làm:** nâng số phiên bản và dựng / đăng bộ cài mới (cần chủ dự án chốt số phiên bản); kiểm tra vai trò ở HAKDocs; xác thực OS cho chế độ một người; license / tài khoản trong trình duyệt qua nâng cấp bộ cài.

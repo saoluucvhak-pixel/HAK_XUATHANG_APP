@@ -4,11 +4,11 @@ Sinh tự động từ `HAK_CONFORMANCE_MATRIX.json` bằng `node tools/gen-conf
 
 ## Tóm tắt
 
-- TC-01–TC-72 — PASS: 22 · PARTIAL: 38 · DEFERRED: 7 · NOT_STARTED: 4 · N/A: 1
+- TC-01–TC-72 — PASS: 24 · PARTIAL: 40 · DEFERRED: 7 · N/A: 1
 - LC-01–LC-48 — PASS: 23 · PARTIAL: 8 · IMPLEMENTED: 6 · DEFERRED: 2 · NOT_STARTED: 9
-- Tất cả — PASS: 45 · PARTIAL: 46 · IMPLEMENTED: 6 · DEFERRED: 9 · NOT_STARTED: 13 · N/A: 1
+- Tất cả — PASS: 47 · PARTIAL: 48 · IMPLEMENTED: 6 · DEFERRED: 9 · NOT_STARTED: 9 · N/A: 1
 
-Trạng thái: PASS: 45 · PARTIAL: 46 (tổng cộng 120 mã)
+Trạng thái: PASS: 47 · PARTIAL: 48 (tổng cộng 120 mã)
 
 **DEFERRED** = ngoại lệ đã được chủ dự án phê duyệt (B1: một kho) hoặc P2 chưa được duyệt. **NOT_STARTED** = chưa làm, kể cả phạm vi License Center (công cụ cấp phép đầy đủ) chưa được giao.
 
@@ -31,12 +31,12 @@ Trạng thái: PASS: 45 · PARTIAL: 46 (tổng cộng 120 mã)
 | TC-13 | Crash từng pha migration: resume/rollback nhất quán | PARTIAL | `tests/migrate.test.cjs`, `tests/restore-resume.test.cjs` | Di trú IDB→SQLite và khôi phục có resume; chưa crash tiến trình thật từng pha |
 | TC-14 | Crash từng pha renewal: không mở trạng thái nửa commit | PASS | `tests/license-journal.test.cjs`, `tools/e2e-license-crash.cjs` | Crash injection trên trình duyệt thật + unit từng pha |
 | TC-15 | Migration lặp lại: không trùng hồ sơ/record | PASS | `tests/migrate.test.cjs` |  |
-| TC-16 | Switch khi backup/OCR/import/sync: drain/hủy an toàn | PARTIAL | `tests/pending-writes.test.cjs` | Chờ ghi nền xong trước khi tải lại; chưa có task registry cho OCR/import |
-| TC-17 | Form chưa lưu: Lưu/Bỏ/Hủy đúng lựa chọn khi đổi công ty | NOT_STARTED | — | Chưa có hộp Lưu/Bỏ/Hủy khi đổi công ty |
+| TC-16 | Switch khi backup/OCR/import/sync: drain/hủy an toàn | PARTIAL | `tests/tasks.test.cjs`, `tools/e2e-switch-guard.cjs`, `tests/pending-writes.test.cjs` | Sổ tác vụ + drain trước khi đổi công ty / đăng xuất: chờ, quá hạn hỏi, Hủy không ngắt tác vụ, việc mới bị từ chối (TASK_BUSY). Chỉ theo dõi lời gọi công khai của các mô-đun đã liệt kê (backup, đồng bộ, lưu trữ, nhập, xuất); OCR / nhập cụ thể chưa đo từng loại |
+| TC-17 | Form chưa lưu: Lưu/Bỏ/Hủy đúng lựa chọn khi đổi công ty | PASS | `tests/tasks.test.cjs`, `tools/e2e-switch-guard.cjs` | Hộp thoại / biểu mẫu đang mở có chỉnh sửa: Lưu / Bỏ / Hủy đúng lựa chọn, Lưu không xong thì ở lại. Chỉ phát hiện hộp thoại (modal) và biểu mẫu đăng ký; chưa phát hiện biểu mẫu nằm ngoài hộp thoại |
 | TC-18 | Rút ổ dữ liệu ngoài: khóa ghi, không tạo DB trắng | PARTIAL | `tests/pending-writes.test.cjs` | Mất kết nối SQLite chặn app, không quay về IndexedDB (docs/SQLITE_KIEN_TRUC.md); chưa test rút ổ thật |
 | TC-19 | Hết dung lượng khi backup/move/restore: giữ nguồn và backup tốt | PARTIAL | `tests/batches-atomic.test.cjs`, `tests/restore-resume.test.cjs` | Mô phỏng hết dung lượng; không có chức năng move |
 | TC-20 | Path chồng lấn giữa hồ sơ: từ chối | DEFERRED | — | Ngoại lệ B1 đã được chủ dự án phê duyệt (2026-12-01): giữ một kho, lọc theo công ty |
-| TC-21 | Traversal/junction/symlink/UNC/case: chặn vượt phạm vi | NOT_STARTED | — | Chưa có test traversal/junction/UNC cho đường dẫn HAKDocs |
+| TC-21 | Traversal/junction/symlink/UNC/case: chặn vượt phạm vi | PARTIAL | `tests/hakdb-server.test.cjs` | Thư mục sao lưu: từ chối ".." / đường dẫn không tuyệt đối (bản tham chiếu + cùng hợp đồng ở HakDb.cs); chưa test junction / symlink / UNC / phân biệt hoa thường |
 | TC-22 | Gỡ hồ sơ nội bộ/ngoài: giữ dữ liệu, auth, backup | DEFERRED | — | Ngoại lệ B1 đã được chủ dự án phê duyệt (2026-12-01): giữ một kho, lọc theo công ty (không có chức năng gỡ hồ sơ) |
 | TC-23 | Đăng ký lại tombstone: đúng identity, không reset auth | DEFERRED | — | Ngoại lệ B1 đã được chủ dự án phê duyệt (2026-12-01): giữ một kho, lọc theo công ty |
 | TC-24 | Browser storage/temp/drafts: không đọc nhầm hồ sơ | PARTIAL | `tests/storage-keys-static.test.cjs`, `tools/e2e-persist-keys.cjs` | Khóa có phạm vi theo công ty cho bộ lọc / bản nháp; kho dùng chung |
@@ -57,8 +57,8 @@ Trạng thái: PASS: 45 · PARTIAL: 46 (tổng cộng 120 mã)
 | TC-39 | Registry hoặc lockout lỗi: recovery/fail closed | PARTIAL | `tests/auth-lockout.test.cjs` | Lockout hỏng: tạm khóa 15 phút (fail closed); không có registry (B1) |
 | TC-40 | Sửa trường khóa bằng import/UI/IPC: từ chối hoặc sync, audit | PARTIAL | `tests/license-fields.test.cjs`, `tools/e2e-license-company.cjs` | UI và import; chưa có kiểm tra ở HAKDocs |
 | TC-41 | License optional rỗng/required thiếu | PASS | `tests/license-mahs.test.cjs`, `tools/e2e-license-company.cjs` |  |
-| TC-42 | Downgrade schema không hỗ trợ: chặn ghi, hướng dẫn recovery | NOT_STARTED | — | Chưa có test riêng cho schema mới hơn app |
-| TC-43 | Worker timeout khi switch: không ép thoát | NOT_STARTED | — | Chưa có task registry / worker timeout |
+| TC-42 | Downgrade schema không hỗ trợ: chặn ghi, hướng dẫn recovery | PARTIAL | `tests/hakdb-engine.test.cjs` | Bản tham chiếu Node từ chối cơ sở dữ liệu schema mới hơn kèm hướng dẫn; HakDb.cs cùng hợp đồng nhưng chưa có test C# riêng |
+| TC-43 | Worker timeout khi switch: không ép thoát | PASS | `tests/tasks.test.cjs`, `tools/e2e-switch-guard.cjs` | Quá hạn: hỏi Đợi tiếp / Hủy; Hủy giữ nguyên tác vụ, không ép thoát, không báo thành công |
 | TC-44 | Quản trị bản cài không có admin hồ sơ: không truy cập nghiệp vụ | PARTIAL | `tools/e2e-roles.cjs` | Mật khẩu bản cài chỉ dùng cho thêm giấy phép; không mở dữ liệu |
 | TC-45 | Khác MST đối tác trên phiếu cân: nhập hợp lệ | PARTIAL | `tools/e2e-flow.cjs` | App không áp MST chủ lên dữ liệu đối tác; chưa có test riêng |
 | TC-46 | Backup auth/clock/license không ghi đè trạng thái bảo mật | PASS | `tests/auth-lockout.test.cjs`, `tools/e2e-login-modes.cjs`, `tests/license-clock.test.cjs` | Giấy phép, mốc đồng hồ, khóa đăng nhập không đi theo sao lưu |

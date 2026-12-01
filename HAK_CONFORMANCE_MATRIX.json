@@ -154,16 +154,21 @@
    "title": "Switch khi backup/OCR/import/sync: drain/hủy an toàn",
    "status": "PARTIAL",
    "evidence": [
+    "tests/tasks.test.cjs",
+    "tools/e2e-switch-guard.cjs",
     "tests/pending-writes.test.cjs"
    ],
-   "note": "Chờ ghi nền xong trước khi tải lại; chưa có task registry cho OCR/import"
+   "note": "Sổ tác vụ + drain trước khi đổi công ty / đăng xuất: chờ, quá hạn hỏi, Hủy không ngắt tác vụ, việc mới bị từ chối (TASK_BUSY). Chỉ theo dõi lời gọi công khai của các mô-đun đã liệt kê (backup, đồng bộ, lưu trữ, nhập, xuất); OCR / nhập cụ thể chưa đo từng loại"
   },
   {
    "id": "TC-17",
    "title": "Form chưa lưu: Lưu/Bỏ/Hủy đúng lựa chọn khi đổi công ty",
-   "status": "NOT_STARTED",
-   "evidence": [],
-   "note": "Chưa có hộp Lưu/Bỏ/Hủy khi đổi công ty"
+   "status": "PASS",
+   "evidence": [
+    "tests/tasks.test.cjs",
+    "tools/e2e-switch-guard.cjs"
+   ],
+   "note": "Hộp thoại / biểu mẫu đang mở có chỉnh sửa: Lưu / Bỏ / Hủy đúng lựa chọn, Lưu không xong thì ở lại. Chỉ phát hiện hộp thoại (modal) và biểu mẫu đăng ký; chưa phát hiện biểu mẫu nằm ngoài hộp thoại"
   },
   {
    "id": "TC-18",
@@ -194,9 +199,11 @@
   {
    "id": "TC-21",
    "title": "Traversal/junction/symlink/UNC/case: chặn vượt phạm vi",
-   "status": "NOT_STARTED",
-   "evidence": [],
-   "note": "Chưa có test traversal/junction/UNC cho đường dẫn HAKDocs"
+   "status": "PARTIAL",
+   "evidence": [
+    "tests/hakdb-server.test.cjs"
+   ],
+   "note": "Thư mục sao lưu: từ chối \"..\" / đường dẫn không tuyệt đối (bản tham chiếu + cùng hợp đồng ở HakDb.cs); chưa test junction / symlink / UNC / phân biệt hoa thường"
   },
   {
    "id": "TC-22",
@@ -385,16 +392,21 @@
   {
    "id": "TC-42",
    "title": "Downgrade schema không hỗ trợ: chặn ghi, hướng dẫn recovery",
-   "status": "NOT_STARTED",
-   "evidence": [],
-   "note": "Chưa có test riêng cho schema mới hơn app"
+   "status": "PARTIAL",
+   "evidence": [
+    "tests/hakdb-engine.test.cjs"
+   ],
+   "note": "Bản tham chiếu Node từ chối cơ sở dữ liệu schema mới hơn kèm hướng dẫn; HakDb.cs cùng hợp đồng nhưng chưa có test C# riêng"
   },
   {
    "id": "TC-43",
    "title": "Worker timeout khi switch: không ép thoát",
-   "status": "NOT_STARTED",
-   "evidence": [],
-   "note": "Chưa có task registry / worker timeout"
+   "status": "PASS",
+   "evidence": [
+    "tests/tasks.test.cjs",
+    "tools/e2e-switch-guard.cjs"
+   ],
+   "note": "Quá hạn: hỏi Đợi tiếp / Hủy; Hủy giữ nguyên tác vụ, không ép thoát, không báo thành công"
   },
   {
    "id": "TC-44",

@@ -747,7 +747,7 @@
         : '');
     const button = $('#btnCompany');
     if (button && allowedCos().length > 1) button.addEventListener('click', () => screenCompany(true));
-    if (loggedIn) $('#btnLogout').addEventListener('click', logout);
+    if (loggedIn) $('#btnLogout').addEventListener('click', () => guardedLeave('đăng xuất', logout));
   }
 
   function rememberCompany(co) {
@@ -827,12 +827,29 @@
         hideGate();
         return;
       }
-      rememberCompany(b.dataset.co);
-      reload();
+      guardedLeave('đổi công ty', () => {
+        rememberCompany(b.dataset.co);
+        reload();
+      });
     });
     if (switching) gate.querySelector('#auCancel').addEventListener('click', hideGate);
   }
 
+  /** Trước khi đổi công ty / đăng xuất: drain tác vụ nền, hỏi Lưu / Bỏ / Hủy với biểu mẫu chưa lưu (TC-16/17/43). Không ép thoát. */
+  async function guardedLeave(action, proceed) {
+    if (HAK.Tasks && HAK.Tasks.drain) {
+      const r = await HAK.Tasks.drain({ action });
+      if (r !== 'ok') return false;
+    }
+    try {
+      await proceed();
+    } catch (e) {
+      if (HAK.Tasks && HAK.Tasks.endDrain) HAK.Tasks.endDrain(); // đóng không xong: quay lại làm việc bình thường
+      if (HAK.UI && HAK.UI.toast) HAK.UI.toast(e.message || 'Không thực hiện được.', 'error');
+      return false;
+    }
+    return true;
+  }
   function logout() {
     Object.keys(stepAt).forEach((k) => delete stepAt[k]);
     sessSet(null);
@@ -1566,6 +1583,7 @@
     role,
     can,
     authorize,
+    guardedLeave,
     recoveryAvailable,
     recoveryRequest,
     recoveryVerify,

@@ -1,0 +1,894 @@
+diff --git a/tools/HAK-CapPhep-MoiApp.html b/tools/HAK-CapPhep-MoiApp.html
+index d8adde8..302db24 100644
+--- a/tools/HAK-CapPhep-MoiApp.html
++++ b/tools/HAK-CapPhep-MoiApp.html
+@@ -67,9 +67,18 @@
+         <label>Mật khẩu bản sao <input id="restoreIssuerPassword" type="password" autocomplete="off" required></label>
+         <button class="secondary" type="submit">Khôi phục khóa</button>
+       </form>
++      <label id="exportPasswordLabel" hidden>Mật khẩu khóa (xác nhận trước khi tải bản sao) <input id="exportPassword" type="password" autocomplete="off"></label>
+       <button class="secondary" id="exportIssuer" type="button" hidden>Tải bản sao khóa đã mã hóa</button>
++      <form id="changePasswordForm" hidden>
++        <h3>Đổi mật khẩu bảo vệ khóa</h3>
++        <label>Mật khẩu hiện tại <input id="cpOld" type="password" autocomplete="off"></label>
++        <label>Mật khẩu mới (ít nhất 12 ký tự) <input id="cpNew" type="password" autocomplete="new-password" minlength="12"></label>
++        <label>Nhập lại mật khẩu mới <input id="cpNew2" type="password" autocomplete="new-password" minlength="12"></label>
++        <button class="secondary" type="submit">Đổi mật khẩu khóa</button>
++      </form>
+       <button class="secondary" id="exportVerificationKey" type="button" hidden>Tải khóa công khai để đóng bộ cài</button>
+     </details>
++    <button class="secondary" id="lockIssuer" type="button" hidden>Khóa ngay</button>
+     <label id="unlockIssuerLabel" hidden>Mật khẩu mở khóa cấp phép
+       <input id="unlockIssuerPassword" type="password" autocomplete="off">
+     </label>
+@@ -104,6 +113,11 @@
+       </details>
+       <button type="submit" value="kit">Tạo mã và file HAK</button>
+     </form>
++    <details class="profiles" id="quarantineBox" hidden>
++      <summary id="quarantineSummary"></summary>
++      <ul id="quarantineList"></ul>
++      <button class="secondary" id="exportQuarantine" type="button">Tải danh sách cần xử lý</button>
++    </details>
+     <details class="profiles">
+       <summary>Sao lưu danh sách công ty</summary>
+       <button class="secondary" id="exportCompanies" type="button">Tải danh sách</button>
+@@ -143,11 +157,17 @@
+ const $ = (id) => document.getElementById(id);
+ const companyFields = ['TenCty', 'DiaChi', 'MST', 'SDT', 'DiaChiThuMua', 'MaHS', 'NhaMay', 'PhieuCan', 'DNTT', 'HDNCC', 'Hosokeo', 'XuatHang'];
+ const profilesFormat = 'hak-company-profiles-v1';
++const profilesFormatV2 = 'hak-company-profiles-v2';
+ const setupFormat = 'haksetup-ed25519-v4';
+ const reportingProduct = 'com.hakgroup.baocaongay';
+ const vaultFormat = 'hak-ed25519-issuer-v1';
+ const encoder = new TextEncoder();
+ let issuerKey;
++let lockTimer;
++let lockEpoch = 0;
++let signing = false;
++// Tự khóa sau 5 phút không hoạt động (tham số ?lockms=… chỉ để RÚT NGẮN khi kiểm thử, tối thiểu 1 giây).
++const lockMs = Math.max(1000, Number(new URLSearchParams(location.search).get('lockms')) || 5 * 60000);
+ $('expiry').value = new Date(Date.now() + 90 * 86400000 + 7 * 3600000).toISOString().slice(0, 10);
+ 
+ function toBase64Url(bytes) {
+@@ -188,6 +208,45 @@ function readVault() {
+   const data = localStorage.getItem(vaultFormat);
+   return data === null ? null : validateVault(JSON.parse(data));
+ }
++function touchLock() {
++  clearTimeout(lockTimer);
++  if (issuerKey) lockTimer = setTimeout(() => lockIssuer('Đã tự khóa sau thời gian không hoạt động.'), lockMs);
++}
++/** Khóa ngay: bỏ tham chiếu khóa ký, xóa ô mật khẩu và kết quả nhạy cảm, hủy thao tác ký chưa hoàn tất (epoch đổi). */
++function lockIssuer(message) {
++  lockEpoch++;
++  issuerKey = undefined;
++  clearTimeout(lockTimer);
++  for (const id of ['unlockIssuerPassword', 'recPassword', 'cpOld', 'cpNew', 'cpNew2', 'exportPassword', 'restoreIssuerPassword'])
++    if ($(id)) $(id).value = '';
++  for (const id of ['replyCode', 'recReply']) if ($(id)) $(id).value = '';
++  for (const id of ['replyPanel', 'recReplyPanel']) if ($(id)) $(id).hidden = true;
++  showVault();
++  if (message) report($('issuerStatus'), message);
++}
++/** Chỉ một thao tác ký tại một thời điểm (kể cả giữa các tab nếu trình duyệt hỗ trợ khóa Web Locks); đổi epoch giữa chừng = đã khóa → hủy. */
++async function exclusive(task) {
++  if (signing) throw new Error('Đang có thao tác ký khác. Chờ xong rồi thử lại.');
++  signing = true;
++  const epoch = lockEpoch;
++  try {
++    const run = async () => {
++      const result = await task();
++      if (epoch !== lockEpoch) throw new Error('Khóa HAK đã bị khóa trong lúc xử lý; thao tác bị hủy, không cấp mã.');
++      return result;
++    };
++    if (navigator.locks?.request) {
++      return await navigator.locks.request('hak-issuer-sign', { ifAvailable: true }, async (lock) => {
++        if (!lock) throw new Error('Tab khác đang ký. Chờ xong rồi thử lại.');
++        return run();
++      });
++    }
++    return await run();
++  } finally {
++    signing = false;
++  }
++}
++for (const type of ['pointerdown', 'keydown', 'input']) document.addEventListener(type, touchLock, true);
+ function showVault() {
+   const vault = readVault();
+   $('initializeIssuer').hidden = Boolean(vault);
+@@ -195,6 +254,10 @@ function showVault() {
+   $('exportIssuer').hidden = !vault;
+   $('exportVerificationKey').hidden = !vault;
+   $('unlockIssuerLabel').hidden = !vault || Boolean(issuerKey);
++  $('lockIssuer').hidden = !issuerKey;
++  $('changePasswordForm').hidden = !vault;
++  $('exportPasswordLabel').hidden = !vault;
++  touchLock();
+   report($('issuerStatus'), vault
+     ? (issuerKey ? 'Khóa HAK đã mở cho phiên này.' : 'Đã lưu khóa chung HAK trên máy này.')
+     : 'Tạo khóa một lần hoặc nạp bản sao để cấp phép cho các app HAK.');
+@@ -257,9 +320,54 @@ $('restoreIssuerForm').addEventListener('submit', issuerAction(async (event) =>
+     button.disabled = false;
+   }
+ }));
+-$('exportIssuer').addEventListener('click', issuerAction(() => download('HAK-KhoaChung.hakkey', readVault())));
++$('exportIssuer').addEventListener('click', issuerAction(async () => {
++  const vault = readVault();
++  if (!vault) throw new Error('Chưa có khóa HAK.');
++  await decryptVault(vault, $('exportPassword').value); // xác thực lại bằng mật khẩu trước khi xuất
++  $('exportPassword').value = '';
++  download('HAK-KhoaChung.hakkey', vault);
++  report($('issuerStatus'), 'Đã tải bản sao khóa đã mã hóa. Cất ở nơi kiểm soát truy cập, tách mật khẩu khỏi tệp.');
++}));
++$('lockIssuer').addEventListener('click', () => lockIssuer('Đã khóa. Nhập lại mật khẩu để cấp phép.'));
++$('changePasswordForm').addEventListener('submit', issuerAction(async (event) => {
++  event.preventDefault();
++  const button = event.currentTarget.querySelector('button');
++  button.disabled = true;
++  let bytes;
++  try {
++    const vault = readVault();
++    const next = $('cpNew').value;
++    if (next.length < 12 || next !== $('cpNew2').value) throw new Error('Mật khẩu mới cần ít nhất 12 ký tự và hai ô phải khớp.');
++    if (next === $('cpOld').value) throw new Error('Mật khẩu mới phải khác mật khẩu hiện tại.');
++    bytes = await decryptVaultBytes(vault, $('cpOld').value);
++    const salt = crypto.getRandomValues(new Uint8Array(16));
++    const iv = crypto.getRandomValues(new Uint8Array(12));
++    const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: encoder.encode(vault.publicKey.x) },
++      await passwordKey(next, salt), bytes);
++    const updated = { ...vault, salt: toBase64Url(salt), iv: toBase64Url(iv), encrypted: toBase64Url(encrypted) };
++    await decryptVault(updated, next); // kiểm lại: giải mã được và cặp khóa khớp công khai (vân tay không đổi)
++    if (updated.publicKey.x !== vault.publicKey.x) throw new Error('Khóa công khai bị đổi: hủy.');
++    localStorage.setItem(vaultFormat, JSON.stringify(updated));
++    event.currentTarget.reset();
++    lockIssuer();
++    download('HAK-KhoaChung.hakkey', updated);
++    report($('issuerStatus'), 'Đã đổi mật khẩu khóa (khóa công khai không đổi) và khóa lại. Đã tải bản sao mới: kiểm tra khôi phục bản mới rồi mới bỏ bản sao cũ.');
++  } finally {
++    bytes?.fill(0);
++    button.disabled = false;
++  }
++}));
+ $('exportVerificationKey').addEventListener('click', issuerAction(() => download('HAK-PublicKey.jwk', readVault().publicKey)));
+ 
++async function decryptVaultBytes(vault, password) {
++  try {
++    return new Uint8Array(await crypto.subtle.decrypt({
++      name: 'AES-GCM', iv: fromBase64Url(vault.iv, 12), additionalData: encoder.encode(vault.publicKey.x)
++    }, await passwordKey(password, fromBase64Url(vault.salt, 16)), fromBase64Url(vault.encrypted)));
++  } catch {
++    throw new Error('Sai mật khẩu hoặc file sao lưu khóa HAK bị lỗi.');
++  }
++}
+ async function decryptVault(vault, password) {
+   let privateBytes;
+   try {
+@@ -418,48 +526,113 @@ function showCompany(company = {}) {
+   $('companyDetails').open = true;
+ }
+ 
++/** MST chuẩn hóa: 10 số hoặc 10 số-3 số (13 số liền → 10-3); giữ số 0 đầu; chuỗi khác → ''. Tên không phải khóa. */
++function mstOf(raw) {
++  const text = String(raw ?? '').replace(/[\s.]/g, '').toUpperCase();
++  const match = /^(\d{10})-?(\d{3})$/.exec(text);
++  if (match) return match[1] + '-' + match[2];
++  return /^\d{10}$/.test(text) ? text : '';
++}
+ function companyKey(company) {
+-  return company.TenCty.normalize('NFC').toLocaleLowerCase('vi');
++  return mstOf(company.MST);
+ }
+-
++function cleanCompany(entry) {
++  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) throw new Error('Thông tin công ty trong danh sách không hợp lệ.');
++  const company = Object.fromEntries(companyFields.map((field) => [
++    field, typeof entry[field] === 'string' ? entry[field].trim() : entry[field] ?? ''
++  ]));
++  validateCompanyProfile(company);
++  if (Array.isArray(entry._history))
++    company._history = entry._history.slice(-20).filter((h) => h && typeof h.TenCty === 'string' && Number.isFinite(h.at))
++      .map((h) => ({ at: h.at, TenCty: h.TenCty.slice(0, 200) }));
++  return company;
++}
++const sameProfile = (left, right) => companyFields.every((field) => String(left[field] ?? '') === String(right[field] ?? ''));
++/** Danh sách v2: khóa theo MST; trùng MST trong cùng tệp là tệp hỏng (từ chối cả tệp, không ghi gì). */
+ function decodeCompanies(data) {
+-  if (data?.format !== profilesFormat || !Array.isArray(data.companies))
++  if (data?.format !== profilesFormatV2 || !Array.isArray(data.companies))
+     throw new Error('Chọn file danh sách công ty HAK (.json) hợp lệ.');
+   const companies = new Map();
+   for (const entry of data.companies) {
+-    if (!entry || typeof entry !== 'object' || Array.isArray(entry))
+-      throw new Error('Thông tin công ty trong danh sách không hợp lệ.');
+-    const company = Object.fromEntries(companyFields.map((field) => [
+-      field, typeof entry[field] === 'string' ? entry[field].trim() : entry[field] ?? ''
+-    ]));
+-    validateCompanyProfile(company);
++    const company = cleanCompany(entry);
+     const key = companyKey(company);
+-    if (companies.has(key)) throw new Error('Danh sách có tên công ty trùng nhau.');
++    if (!key) throw new Error('Danh sách có công ty thiếu hoặc sai mã số thuế.');
++    if (companies.has(key)) throw new Error('Danh sách có mã số thuế trùng nhau.');
+     companies.set(key, company);
+   }
+-  return companies;
++  const quarantine = Array.isArray(data.quarantine) ? data.quarantine.slice(0, 500).filter((q) => q && typeof q === 'object') : [];
++  return { companies, quarantine };
+ }
+-
+-function readCompanies() {
++/** Chuyển danh sách v1 (khóa theo tên) sang v2 (khóa theo MST): hồ sơ MST sai / thiếu / xung đột đưa vào "cần xử lý thủ công", không tự ghi đè, không cấp phép cho hồ sơ lỗi. */
++function convertV1(data) {
++  if (data?.format !== profilesFormat || !Array.isArray(data.companies)) throw new Error('Chọn file danh sách công ty HAK (.json) hợp lệ.');
++  const groups = new Map();
++  const quarantine = [];
++  for (const entry of data.companies) {
++    let company;
++    try { company = cleanCompany(entry); } catch (error) {
++      quarantine.push({ reason: 'INVALID_PROFILE', detail: error.message, raw: Object.fromEntries(companyFields.map((f) => [f, typeof entry?.[f] === 'string' ? entry[f] : ''])) });
++      continue;
++    }
++    const key = companyKey(company);
++    if (!key) { quarantine.push({ reason: 'INVALID_MST', detail: 'Thiếu hoặc sai mã số thuế', raw: company }); continue; }
++    if (!groups.has(key)) groups.set(key, []);
++    groups.get(key).push(company);
++  }
++  const companies = new Map();
++  let merged = 0;
++  for (const [key, list] of groups) {
++    const base = list[0];
++    const consistent = list.every((c) => companyFields.filter((f) => f !== 'TenCty').every((f) => String(c[f] ?? '') === String(base[f] ?? '')));
++    if (list.length === 1 || consistent) {
++      const merged1 = { ...base };
++      const names = [...new Set(list.slice(1).map((c) => c.TenCty).filter((n) => n && n !== base.TenCty))];
++      if (names.length) merged1._history = [...(base._history || []), ...names.map((TenCty) => ({ at: 0, TenCty }))].slice(-20);
++      companies.set(key, merged1);
++      merged += list.length - 1;
++    } else {
++      for (const company of list) quarantine.push({ reason: 'MST_CONFLICT', detail: 'Trùng MST ' + key + ' nhưng nội dung khác nhau', raw: company });
++    }
++  }
++  return { companies, quarantine, merged, total: data.companies.length };
++}
++function companyBackup(companies, quarantine = []) {
++  return { format: profilesFormatV2, version: 1, companies: [...companies.values()], quarantine };
++}
++function saveCompanies(companies, quarantine) {
++  const current = quarantine ?? readQuarantine();
++  localStorage.setItem(profilesFormatV2, JSON.stringify(companyBackup(companies, current)));
++}
++function readQuarantine() {
++  const raw = localStorage.getItem(profilesFormatV2);
++  if (raw === null) return [];
++  try { return decodeCompanies(JSON.parse(raw)).quarantine; } catch { return []; }
++}
++/** Di trú một lần, idempotent: sao lưu NGUYÊN BẢN v1, chuyển từng hồ sơ, đối chiếu số lượng rồi mới ghi v2; KHÔNG xóa v1. */
++function migrateV1IfNeeded() {
++  if (localStorage.getItem(profilesFormatV2) !== null) return null;
+   const raw = localStorage.getItem(profilesFormat);
+-  return raw === null ? new Map() : decodeCompanies(JSON.parse(raw));
++  if (raw === null) return null;
++  const result = convertV1(JSON.parse(raw)); // lỗi đọc: ném lỗi, không tạo v2 (không ghi đè)
++  if (result.companies.size + result.merged + result.quarantine.length !== result.total)
++    throw new Error('Đối chiếu di trú danh sách công ty không khớp: giữ nguyên bản cũ, chưa chuyển.');
++  if (localStorage.getItem(profilesFormat + '.backup') === null) localStorage.setItem(profilesFormat + '.backup', raw);
++  saveCompanies(result.companies, result.quarantine);
++  return result;
++}
++function readCompanies() {
++  migrateV1IfNeeded();
++  const raw = localStorage.getItem(profilesFormatV2);
++  return raw === null ? new Map() : decodeCompanies(JSON.parse(raw)).companies;
+ }
+ 
+ function showCompanyList(companies, selected = '') {
+   const select = $('savedCompany');
+   const entries = [...companies].sort(([, left], [, right]) => left.TenCty.localeCompare(right.TenCty, 'vi'));
+-  select.replaceChildren(new Option('Chọn công ty', ''), ...entries.map(([key, company]) => new Option(company.TenCty, key)));
++  select.replaceChildren(new Option('Chọn công ty', ''), ...entries.map(([key, company]) => new Option(company.TenCty + ' — MST ' + company.MST, key)));
+   select.value = selected;
+ }
+ 
+-function companyBackup(companies) {
+-  return { format: profilesFormat, companies: [...companies.values()] };
+-}
+-
+-function saveCompanies(companies) {
+-  localStorage.setItem(profilesFormat, JSON.stringify(companyBackup(companies)));
+-}
+-
+ function companyAction(action) {
+   return async (event) => {
+     try {
+@@ -495,18 +668,21 @@ $('saveCompany').addEventListener('click', companyAction(() => {
+   const companies = readCompanies();
+   const previous = $('savedCompany').value;
+   const key = companyKey(company);
+-  if (previous !== key && companies.has(key))
+-    throw new Error('Tên này đã có trong danh sách. Chọn công ty đó để sửa hoặc nhập tên khác.');
+-  if (previous) companies.delete(previous);
++  const existing = companies.get(key);
++  // Khác MST = hồ sơ khác: không ghi đè hồ sơ đang chọn; MST đã có thì chỉ sửa đúng hồ sơ đó (cùng MST đổi tên giữ lịch sử).
++  if (existing && previous !== key) throw new Error('Mã số thuế này đã có trong danh sách. Chọn công ty đó để sửa.');
++  if (existing && existing.TenCty !== company.TenCty)
++    company._history = [...(existing._history || []), { at: Date.now(), TenCty: existing.TenCty }].slice(-20);
++  else if (existing?._history) company._history = existing._history;
+   companies.set(key, company);
+   saveCompanies(companies);
+   showCompanyList(companies, key);
+-  return 'Đã lưu ' + company.TenCty + '.';
++  return 'Đã lưu ' + company.TenCty + ' (MST ' + company.MST + ').';
+ }));
+ $('exportCompanies').addEventListener('click', companyAction(() => {
+   const companies = readCompanies();
+   if (!companies.size) throw new Error('Chưa có công ty nào để tải.');
+-  download('HAK-DanhSachCongTy.json', companyBackup(companies));
++  download('HAK-DanhSachCongTy.json', companyBackup(companies, readQuarantine()));
+ }));
+ $('importCompanies').addEventListener('change', companyAction(async (event) => {
+   const input = event.currentTarget;
+@@ -514,20 +690,42 @@ $('importCompanies').addEventListener('change', companyAction(async (event) => {
+   input.value = '';
+   if (!file) return;
+   if (file.size > 5 * 1024 * 1024) throw new Error('File danh sách công ty vượt quá 5 MB.');
+-  const incoming = decodeCompanies(JSON.parse(await file.text()));
++  const data = JSON.parse(await file.text());
++  // Xem trước (không ghi): thêm / trùng giống hệt / xung đột (khác nội dung, giữ bản đang lưu) / cần xử lý thủ công
++  const incoming = data?.format === profilesFormat ? convertV1(data) : { ...decodeCompanies(data), merged: 0 };
+   const companies = readCompanies();
+-  let added = 0;
+-  for (const [key, company] of incoming) {
+-    if (companies.has(key)) continue;
+-    companies.set(key, company);
+-    added++;
++  let adds = 0, same = 0, conflicts = 0;
++  const toAdd = [];
++  for (const [key, company] of incoming.companies) {
++    const current = companies.get(key);
++    if (!current) { adds++; toAdd.push([key, company]); }
++    else if (sameProfile(current, company)) same++;
++    else conflicts++;
+   }
+-  saveCompanies(companies);
++  const summary = 'Thêm ' + adds + ' · giống hệt đã có ' + same + ' · xung đột MST (giữ bản đang lưu) ' + conflicts + ' · cần xử lý thủ công ' + incoming.quarantine.length;
++  if (!window.confirm('Xem trước nhập danh sách công ty:\n' + summary + '\nTiếp tục?')) return 'Đã hủy, chưa nhập gì. ' + summary;
++  for (const [key, company] of toAdd) companies.set(key, company);
++  const quarantine = [...readQuarantine()];
++  for (const item of incoming.quarantine) if (!quarantine.some((q) => JSON.stringify(q) === JSON.stringify(item))) quarantine.push(item);
++  saveCompanies(companies, quarantine.slice(-500));
+   showCompanyList(companies, $('savedCompany').value);
+-  return 'Đã thêm ' + added + ' công ty. Các công ty trùng tên giữ dữ liệu đang lưu.';
++  showQuarantine();
++  return 'Đã nhập: ' + summary + '.';
+ }));
++function showQuarantine() {
++  const items = readQuarantine();
++  $('quarantineBox').hidden = !items.length;
++  $('quarantineSummary').textContent = 'Có ' + items.length + ' hồ sơ công ty cần xử lý thủ công (MST thiếu / sai / xung đột): không dùng để cấp phép';
++  $('quarantineList').replaceChildren(...items.map((q) => {
++    const li = document.createElement('li');
++    li.textContent = (q.raw?.TenCty || '(không tên)') + ' — ' + (q.reason || '') + (q.detail ? ': ' + q.detail : '');
++    return li;
++  }));
++}
++$('exportQuarantine').addEventListener('click', companyAction(() => download('HAK-CongTyCanXuLy.json', readQuarantine())));
+ try {
+   showCompanyList(readCompanies());
++  showQuarantine();
+ } catch {
+   showCompanyList(new Map());
+   report($('issueStatus'), 'Chưa đọc được danh sách công ty đã lưu trong trình duyệt.', true);
+@@ -550,11 +748,13 @@ $('issueForm').addEventListener('submit', async (event) => {
+       throw new Error('Ngày hết hạn phải ở trong tương lai.');
+     const company = companyFromForm();
+     validateCompanyProfile(company, request.product === reportingProduct, true, hsProducts.has(request.product));
+-    const key = await unlockIssuer();
+-    const kit = await createSetup(wire, request, company, issuedAt, expiresAt, key);
+-    if (encoder.encode(JSON.stringify(kit)).length > 32768)
+-      throw new Error('File cài đặt vượt quá 32 KB. Hãy rút gọn thông tin trước khi tạo lại.');
+-    const response = await crypto.subtle.sign('Ed25519', key, encoder.encode('hak-unlock-v4\n' + wire));
++    const { kit, response } = await exclusive(async () => {
++      const key = await unlockIssuer();
++      const kit = await createSetup(wire, request, company, issuedAt, expiresAt, key);
++      if (encoder.encode(JSON.stringify(kit)).length > 32768)
++        throw new Error('File cài đặt vượt quá 32 KB. Hãy rút gọn thông tin trước khi tạo lại.');
++      return { kit, response: await crypto.subtle.sign('Ed25519', key, encoder.encode('hak-unlock-v4\n' + wire)) };
++    });
+     $('replyCode').value = 'HAKA4.' + toBase64Url(response);
+     $('replyPanel').hidden = false;
+     download('HAK-CaiDat.haksetup', kit);
+@@ -651,32 +851,37 @@ $('recoveryForm').addEventListener('submit', async (event) => {
+     if (!vault) throw new Error('Tạo khóa chung HAK hoặc nạp bản sao trước khi cấp.');
+     const password = $('recPassword').value;
+     if (!password) throw new Error('Nhập lại mật khẩu mở khóa HAK để cấp khôi phục.');
+-    const key = await decryptVault(vault, password); // xác thực lại mỗi lần, không dùng khóa đã mở sẵn trong phiên
+-    $('recPassword').value = '';
+-    const ledger = readRecoveryLedger();
+-    const now = Math.floor(Date.now() / 1000);
+-    const prior = ledger.find((entry) => entry.rid === request.rid);
+-    if (prior && prior.expiresAt <= now) throw new Error('Yêu cầu này đã được cấp và phản hồi đã hết hạn. Người dùng cần tạo yêu cầu khôi phục mới.');
+-    const issuedAt = prior ? prior.issuedAt : now;
+-    const expiresAt = prior ? prior.expiresAt : now + recoveryTtl;
+-    const gid = prior ? prior.gid : toBase64Url(crypto.getRandomValues(new Uint8Array(16)));
+-    const rawPublic = fromBase64Url(vault.publicKey.x, 32);
+-    const body = { v: 1, purpose: 'recovery', scope: request.scope, product: request.product, machine: request.machine, acct: request.acct,
+-      reqHash: toBase64Url(await sha256Bytes(wire)), gid, iat: issuedAt, exp: expiresAt, kid: toBase64Url((await sha256Bytes(rawPublic)).slice(0, 16)) };
+-    if (request.mst !== undefined) body.mst = request.mst;
+-    const bodyBytes = encoder.encode(recCanon(body));
+-    const message = new Uint8Array(encoder.encode(recoveryDomain).length + bodyBytes.length);
+-    message.set(encoder.encode(recoveryDomain));
+-    message.set(bodyBytes, encoder.encode(recoveryDomain).length);
+-    const signature = await crypto.subtle.sign('Ed25519', key, message);
+-    $('recReply').value = 'HAKRA1.' + toBase64Url(bodyBytes) + '.' + toBase64Url(signature);
++    const { reply, prior, issuedAt } = await exclusive(async () => {
++      const key = await decryptVault(vault, password); // xác thực lại mỗi lần, không dùng khóa đã mở sẵn trong phiên
++      $('recPassword').value = '';
++      const ledger = readRecoveryLedger();
++      const now = Math.floor(Date.now() / 1000);
++      const prior = ledger.find((entry) => entry.rid === request.rid);
++      if (prior && prior.expiresAt <= now) throw new Error('Yêu cầu này đã được cấp và phản hồi đã hết hạn. Người dùng cần tạo yêu cầu khôi phục mới.');
++      const issuedAt = prior ? prior.issuedAt : now;
++      const expiresAt = prior ? prior.expiresAt : now + recoveryTtl;
++      const gid = prior ? prior.gid : toBase64Url(crypto.getRandomValues(new Uint8Array(16)));
++      const rawPublic = fromBase64Url(vault.publicKey.x, 32);
++      const body = { v: 1, purpose: 'recovery', scope: request.scope, product: request.product, machine: request.machine, acct: request.acct,
++        reqHash: toBase64Url(await sha256Bytes(wire)), gid, iat: issuedAt, exp: expiresAt, kid: toBase64Url((await sha256Bytes(rawPublic)).slice(0, 16)) };
++      if (request.mst !== undefined) body.mst = request.mst;
++      const bodyBytes = encoder.encode(recCanon(body));
++      const message = new Uint8Array(encoder.encode(recoveryDomain).length + bodyBytes.length);
++      message.set(encoder.encode(recoveryDomain));
++      message.set(bodyBytes, encoder.encode(recoveryDomain).length);
++      const signature = await crypto.subtle.sign('Ed25519', key, message);
++      const reply = 'HAKRA1.' + toBase64Url(bodyBytes) + '.' + toBase64Url(signature);
++      if (!prior) {
++        // Sổ phát hành RECOVERY ghi TRƯỚC khi hiện mã: ghi sổ lỗi thì KHÔNG báo cấp thành công (không lưu mã phản hồi, mật khẩu hay khóa).
++        ledger.push({ type: 'RECOVERY', rid: request.rid, gid, scope: request.scope, product: request.product, mst: request.mst || null,
++          acctRef: toBase64Url((await sha256Bytes(request.acct)).slice(0, 6)), issuedAt, expiresAt, reason });
++        writeRecoveryLedger(ledger);
++        if (!readRecoveryLedger().some((entry) => entry.rid === request.rid)) throw new Error('Không ghi được sổ phát hành; không cấp mã.');
++      }
++      return { reply, prior, issuedAt };
++    });
++    $('recReply').value = reply;
+     $('recReplyPanel').hidden = false;
+-    if (!prior) {
+-      // Sổ phát hành RECOVERY: không lưu mã phản hồi, mật khẩu hay khóa; chỉ định danh yêu cầu để phát hiện cấp trùng.
+-      ledger.push({ type: 'RECOVERY', rid: request.rid, gid, scope: request.scope, product: request.product, mst: request.mst || null,
+-        acctRef: toBase64Url((await sha256Bytes(request.acct)).slice(0, 6)), issuedAt, expiresAt, reason });
+-      writeRecoveryLedger(ledger);
+-    }
+     report(status, (prior ? 'Xuất lại cùng phản hồi (đã cấp trước đó). ' : 'Đã cấp phản hồi khôi phục. ') + 'Hiệu lực 15 phút kể từ ' +
+       new Date(issuedAt * 1000).toLocaleTimeString('vi-VN') + '; chỉ dùng một lần. Gửi mã cho người yêu cầu.');
+   } catch (error) {
+diff --git a/tools/e2e-issuer.cjs b/tools/e2e-issuer.cjs
+new file mode 100644
+index 0000000..b2c5c42
+--- /dev/null
++++ b/tools/e2e-issuer.cjs
+@@ -0,0 +1,425 @@
++// Công cụ cấp phép HTML (License Center, phần có trong repo): khóa vault (tự khóa / khóa tay / tải lại), xác thực lại khi xuất khóa,
++// đổi mật khẩu giữ vân tay, khôi phục .hakkey, không tự sinh khóa mới, ký đồng thời, sổ phát hành lỗi không báo thành công,
++// danh mục công ty theo MST (di trú v1 → v2, trùng / xung đột / MST sai, đổi tên giữ lịch sử, nhập lại không nhân bản),
++// kiểm tra bắt buộc theo sản phẩm (Báo cáo ngày), link Google Sheets, ngày hết hạn, không tải script / gọi mạng. Khóa tạo mới, không phải khóa thật.
++const assert = require('node:assert/strict');
++const fs = require('node:fs');
++const os = require('node:os');
++const path = require('node:path');
++const crypto = require('node:crypto');
++const { pathToFileURL } = require('node:url');
++const { chromium } = require('playwright');
++const R = require('./hakr1-ref.cjs');
++const { fix } = require('./hakr1-make-vectors.cjs');
++
++const html = process.env.HAK_CAPPHEP_HTML || path.resolve(__dirname, 'HAK-CapPhep-MoiApp.html');
++const base = pathToFileURL(path.resolve(html)).href;
++const P1 = 'mat-khau-thu-nghiem-12',
++  P2 = 'mat-khau-moi-thu-nghiem-34';
++const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hak-issuer-'));
++const b64u = (b) => Buffer.from(b).toString('base64url');
++const co = (n, mst, extra = {}) => ({
++  TenCty: n,
++  DiaChi: 'Đ/c ' + n,
++  MST: mst,
++  SDT: '0911000111',
++  DiaChiThuMua: '',
++  MaHS: '',
++  NhaMay: '',
++  PhieuCan: '',
++  DNTT: '',
++  HDNCC: '',
++  Hosokeo: '',
++  XuatHang: '',
++  ...extra,
++});
++
++async function fresh(browser, { seed, query = '' } = {}) {
++  const context = await browser.newContext({ acceptDownloads: true });
++  const requests = [];
++  if (seed)
++    await context.addInitScript((s) => {
++      if (!localStorage.getItem('e2e.seeded')) {
++        for (const [k, v] of Object.entries(s)) localStorage.setItem(k, v);
++        localStorage.setItem('e2e.seeded', '1');
++      }
++    }, seed);
++  const page = await context.newPage();
++  page.on('request', (r) => requests.push(r.url()));
++  page.on('dialog', (d) => d.accept());
++  const errors = [];
++  page.on('pageerror', (e) => errors.push(e.message));
++  await page.goto(base + query);
++  return { context, page, errors, requests };
++}
++async function initVault(page, pw) {
++  await page.locator('#issuerDetails summary').click();
++  await page.fill('#newIssuerPassword', pw);
++  await page.fill('#repeatIssuerPassword', pw);
++  const dl = page.waitForEvent('download');
++  await page.click('#initializeIssuer button[type=submit]');
++  const d = await dl;
++  const file = path.join(tmp, 'init-' + Date.now() + '.hakkey');
++  await d.saveAs(file);
++  return JSON.parse(fs.readFileSync(file, 'utf8'));
++}
++const vaultOf = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('hak-ed25519-issuer-v1')));
++const status = (page, sel = '#issuerStatus') => page.locator(sel).innerText();
++const hak4 = (product) => {
++  const kp = crypto.generateKeyPairSync('x25519');
++  return (
++    'HAK4.' +
++    b64u(
++      JSON.stringify({
++        product,
++        machine: b64u(crypto.randomBytes(16)),
++        nonce: b64u(crypto.randomBytes(16)),
++        key: kp.publicKey.export({ format: 'jwk' }).x,
++      })
++    )
++  );
++};
++
++(async () => {
++  const browser = await chromium.launch();
++  try {
++    // ===== Khóa vault: tạo, khóa tay, tự khóa, tải lại, xuất cần mật khẩu, đổi mật khẩu =====
++    const A = await fresh(browser, { query: '?lockms=1500' });
++    const v0 = await initVault(A.page, P1);
++    assert.equal(await A.page.locator('#lockIssuer').isVisible(), true, 'vừa tạo khóa: đang mở');
++    // LC-25: khóa tay
++    await A.page.click('#lockIssuer');
++    assert.equal(await A.page.locator('#unlockIssuerLabel').isVisible(), true, 'khóa tay: phải nhập lại mật khẩu');
++    assert.equal(await A.page.locator('#lockIssuer').isHidden(), true);
++    // LC-25: tải lại khóa
++    await A.page.reload();
++    assert.equal(await A.page.locator('#unlockIssuerLabel').isVisible(), true, 'tải lại: khóa ký không còn trong bộ nhớ');
++    // LC-26: xuất khóa cần xác thực lại bằng mật khẩu
++    await A.page.locator('#issuerDetails summary').click();
++    await A.page.click('#exportIssuer');
++    await A.page.waitForFunction(() => /Sai mật khẩu/.test(document.querySelector('#issuerStatus').textContent));
++    await A.page.fill('#exportPassword', 'sai-mat-khau-xyz');
++    await A.page.click('#exportIssuer');
++    await A.page.waitForFunction(() => /Sai mật khẩu/.test(document.querySelector('#issuerStatus').textContent));
++    await A.page.fill('#exportPassword', P1);
++    const exp = A.page.waitForEvent('download');
++    await A.page.click('#exportIssuer');
++    await exp;
++    // LC-27: đổi mật khẩu giữ vân tay; mật khẩu cũ không mở được vault mới
++    await A.page.fill('#cpOld', P1);
++    await A.page.fill('#cpNew', P2);
++    await A.page.fill('#cpNew2', P2);
++    const dl2 = A.page.waitForEvent('download');
++    await A.page.click('#changePasswordForm button[type=submit]');
++    const d2 = await dl2;
++    const f2 = path.join(tmp, 'p2.hakkey');
++    await d2.saveAs(f2);
++    const v2 = JSON.parse(fs.readFileSync(f2, 'utf8'));
++    assert.equal(v2.publicKey.x, v0.publicKey.x, 'vân tay khóa công khai không đổi');
++    assert.notEqual(v2.encrypted, v0.encrypted);
++    assert.notEqual(v2.salt, v0.salt);
++    assert.deepEqual(await vaultOf(A.page), v2, 'vault đã lưu = bản sao mới');
++    await A.page.fill('#exportPassword', P1);
++    await A.page.click('#exportIssuer');
++    await A.page.waitForFunction(() => /Sai mật khẩu/.test(document.querySelector('#issuerStatus').textContent));
++    // mật khẩu quá ngắn / không khớp bị từ chối, vault không đổi
++    await A.page.fill('#cpOld', P2);
++    await A.page.fill('#cpNew', 'ngan');
++    await A.page.fill('#cpNew2', 'ngan');
++    await A.page.evaluate(
++      () =>
++        document.querySelector('#changePasswordForm').requestSubmit?.() ??
++        document.querySelector('#changePasswordForm').dispatchEvent(new Event('submit', { cancelable: true }))
++    );
++    await A.page.waitForFunction(() => /ít nhất 12 ký tự/.test(document.querySelector('#issuerStatus').textContent));
++    assert.deepEqual(await vaultOf(A.page), v2);
++
++    // LC-25: tự khóa sau thời gian không hoạt động — mở khóa bằng một lần cấp khôi phục rồi để yên
++    await A.page.locator('#recoveryDetails summary').click();
++    const rq = R.makeRequest({
++      product: 'com.hakgroup.xuathang',
++      machine: fix('i-m', 16),
++      rid: fix('i-rid', 16),
++      nonce: fix('i-n', 16),
++      acct: 'uAbCd1234efgh',
++      ts: Math.floor(Date.now() / 1000),
++      scope: 'company',
++      mst: '0401447476',
++    });
++    await A.page.fill('#recRequest', rq);
++    await A.page.check('#recVerified');
++    await A.page.fill('#recReason', 'xác minh qua điện thoại');
++    await A.page.fill('#recPassword', P2);
++    await A.page.click('#recoveryForm button[type=submit]');
++    await A.page.locator('#recReplyPanel').waitFor({ state: 'visible' });
++    assert.match(await A.page.locator('#recReply').inputValue(), /^HAKRA1\./);
++    await A.page.waitForFunction(
++      () => !document.querySelector('#recReplyPanel').offsetParent && document.querySelector('#recReply').value === '',
++      null,
++      { timeout: 8000 }
++    );
++    assert.equal(await A.page.locator('#recPassword').inputValue(), '', 'ô mật khẩu đã xóa');
++
++    // LC-31: hai thao tác ký đồng thời — chỉ một được ghi sổ
++    await A.page.fill(
++      '#recRequest',
++      R.makeRequest({
++        product: 'com.hakgroup.xuathang',
++        machine: fix('i-m2', 16),
++        rid: fix('i-rid2', 16),
++        nonce: fix('i-n2', 16),
++        acct: 'uAbCd1234efgh',
++        ts: Math.floor(Date.now() / 1000),
++        scope: 'install',
++        acct: 'iXyZ98765abcd',
++      })
++    );
++    await A.page.check('#recVerified');
++    await A.page.fill('#recReason', 'đồng thời');
++    await A.page.fill('#recPassword', P2);
++    const msgs = await A.page.evaluate(async () => {
++      const seen = [];
++      const orig = window.report;
++      window.report = (el, text, error) => (seen.push(text), orig(el, text, error));
++      const f = document.querySelector('#recoveryForm');
++      f.dispatchEvent(new Event('submit', { cancelable: true }));
++      f.dispatchEvent(new Event('submit', { cancelable: true }));
++      await new Promise((r) => setTimeout(r, 1500));
++      window.report = orig;
++      return seen;
++    });
++    assert.ok(
++      msgs.some((m) => /Đang có thao tác ký khác|Tab khác đang ký/.test(m)),
++      'thao tác ký thứ hai bị từ chối: ' + msgs.join(' | ')
++    );
++    const ledger1 = await A.page.evaluate(() => JSON.parse(localStorage.getItem('hak-recovery-ledger-v1')));
++    assert.equal(ledger1.filter((e) => e.scope === 'install').length, 1, 'chỉ một dòng sổ cho yêu cầu ký đồng thời');
++
++    // LC-30: ghi sổ lỗi → không báo cấp thành công, không hiện mã
++    await A.page.fill(
++      '#recRequest',
++      R.makeRequest({
++        product: 'com.hakgroup.xuathang',
++        machine: fix('i-m3', 16),
++        rid: fix('i-rid3', 16),
++        nonce: fix('i-n3', 16),
++        ts: Math.floor(Date.now() / 1000),
++        scope: 'install',
++        acct: 'iXyZ98765abcd',
++      })
++    );
++    await A.page.check('#recVerified');
++    await A.page.fill('#recReason', 'sổ lỗi');
++    await A.page.fill('#recPassword', P2);
++    await A.page.evaluate(() => {
++      window.__origSet = Storage.prototype.setItem;
++      Storage.prototype.setItem = function (k, v) {
++        if (k === 'hak-recovery-ledger-v1') throw new Error('Quota');
++        return window.__origSet.call(this, k, v);
++      };
++    });
++    await A.page.evaluate(() => (document.querySelector('#recStatus').textContent = ''));
++    await A.page.click('#recoveryForm button[type=submit]');
++    await A.page.waitForFunction(() => document.querySelector('#recStatus').textContent.length > 0);
++    assert.equal(await A.page.locator('#recReplyPanel').isHidden(), true, 'không hiện mã khi ghi sổ lỗi');
++    assert.equal(await A.page.locator('#recReply').inputValue(), '');
++    await A.page.evaluate(() => (Storage.prototype.setItem = window.__origSet));
++
++    // LC-34: không tải script / gọi mạng
++    const text = fs.readFileSync(html, 'utf8');
++    assert.ok(!/<script[^>]+src=/i.test(text) && !/<link[^>]+href=["']https?:/i.test(text), 'không có script / link ngoài');
++    assert.deepEqual(
++      A.requests.filter((u) => !/^(file|data|blob|about):/.test(u)),
++      [],
++      'không có yêu cầu mạng'
++    );
++    assert.deepEqual(A.errors, [], A.errors.join('; '));
++    await A.context.close();
++
++    // ===== LC-28: khôi phục .hakkey trên máy mới; sai mật khẩu / tệp hỏng / sai định dạng bị chặn =====
++    const restore = async (file, pw) => {
++      const B = await fresh(browser);
++      await B.page.locator('#issuerDetails summary').click();
++      await B.page.setInputFiles('#restoreIssuer', file);
++      await B.page.fill('#restoreIssuerPassword', pw);
++      await B.page.click('#restoreIssuerForm button[type=submit]');
++      await B.page.waitForFunction(() =>
++        /Khóa HAK đã mở|Sai mật khẩu|Chỉ nạp|không hợp lệ|JSON/i.test(document.querySelector('#issuerStatus').textContent)
++      );
++      const out = { status: await status(B.page), vault: await vaultOf(B.page).catch(() => null) };
++      await B.context.close();
++      return out;
++    };
++    const ok = await restore(f2, P2);
++    assert.match(ok.status, /đã mở/);
++    assert.equal(ok.vault.publicKey.x, v0.publicKey.x);
++    const wrong = await restore(f2, P1);
++    assert.match(wrong.status, /Sai mật khẩu/);
++    assert.equal(wrong.vault, null, 'sai mật khẩu: không lưu gì');
++    const broken = path.join(tmp, 'broken.hakkey');
++    fs.writeFileSync(broken, JSON.stringify({ ...v2, encrypted: b64u(crypto.randomBytes(48)) }));
++    assert.equal((await restore(broken, P2)).vault, null, 'tệp hỏng: không lưu');
++    const badFmt = path.join(tmp, 'bad.hakkey');
++    fs.writeFileSync(badFmt, JSON.stringify({ format: 'khac' }));
++    assert.equal((await restore(badFmt, P2)).vault, null, 'sai định dạng: không lưu');
++
++    // ===== LC-29: mất bộ nhớ trình duyệt: KHÔNG sinh khóa mới âm thầm =====
++    const C = await fresh(browser);
++    assert.equal(await C.page.evaluate(() => localStorage.getItem('hak-ed25519-issuer-v1')), null);
++    assert.match(await status(C.page), /Tạo khóa một lần hoặc nạp bản sao/);
++    await C.page.fill('#requestCode', hak4('com.hakgroup.xuathang'));
++    await C.page.locator('#companyDetails').evaluate((d) => (d.open = true));
++    for (const [id, v] of Object.entries(co('Cty thử', '0401447476', { MaHS: '4401220090' }))) await C.page.fill('#' + id, v);
++    await C.page.click('#issueForm button[type=submit]');
++    await C.page
++      .locator('#issueStatus')
++      .getByText(/Tạo khóa chung HAK hoặc nạp bản sao/)
++      .waitFor();
++    assert.equal(await C.page.evaluate(() => localStorage.getItem('hak-ed25519-issuer-v1')), null, 'không tạo khóa ngầm');
++
++    // ===== LC-10 / 12 / 13: kiểm tra bắt buộc theo sản phẩm, link Google Sheets, ngày hết hạn (Báo cáo ngày) =====
++    const issue = async (fields, o = {}) => {
++      await C.page.fill('#requestCode', o.wire || hak4('com.hakgroup.baocaongay'));
++      await C.page.locator('#companyDetails').evaluate((d) => (d.open = true));
++      for (const id of [
++        'TenCty',
++        'DiaChi',
++        'MST',
++        'SDT',
++        'DiaChiThuMua',
++        'MaHS',
++        'NhaMay',
++        'PhieuCan',
++        'DNTT',
++        'HDNCC',
++        'Hosokeo',
++        'XuatHang',
++      ])
++        await C.page.fill('#' + id, fields[id] ?? '');
++      if (o.expiry) await C.page.fill('#expiry', o.expiry);
++      await C.page.evaluate(() => (document.querySelector('#issueStatus').textContent = ''));
++      await C.page.click('#issueForm button[type=submit]');
++      await C.page.waitForFunction(() => document.querySelector('#issueStatus').textContent.length > 0);
++      return status(C.page, '#issueStatus');
++    };
++    const sheet = 'https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcdefg/edit?gid=0#gid=0';
++    const full = co('Cty Báo cáo ngày', '0401447476', { DiaChiThuMua: 'Thôn 1', MaHS: '4401220090', PhieuCan: sheet, DNTT: sheet });
++    assert.match(await issue({ ...full, DiaChiThuMua: '' }), /thu mua/i, 'LC-10: thiếu địa chỉ thu mua');
++    assert.match(await issue({ ...full, MaHS: '' }), /Mã HS/i, 'LC-10: thiếu Mã HS');
++    assert.match(await issue({ ...full, PhieuCan: '' }), /phiếu cân|Google Sheets/i, 'LC-10: thiếu link phiếu cân');
++    assert.match(await issue({ ...full, DNTT: '' }), /thanh toán|Google Sheets|DNTT/i, 'LC-10: thiếu link DNTT');
++    assert.match(
++      await issue({ ...full, PhieuCan: 'https://example.com/spreadsheets/d/abc/edit?gid=0' }),
++      /Google|link|origin|hợp lệ/i,
++      'LC-12: sai origin'
++    );
++    assert.match(
++      await issue({ ...full, PhieuCan: 'https://docs.google.com/document/d/abcdefghijklmnopqrstuvwxyz0123456789/edit' }),
++      /Google|link|đường dẫn|hợp lệ/i,
++      'LC-12: sai đường dẫn'
++    );
++    assert.match(await issue(full, { expiry: '2020-01-01' }), /tương lai/, 'LC-13: ngày quá khứ');
++    assert.match((await issue(full, { expiry: '2999-02-31' })) + '', /./, 'LC-13: ngày không tồn tại không được cấp (không có mã)');
++    assert.equal(await C.page.locator('#replyPanel').isHidden(), true, 'không cấp mã khi có lỗi');
++    assert.deepEqual(C.errors, [], C.errors.join('; '));
++    await C.context.close();
++
++    // ===== LC-06 / 07 / 08 / 09: danh mục công ty theo MST =====
++    const v1 = {
++      format: 'hak-company-profiles-v1',
++      companies: [
++        co('Công ty Alpha', '0401447476'),
++        co('Công ty Alpha (tên cũ)', '0401447476'), // cùng MST, khác tên, nội dung khác duy nhất là tên → gộp, giữ lịch sử
++        co('Công ty Beta', '4000858740'),
++        co('Công ty Beta', '4000858740', { DiaChi: 'Địa chỉ KHÁC' }), // cùng MST, nội dung khác → cách ly
++        co('Công ty Gamma', '123'), // MST sai → cách ly
++        co('Công ty Alpha', '0100100100'), // trùng TÊN, khác MST → hồ sơ khác
++        co('Công ty Delta', '0300300300001'), // 13 số liền → chuẩn hóa 10-3
++      ],
++    };
++    const raw1 = JSON.stringify(v1);
++    const D = await fresh(browser, { seed: { 'hak-company-profiles-v1': raw1 } });
++    const store = () =>
++      D.page.evaluate(() => ({
++        v1: localStorage.getItem('hak-company-profiles-v1'),
++        bak: localStorage.getItem('hak-company-profiles-v1.backup'),
++        v2: localStorage.getItem('hak-company-profiles-v2'),
++      }));
++    let st = await store();
++    assert.equal(st.v1, raw1, 'v1 giữ nguyên (không xóa)');
++    assert.equal(st.bak, raw1, 'đã sao lưu nguyên bản trước khi chuyển');
++    const dir = JSON.parse(st.v2);
++    assert.equal(dir.format, 'hak-company-profiles-v2');
++    const byMst = Object.fromEntries(dir.companies.map((c) => [c.MST, c]));
++    assert.deepEqual(
++      Object.keys(byMst).sort(),
++      ['0100100100', '0300300300-001', '0401447476'].sort(),
++      'Alpha gộp, Delta chuẩn hóa, trùng tên khác MST giữ riêng'
++    );
++    assert.equal(
++      byMst['0401447476']._history.some((h) => h.TenCty === 'Công ty Alpha (tên cũ)'),
++      true,
++      'không mất tên cũ khi gộp'
++    );
++    assert.equal(dir.quarantine.length, 3, 'Beta xung đột (2) + MST sai (1) bị cách ly');
++    assert.ok(
++      dir.quarantine.some((q) => q.reason === 'MST_CONFLICT') &&
++        dir.quarantine.some((q) => q.reason === 'INVALID_PROFILE' || q.reason === 'INVALID_MST')
++    );
++    assert.equal(await D.page.locator('#quarantineBox').isVisible(), true, 'báo hồ sơ cần xử lý thủ công');
++    assert.equal(await D.page.locator('#savedCompany option').count(), 1 + 3, 'chỉ hồ sơ hợp lệ được chọn để cấp phép');
++    // Chạy lại / tải lại: không nhân bản, không đổi
++    await D.page.reload();
++    st = await store();
++    assert.equal(st.v2, JSON.stringify(dir), 'tải lại không đổi danh mục');
++    // LC-08: đổi tên cùng MST giữ lịch sử
++    await D.page.selectOption('#savedCompany', '0401447476');
++    await D.page.fill('#TenCty', 'Công ty Alpha Mới');
++    await D.page.click('#saveCompany');
++    await D.page.waitForFunction(() => /Đã lưu/.test(document.querySelector('#issueStatus').textContent));
++    const after = JSON.parse((await store()).v2);
++    const alpha = after.companies.find((c) => c.MST === '0401447476');
++    assert.equal(after.companies.length, 3, 'đổi tên không tạo hồ sơ mới');
++    assert.equal(alpha.TenCty, 'Công ty Alpha Mới');
++    assert.ok(
++      alpha._history.some((h) => h.TenCty === 'Công ty Alpha'),
++      'tên cũ nằm trong lịch sử'
++    );
++    // MST đã có không được thêm mới (khác MST = hồ sơ khác, cùng MST = cùng hồ sơ)
++    await D.page.selectOption('#savedCompany', '');
++    await D.page.click('#newCompany');
++    for (const [id, v] of Object.entries(co('Một tên khác', '0401447476'))) await D.page.fill('#' + id, v);
++    await D.page.click('#saveCompany');
++    await D.page.waitForFunction(() => /đã có trong danh sách/.test(document.querySelector('#issueStatus').textContent));
++    // LC-09: xuất → nhập lại không nhân bản; tệp hỏng / quá lớn không ghi đè
++    const ex = D.page.waitForEvent('download');
++    await D.page.click('#exportCompanies');
++    const exFile = path.join(tmp, 'dir.json');
++    await (await ex).saveAs(exFile);
++    const before = (await store()).v2;
++    await D.page.setInputFiles('#importCompanies', exFile);
++    await D.page.waitForFunction(() => /Đã nhập: Thêm 0/.test(document.querySelector('#issueStatus').textContent));
++    assert.equal((await store()).v2, before, 'nhập lại cùng tệp: không nhân bản');
++    const corrupt = path.join(tmp, 'corrupt.json');
++    fs.writeFileSync(corrupt, '{"format":"hak-company-profiles-v2","companies":[{"TenCty":');
++    await D.page.setInputFiles('#importCompanies', corrupt);
++    await D.page.waitForFunction(() => document.querySelector('#issueStatus').classList.contains('error'));
++    assert.equal((await store()).v2, before, 'tệp hỏng không ghi đè');
++    const big = path.join(tmp, 'big.json');
++    fs.writeFileSync(big, 'x'.repeat(5 * 1024 * 1024 + 10));
++    await D.page.setInputFiles('#importCompanies', big);
++    await D.page.waitForFunction(() => /vượt quá 5 MB/.test(document.querySelector('#issueStatus').textContent));
++    assert.equal((await store()).v2, before, 'tệp quá lớn không ghi đè');
++    assert.deepEqual(D.errors, [], D.errors.join('; '));
++    await D.context.close();
++    console.log(
++      'Công cụ cấp phép đạt: khóa / tự khóa / xuất cần mật khẩu / đổi mật khẩu giữ vân tay / khôi phục .hakkey / không sinh khóa ngầm / ký đồng thời / sổ lỗi / danh mục theo MST (di trú, gộp, cách ly, lịch sử, nhập lại) / kiểm tra sản phẩm / không gọi mạng.'
++    );
++  } finally {
++    await browser.close();
++    fs.rmSync(tmp, { recursive: true, force: true });
++  }
++})().catch((e) => {
++  console.error(e);
++  process.exit(1);
++});

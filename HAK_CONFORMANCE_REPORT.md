@@ -128,7 +128,7 @@ Lockout/clock là mốc **cục bộ trên máy**, người có quyền OS/trìn
 
 ## 12. Cập nhật đợt 8 (ma trận đầy đủ TC/LC, crash injection, TC-54)
 
-- **`HAK_CONFORMANCE_MATRIX.md` / `.json`**: đủ 72 TC + 48 LC, mỗi mã có trạng thái, bằng chứng (tệp có thật, kiểm máy) và ghi chú. Hiện: PASS 45 · PARTIAL 46 · IMPLEMENTED 6 · DEFERRED 9 · NOT_STARTED 13 · N/A 1 (tổng 120). Không có mã nào PASS mà không có test chạy được.
+- **`HAK_CONFORMANCE_MATRIX.md` / `.json`**: đủ 72 TC + 48 LC, mỗi mã có trạng thái, bằng chứng (tệp có thật, kiểm máy) và ghi chú. Hiện: PASS 47 · PARTIAL 48 · IMPLEMENTED 6 · DEFERRED 9 · NOT_STARTED 9 · N/A 1 (tổng 120). Không có mã nào PASS mà không có test chạy được.
 - **Crash injection trên trình duyệt thật** (`tools/e2e-license-crash.cjs`): giao dịch giấy phép "chết" giữa chừng (journal đã ghi, cấu hình công ty đã đổi bền, hoàn tác không chạy) → mở lại app tự phục hồi, ghi `LICENSE_TX_ROLLED_BACK`; journal hỏng → chặn mở, giữ dữ liệu. TC-14, TC-68 nâng lên PASS.
 - **TC-54** (`e2e-recovery.cjs`): tài khoản bị khóa thử sai + giấy phép hết hạn: khôi phục bằng HAKR1 vẫn được, khóa của tài khoản được xóa, nhưng ghi nghiệp vụ vẫn bị chặn. TC-54, LC-23 PASS.
 - **Quét gói phát hành, NSIS `-WX`, nâng cấp từ bản production liền trước** đã chạy trên runner Windows (run 46595313070): TC-27, TC-70 PASS; TC-66 PARTIAL (dữ liệu ngoài thư mục cài đã kiểm; license/tài khoản trong kho trình duyệt chưa kiểm được bằng script).
