@@ -50,6 +50,7 @@ class HakDb : IDisposable {
  public static string LibVersion(){return Sqlite.Str(Sqlite.sqlite3_libversion());}
  public static HakDb Open(string file,string schemaSql){var h=new HakDb();h.File=file;try{Directory.CreateDirectory(Path.GetDirectoryName(file));h.OpenDb();h.Migrate(schemaSql);h.LoadMeta();}catch{h.Dispose();throw;}return h;}/* đóng kết nối khi mở/di trú lỗi (tránh rò tay cầm: Windows không xóa được tệp đang mở) */
  void OpenDb(){
+  if(!System.IO.File.Exists(File)&&(System.IO.File.Exists(File+"-wal")||System.IO.File.Exists(File+"-shm")||System.IO.File.Exists(File+"-journal")))throw new HakDbException("io","Thiếu tệp DB chính nhưng còn nhật ký SQLite; cần khôi phục dữ liệu, không tạo DB mới.");
   if(Sqlite.sqlite3_open_v2(Sqlite.U8(File),out db,Sqlite.OPEN_READWRITE|Sqlite.OPEN_CREATE,IntPtr.Zero)!=Sqlite.OK)throw new HakDbException("io","Không mở được cơ sở dữ liệu: "+Err());
   Sqlite.sqlite3_busy_timeout(db,5000);
   // Khóa ngoại bật trên MỖI kết nối; WAL + synchronous=FULL (bền khi mất điện).
