@@ -38,7 +38,16 @@ test('từ chối cơ sở dữ liệu thuộc phiên bản mới hơn', () => {
   const db = open(d);
   db.db.prepare("UPDATE meta SET value='99' WHERE key='schema_version'").run();
   db.close();
+  const file = path.join(d, 'hak.db');
+  const { DatabaseSync } = require('node:sqlite');
+  const raw = new DatabaseSync(file);
+  raw.exec('PRAGMA journal_mode=DELETE');
+  raw.close();
+  const before = sha256File(file);
   throwsCode(() => open(d), 'bad-request');
+  assert.equal(sha256File(file), before);
+  assert.equal(fs.existsSync(file + '-wal'), false);
+  fs.rmSync(d, { recursive: true });
 });
 test('khóa ngoại bật trên từng kết nối: chi tiết trỏ hợp đồng không tồn tại bị chặn; xóa cha còn con bị chặn', () => {
   const d = tmp();

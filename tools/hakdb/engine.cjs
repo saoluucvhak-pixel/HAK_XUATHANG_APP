@@ -50,16 +50,19 @@ class HakDb {
   }
   static open(file, opt) {
     const h = new HakDb(file, opt);
-    h._open();
-    return h;
+    try {
+      h._open();
+      return h;
+    } catch (err) {
+      h.close();
+      throw err;
+    }
   }
   _open() {
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
     this.db = new DatabaseSync(this.file);
     // Cấu hình MỖI kết nối: khóa ngoại bật, WAL + synchronous=FULL (bền khi mất điện), chờ khóa 5 s.
-    this.db.exec(
-      'PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000; PRAGMA trusted_schema=OFF;'
-    );
+    this.db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA trusted_schema=OFF;');
     this._migrate();
     this._loadMeta();
   }
@@ -73,6 +76,7 @@ class HakDb {
     const latest = SCHEMAS[SCHEMAS.length - 1].v;
     if (cur > latest)
       throw new HakDbError('bad-request', 'Cơ sở dữ liệu thuộc phiên bản mới hơn (' + cur + ' > ' + latest + '): hãy cập nhật ứng dụng.');
+    this.db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;');
     for (const s of SCHEMAS.filter((x) => x.v > cur)) {
       const sql = fs.readFileSync(path.join(SCHEMA_DIR, s.file), 'utf8');
       this.db.exec('BEGIN IMMEDIATE');
