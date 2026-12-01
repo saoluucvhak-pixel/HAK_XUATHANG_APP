@@ -3,6 +3,7 @@
  * Khẳng định: bản tháng chỉ chứa phần của tháng đó + danh mục liên quan; khôi phục vào máy trống / máy đã có tháng khác (tháng kia NGUYÊN VẸN);
  * lặp lại không nhân đôi; chế độ "Thay thế" bị từ chối và không đổi dữ liệu; file toàn bộ cũ vẫn khôi phục được. Dữ liệu 100% giả lập. */
 const { chromium } = require('playwright');
+const { stepUp } = require('./e2e-stepup.cjs');
 const path = require('node:path');
 const APP = 'file://' + path.resolve(__dirname, '../app/index.html');
 const failures = [];
@@ -186,7 +187,7 @@ async function login(p) {
       for (const r of await HAK.DB.getAll('issued')) await HAK.DB.del('issued', r.id);
       HAK.Issued.list = [];
     });
-  const restoreRaw = (txt, mode) =>
+  const restoreRaw0 = (txt, mode) =>
     p.evaluate(
       async ([txt, mode]) => {
         try {
@@ -198,6 +199,10 @@ async function login(p) {
       },
       [txt, mode]
     );
+  const restoreRaw = async (txt, mode) => {
+    await stepUp(p);
+    return restoreRaw0(txt, mode);
+  };
   const restore = async (txt, mode) => {
     const r = await restoreRaw(txt, mode);
     await reloadApp(); // danh mục trong bộ nhớ phải đọc lại sau khôi phục

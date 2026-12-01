@@ -355,6 +355,12 @@ async function main() {
       await submitGrant(page, wire2, { ...DH_CO, MST: '3300123456' });
       await page.getByText('khác công ty cần nạp lại').waitFor();
       await submitGrant(page, wire2, { ...DH_CO, DiaChi: 'Địa chỉ cập nhật lần 2' });
+      // Chênh lệch trường khóa được hiển thị TRƯỚC khi ghi: chưa tích xác nhận thì dữ liệu chưa đổi.
+      await page.getByText('sẽ đổi thông tin công ty').first().waitFor();
+      await page.getByText('Địa chỉ cập nhật lần 2').first().waitFor();
+      assert.notEqual((await companiesOf(page)).find((c) => c.tax === DH_CO.MST).address, 'Địa chỉ cập nhật lần 2');
+      await page.check('#liConfirm');
+      await page.locator('#liForm button[type=submit]').click();
       await page.locator('#licGate').waitFor({ state: 'detached' });
       assert.equal((await companiesOf(page)).find((c) => c.tax === DH_CO.MST).address, 'Địa chỉ cập nhật lần 2');
       await page.getByText('Thông tin công ty đã đổi theo giấy phép HAK').waitFor({ timeout: 8000 });

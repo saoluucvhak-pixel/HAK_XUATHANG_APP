@@ -97,6 +97,20 @@
     const l = tax ? getLicense(tax) : null;
     return l ? Object.keys(licensedFields(l.company)) : [];
   };
+  /** Xem trước (không ghi) các trường công ty sẽ đổi nếu nạp giấy phép này vào công ty đã có: [{ key, label, old, next }]. */
+  function previewCompanyChanges(profile, adopt) {
+    const tax = normTax(profile && profile.MST);
+    const list = companies();
+    let idx = list.findIndex((c) => normTax(c.tax) === tax);
+    if (idx < 0 && Number.isInteger(adopt) && list[adopt] && !normTax(list[adopt].tax)) idx = adopt;
+    if (idx < 0) return [];
+    const out = [];
+    for (const [k, v] of Object.entries(licensedFields(profile))) {
+      const old = list[idx][k] || '';
+      if (old !== v) out.push({ key: k, label: FIELD_LABELS[k] || k, old, next: v });
+    }
+    return out;
+  }
   function newCompany(p) {
     const f = licensedFields(p);
     return {
@@ -640,6 +654,11 @@
             }
             if (mode === 'new' && !storedTaxes().includes(tax) && (await hasOldData()))
               confirm(replaceWarning(tax, r.grant.company.TenCty));
+            if (mode === 'renew') {
+              // Hiển thị chênh lệch các trường bị khóa trước khi ghi (chuẩn V3.3 mục 07): phải tích xác nhận mới tiếp tục.
+              const diff = previewCompanyChanges(r.grant.company, adopt);
+              if (diff.length) confirm('Nạp giấy phép này sẽ đổi thông tin công ty — ' + changesText(diff) + '.');
+            }
             await commitGrant({ mode, grant: r.grant, adopt, have, tax });
             hide();
             resolve(true);
@@ -843,6 +862,7 @@
     state,
     clockCheck,
     commitGrant,
+    previewCompanyChanges,
     checkMaHs,
     grantCompanyProblem,
     recoverJournal,

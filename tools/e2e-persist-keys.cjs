@@ -2,6 +2,7 @@
  * (trước đây ghi thẳng localStorage nên HAK.Storage.hydrate() của SQLite xóa mất), giữ giá trị cũ khi nâng cấp, và có trong sao lưu → khôi phục.
  * Chạy:  node tools/e2e-persist-keys.cjs   và   node tools/e2e-sqlite.cjs tools/e2e-persist-keys.cjs. Dữ liệu giả lập. */
 const { chromium } = require('playwright');
+const { stepUp } = require('./e2e-stepup.cjs');
 const path = require('node:path');
 const APP = 'file://' + path.resolve(__dirname, '../app/index.html');
 const failures = [];
@@ -95,6 +96,7 @@ const state = (p) =>
   await reload(p);
   s = await state(p);
   check(!s.presets.includes('BL-A1') && s.year !== 2024, 'sau khi xóa và mở lại: đã mất (đúng như mong đợi trước khi khôi phục)');
+  await stepUp(p);
   const r = await p.evaluate(async (txt) => {
     try {
       await HAK.Backup.restoreFile(new File([txt], 'sao-luu.json', { type: 'application/json' }), { mode: 'replace', keepAuth: true });

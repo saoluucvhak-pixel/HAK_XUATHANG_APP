@@ -2,6 +2,7 @@
  * mở Tổng quan / Lưu trữ / Báo cáo / Chứng từ / Cài đặt → khẳng định window.__xss === undefined, DOM không vỡ, khóa lạ không ghi.
  * Chạy: node tools/e2e-import-hostile.cjs (và qua e2e-sqlite.cjs cho SQLite). */
 const { chromium } = require('playwright');
+const { stepUp } = require('./e2e-stepup.cjs');
 const fs = require('node:fs'),
   os = require('node:os'),
   path = require('node:path');
@@ -117,6 +118,7 @@ const XSS = '<img src=x onerror=window.__xss=1>';
   const fPath = path.join(tmp, 'hostile.json');
   fs.writeFileSync(fPath, JSON.stringify(hostileBackup));
 
+  await stepUp(p);
   const res = await p.evaluate(async (raw) => {
     const b = new Blob([raw], { type: 'application/json' });
     b.name = 'hostile.json';

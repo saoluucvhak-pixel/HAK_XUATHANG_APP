@@ -199,7 +199,9 @@ Cộng các hồ sơ trong Lưu trữ: thẻ tổng theo loại (Ủy thác xu�
 - **Quản trị** làm mọi thao tác. **Nhập liệu** nhập / sửa / xóa nghiệp vụ, đồng bộ Google Sheet, sao lưu; không khôi phục, nhập dữ liệu cũ, đóng năm, đổi thư mục, đổi giấy phép, quản lý tài khoản. **Chỉ xem** xem, in, xuất báo cáo. Đổi vai trò có hiệu lực ngay: phiên cũ của người đó mất quyền.
 - **Quản trị bản cài** (Cài đặt → Tài khoản → Thiết lập Quản trị bản cài) là mật khẩu riêng để **thêm giấy phép công ty**; không xem được dữ liệu. Chưa thiết lập thì dùng mật khẩu Quản trị. **Nếu quên mật khẩu này, hiện chưa khôi phục được bằng CapPhep**; hãy cất kỹ. Nạp lại giấy phép cùng công ty dùng mật khẩu tài khoản của Quản trị.
 - Chuyển về **một người sử dụng** thì tài khoản cũ được giữ ở trạng thái không hoạt động, không dùng để đăng nhập. Chế độ một người tin cậy người dùng máy, không bảo vệ khỏi người có quyền hệ điều hành.
-- Sai mật khẩu 5 lần thì khóa 30 giây, tăng dần tới 15 phút; mở lại app không xóa khóa.
+- Sai mật khẩu 5 lần thì khóa tài khoản đó 30 giây, tăng dần tới 15 phút; tài khoản khác không bị ảnh hưởng; mở lại app không xóa khóa.
+- Ở chế độ tài khoản, **khôi phục sao lưu, nhập gói và đổi thư mục** hỏi lại mật khẩu của bạn; sau khi nhập đúng, 5 phút không hỏi lại.
+- **Nạp lại giấy phép** của công ty đã có: app liệt kê các thông tin sẽ đổi (cũ → mới) và chỉ ghi sau khi bạn tích xác nhận.
 
 ## Công ty làm việc (🏢 — v2.6.2)
 - Dùng nút 🏢 trên thanh trên cùng để chọn **công ty làm việc**. App nhớ công ty lần trước.

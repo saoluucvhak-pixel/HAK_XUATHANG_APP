@@ -7,6 +7,7 @@
 - **Vai trò và Quản trị bản cài (quyết định B4):** ba vai trò Quản trị / Nhập liệu / Chỉ xem với ma trận quyền mặc định từ chối (`js/permissions.js`, `js/permission-gate.js`); quản lý tài khoản có xác thực lại và bảo vệ Quản trị cuối (`LAST_ADMIN_PROTECTED`); Quản trị bản cài có mật khẩu riêng cho thao tác thêm giấy phép công ty; từ chối quyền ghi nhật ký `PERMISSION_DENIED`. Chuyển về một người giữ tài khoản cũ ở trạng thái không hoạt động. Quên mật khẩu Quản trị bản cài chưa khôi phục được bằng CapPhep (chờ giao thức được phê duyệt).
 - **Nạp / gia hạn giấy phép có nhật ký giao dịch:** lỗi hoặc tắt app giữa chừng thì công ty và giấy phép quay về như cũ (yêu cầu đang chờ giữ nguyên để thử lại); mở lại app tự phục hồi; nhật ký giao dịch hỏng thì app không mở và giữ nguyên dữ liệu.
 - **Mã HS đúng 10 chữ số:** giấy phép mới thiếu hoặc sai Mã HS bị từ chối trước khi đụng dữ liệu; nhập / khôi phục cấu hình có Mã HS công ty sai bị từ chối.
+- **Khóa đăng nhập theo từng tài khoản** (khóa tài khoản này không khóa tài khoản khác); **nhập lại mật khẩu** khi khôi phục, nhập gói hoặc đổi thư mục lưu (chế độ tài khoản, 5 phút không hỏi lại); **nạp lại giấy phép** hiện các trường công ty sẽ đổi và phải tích xác nhận; **giấy phép hết hạn giữa phiên** được báo một lần và chặn ghi từ lúc đó.
 - Thêm `HAK_IMPLEMENTATION_MANIFEST.json`, `HAK_CONFORMANCE_REPORT.md`, `HAK_PROGRESS.md` (ma trận đối chiếu chuẩn, blocker, quyết định cần chủ dự án).
 
 ## v2.27.1 — Sửa bộ cài bị treo ở bước dừng HAKDocs
