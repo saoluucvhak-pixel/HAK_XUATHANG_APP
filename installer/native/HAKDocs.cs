@@ -159,6 +159,14 @@ class HAKDocs {
    try{db.Backup(backup);return false;}catch(HakDbException e){if(e.Code!="bad-request")return false;}
    if(!before.SequenceEqual(File.ReadAllBytes(backup)))return false;
    var identity=new HakDb.BackupIdentity{productId="com.hakgroup.xuathang",databaseId=dbid,owners=new Dictionary<string,string>{{"A","0000000001"},{"B","0000000002"}}};
+   // Synthetic registry binding only; production provenance is not inferred.
+   identity.owners.Add("C","0000000003");
+   string sidecar=PersistBackupManifest(backup,identity);
+   byte[] sidecarBytes=File.ReadAllBytes(sidecar);
+   var persisted=new JavaScriptSerializer().Deserialize<HakDb.BackupManifestV2>(File.ReadAllText(sidecar,Encoding.UTF8));
+   if(!HakDb.ValidateManifestV2(backup,persisted,identity))return false;
+   try{PersistBackupManifest(backup,identity);return false;}catch(IOException){}
+   if(!sidecarBytes.SequenceEqual(File.ReadAllBytes(sidecar)))return false;
    var manifest=HakDb.BuildManifestV2(backup,identity);
    if(!HakDb.ValidateManifestV2(backup,manifest,identity))return false;
    identity.databaseId=Guid.NewGuid().ToString("D");
@@ -200,6 +208,24 @@ class HAKDocs {
    for(int i=0;i<preserve.Length;i++)if(!File.Exists(preserve[i])||!bytes[i].SequenceEqual(File.ReadAllBytes(preserve[i])))return false;
    return Convert.ToInt64(db.Counts()["archive_records"])==4;
   }}finally{Directory.Delete(dir,true);}
+ }
+ // Publish a manifest only after validating the immutable snapshot. This is
+ // a storage primitive, not a substitute for trusted registry authorization.
+ static string PersistBackupManifest(string snapshot,HakDb.BackupIdentity verified){
+  var manifest=HakDb.BuildManifestV2(snapshot,verified);
+  if(!HakDb.ValidateManifestV2(snapshot,manifest,verified))throw new HakDbException("scope","Backup lineage mismatch.");
+  string target=snapshot+".manifest.json";
+  string temp=target+"."+Guid.NewGuid().ToString("N")+".part";
+  try{
+   byte[] raw=Encoding.UTF8.GetBytes(new JavaScriptSerializer().Serialize(manifest));
+   using(var stream=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
+    stream.Write(raw,0,raw.Length);stream.Flush(true);
+   }
+   var read=new JavaScriptSerializer().Deserialize<HakDb.BackupManifestV2>(File.ReadAllText(temp,Encoding.UTF8));
+   if(!HakDb.ValidateManifestV2(snapshot,read,verified))throw new HakDbException("scope","Backup manifest verification failed.");
+   File.Move(temp,target); // no overwrite; incomplete backup is not verified
+   return target;
+  }finally{try{if(File.Exists(temp))File.Delete(temp);}catch{}}
  }
  static string SchemaSqlText(){using(var rs=Assembly.GetExecutingAssembly().GetManifestResourceStream("hak.schema.v1.sql"))using(var rd=new StreamReader(rs,Encoding.UTF8))return rd.ReadToEnd();}
  /* L-25: không đưa đường dẫn tuyệt đối của máy chủ (ổ đĩa, thư mục người dùng) vào thông báo lỗi trả về trình duyệt. */
