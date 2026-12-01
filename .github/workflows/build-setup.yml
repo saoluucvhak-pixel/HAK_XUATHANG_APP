@@ -85,7 +85,7 @@ jobs:
           # KHÔNG đóng mã bảo vệ sinh trong CI vào bộ cài: mỗi máy tự sinh mã riêng ở lần chạy đầu
           Set-Content -Path installer/app/native/hakdocs-token.js -Value "window.HAK_DOCS_TOKEN='';" -Encoding ascii
           Copy-Item installer/icon/app.ico installer/app/app.ico
-          Remove-Item installer/app/MoKhoa_1Lan*.html, installer/app/XoaSach_DuLieu*.html -ErrorAction SilentlyContinue
+          Remove-Item installer/app/MoKhoa_1Lan*.html, installer/app/XoaSach_DuLieu*.html, installer/app/.hakquality.json -ErrorAction SilentlyContinue   # đúng các tệp setup.nsi loại khỏi bộ cài, để quét phản ánh nội dung được phát hành
           # Quét gói trước khi đóng: không khóa riêng, công cụ đặt lại, khóa thử, cờ bypass; cờ khôi phục HAKR1 phải TẮT
           node tools/scan-release.cjs installer/app
           if ($LASTEXITCODE -ne 0) { throw 'Release scan failed' }
