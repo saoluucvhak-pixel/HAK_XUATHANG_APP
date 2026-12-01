@@ -108,3 +108,24 @@ test('giới hạn 100 nhóm: nhóm mới vẫn ghi được, nhóm khóa lâu n
   assert.ok(Object.keys(b).length <= 100);
   assert.ok(b['u:keep'], 'nhóm đang bị khóa được giữ');
 });
+
+test('dữ liệu khóa sai cấu trúc: KHÔNG coi là chưa có khóa — tạm khóa 15 phút rồi tự lành (đóng an toàn)', () => {
+  for (const bad of ['"rác"', '123', '[1,2]', '{"v":2,"b":"x"}', '{"v":2,"b":{"u:a":5}}']) {
+    mem.clear();
+    const A = load();
+    mem.set(A.LOCKOUT_KEY, bad);
+    assert.throws(() => A._checkAttempts('u:a'), /bị hỏng nên tạm khóa 15 phút/, bad);
+    const healed = JSON.parse(mem.get(A.LOCKOUT_KEY));
+    assert.equal(healed.v, 2, 'đã ghi bản lành');
+    assert.throws(() => A._checkAttempts('u:b'), /Sai nhiều lần/, 'vẫn khóa trong 15 phút, không bị xóa im lặng');
+    assert.ok(healed.b['!heal'].until - Date.now() > 14 * 60000);
+  }
+});
+test('khóa rỗng / chưa có / dạng phẳng cũ hợp lệ không bị coi là hỏng', () => {
+  for (const ok of [undefined, '{}', '{"fails":0,"rounds":0,"until":0}']) {
+    mem.clear();
+    const A = load();
+    if (ok !== undefined) mem.set(A.LOCKOUT_KEY, ok);
+    assert.doesNotThrow(() => A._checkAttempts('u:a'));
+  }
+});

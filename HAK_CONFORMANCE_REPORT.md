@@ -43,7 +43,7 @@ Không đổi HAK4/HAKA4/.haksetup, khóa ghim, Product ID, schema DB, bộ cài
 - **B1 — ĐÃ QUYẾT: giữ một kho, lọc theo công ty** (ngoại lệ có ghi nhận so với V3.3 §02/§05/§06: không registry/dataDir riêng/Launcher/một tiến trình một hồ sơ; TC-01, 15–26, 35–38, 57–68 giữ trạng thái N/A-theo-quyết-định, không phải PASS). Bù bằng guard trong kiến trúc hiện tại (mục 6).
 - **B3** Giao thức recovery có xác thực mục đích (HAK5-lite/capability) — cần phê duyệt riêng, issuer và verifier cùng nâng.
 - **B4 — ĐÃ QUYẾT và ĐÃ TRIỂN KHAI một phần** (mục 7).
-- Mật khẩu tài khoản: chuẩn yêu cầu scrypt, tối thiểu 8 ký tự; hiện PBKDF2 210.000 vòng, tối thiểu 6 ký tự. Nâng cấp tương thích ngược được (rehash khi đăng nhập) — làm được sau khi được đồng ý đổi chính sách mật khẩu.
+- Mật khẩu tài khoản: tối thiểu 8 ký tự cho mật khẩu MỚI (đợt 6; mật khẩu cũ vẫn đăng nhập được). scrypt không có trong WebCrypto của trình duyệt nên giữ PBKDF2 210.000 vòng — ngoại lệ ghi nhận, cần thư viện wasm được duyệt nếu muốn đổi. Nâng cấp tương thích ngược được (rehash khi đăng nhập) — làm được sau khi được đồng ý đổi chính sách mật khẩu.
 
 ## 5. Rủi ro còn mở
 
@@ -69,7 +69,7 @@ Lockout/clock là mốc **cục bộ trên máy**, người có quyền OS/trìn
 | TC-33, 50–56 | BLOCKED (B3) | Quên mật khẩu Quản trị bản cài không khôi phục được bằng CapPhep |
 | TC-55 | PARTIAL | Đổi vai trò/vô hiệu/đặt lại → `stamp` đổi → phiên cũ mất quyền (e2e). Tài khoản khác không đổi |
 
-**Chưa làm / giới hạn:** step-up chưa gắn cho đổi thư mục/restore/đóng năm (đã có kiểm tra vai trò Quản trị, chưa hỏi lại mật khẩu); mật khẩu vẫn PBKDF2 210.000 vòng, tối thiểu 6 ký tự (chuẩn: scrypt, 8); lockout dùng chung một bộ đếm cho cả máy (chưa theo tài khoản); `entry` vẫn đổi được cấu hình công ty không khóa (Config chưa gắn quyền); quyền chỉ ở lớp ứng dụng.
+**Chưa làm / giới hạn:** step-up chưa gắn cho đổi thư mục/restore/đóng năm (đã có kiểm tra vai trò Quản trị, chưa hỏi lại mật khẩu); mật khẩu vẫn PBKDF2 210.000 vòng, tối thiểu 8 ký tự cho mật khẩu mới (scrypt chưa có trong trình duyệt); lockout dùng chung một bộ đếm cho cả máy (chưa theo tài khoản); `entry` vẫn đổi được cấu hình công ty không khóa (Config chưa gắn quyền); quyền chỉ ở lớp ứng dụng.
 
 ## 8. Cập nhật đợt 4 (journal nạp / gia hạn giấy phép, kiểm Mã HS)
 
@@ -95,3 +95,12 @@ Lockout/clock là mốc **cục bộ trên máy**, người có quyền OS/trìn
 - **Chênh lệch trường khóa khi nạp lại giấy phép** (`previewCompanyChanges`): nạp lại cùng MST (chế độ "renew") hiển thị các trường sẽ đổi (cũ → mới) và phải tích xác nhận trước khi ghi (chuẩn V3.3 mục 07). Chế độ cài / cập nhật lúc khởi động chưa hỏi (chưa có người dùng đăng nhập).
 - **Hết hạn giữa phiên** (`license-gate.js tick`, kiểm mỗi 60 giây): báo một lần, ghi `LICENSE_EXPIRED_IN_SESSION`, các hàm ghi bị chặn từ lúc đó; việc đang lưu dở tự hoàn tất. TC-47 PARTIAL → đạt ở lớp ứng dụng; chưa ép đóng giao dịch dài (OCR / import) và chưa ở HAKDocs.
 - **Còn lại, cần quyết định hoặc môi trường:** chính sách mật khẩu (tối thiểu 8 ký tự; scrypt không có trong WebCrypto của trình duyệt nên cần thư viện wasm được duyệt, nếu không thì giữ PBKDF2 và ghi ngoại lệ); lớp tin cậy ở HAKDocs (C#, cần build Windows); crash thật / bộ cài trên Windows; recovery CapPhep (B3).
+
+## 10. Cập nhật đợt 6 (hoàn thiện)
+
+- **Mật khẩu mới tối thiểu 8 ký tự** (`pwProblem`); mật khẩu đang dùng không bị buộc đổi. TC mục 08: đạt phần độ dài; KDF giữ PBKDF2 (ngoại lệ, xem mục 4).
+- **Khóa đăng nhập hỏng → đóng an toàn** (TC-39): dữ liệu khóa không đọc được / sai cấu trúc không còn bị coi là "chưa có khóa"; ghi bản lành và tạm khóa mọi tài khoản 15 phút rồi tự lành (`tests/auth-lockout.test.cjs`, 9).
+- **Cấu hình Google Sheet chỉ Quản trị** (`config.paths`); Nhập liệu / Chỉ xem bị từ chối và ghi `PERMISSION_DENIED`.
+- **Nhật ký giấy phép chỉ phát sau commit**: giao dịch bị hoàn tác không còn để lại dòng `LICENSE_COMPANY_*` sai sự thật; lỗi nhật ký sau commit không làm hỏng giao dịch (`tests/license-journal.test.cjs`, 10).
+- **Tài liệu:** `DATABASE_MIGRATION.md` (chỉ mục di trú / giao dịch / rollback), `HAK_PROGRESS.md` cập nhật checkpoint 3.
+- **Đã chạy thêm:** `npm run quality`, `npm run release`, 55/55 lệnh e2e của workflow CI (trước đó chưa chạy hai lệnh đầu).

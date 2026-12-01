@@ -461,6 +461,12 @@
     try {
       await journalBegin(mode, tax);
       try {
+        // Nhật ký / thông báo chỉ phát SAU commit: giao dịch bị hoàn tác thì không có dòng "đã đổi theo giấy phép" sai sự thật.
+        const pending = [];
+        const note = (kind, comp, changes) => {
+          pending.push([kind, comp, changes]);
+          return changes.length ? changesText(changes) : '';
+        };
         const oldCompanies = describeStored();
         const applied = applyCompany(grant.company, mode === 'new' || mode === 'add' ? mode : 'update', { adopt });
         const applyKind =
@@ -468,13 +474,13 @@
         const company = companies().find((c) => normTax(c.tax) === tax);
         const noticeText =
           mode === 'add'
-            ? announce(applyKind, company, [
+            ? note(applyKind, company, [
                 { label: 'Giấy phép công ty', old: '', next: grant.company.TenCty + ' (MST ' + tax + ')' },
                 ...applied.changes,
               ])
             : mode === 'new' && !oldCompanies.includes(tax)
-              ? announce(applyKind, company, [{ label: 'Công ty', old: oldCompanies, next: grant.company.TenCty + ' (MST ' + tax + ')' }])
-              : announce(applyKind, company, applied.changes);
+              ? note(applyKind, company, [{ label: 'Công ty', old: oldCompanies, next: grant.company.TenCty + ' (MST ' + tax + ')' }])
+              : note(applyKind, company, applied.changes);
         const prevChange = (have[tax] || {}).lastChange;
         await consume(
           {
@@ -494,6 +500,13 @@
           },
           { commit: true }
         );
+        pending.forEach((x) => {
+          try {
+            announce(...x);
+          } catch (e) {
+            /* đã commit: lỗi thông báo / nhật ký không được làm hỏng giao dịch */
+          }
+        });
       } catch (x) {
         const rb = await journalRollback();
         if (!rb.ok) throw new Error(x.message + ' ' + rb.reason);

@@ -155,7 +155,7 @@ const tryCall = (page, src) =>
   );
   assert.equal(await call("await HAK.Auth.stepUp('company.add','sai')"), 'ERR:Mật khẩu xác nhận không đúng.');
   assert.equal(await call("await HAK.Auth.setInstallAdmin('sai','matkhau-ban-cai-1')"), 'ERR:Mật khẩu xác nhận không đúng.');
-  assert.equal(await call("await HAK.Auth.setInstallAdmin('" + ADMIN[1] + "','ngan')"), 'ERR:Mật khẩu tối thiểu 6 ký tự.');
+  assert.equal(await call("await HAK.Auth.setInstallAdmin('" + ADMIN[1] + "','ngan')"), 'ERR:Mật khẩu tối thiểu 8 ký tự.');
   assert.equal(await call("await HAK.Auth.setInstallAdmin('" + ADMIN[1] + "','matkhau-ban-cai-1')"), 'ok');
   assert.equal(await page.evaluate(() => HAK.Auth.installConfigured()), true);
   assert.equal(

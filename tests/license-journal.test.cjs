@@ -168,3 +168,20 @@ test('chế độ "Cài mới" thay danh sách công ty: lỗi sau khi thay thì
   assert.equal(JSON.stringify(e.store['hak.config.v1.prev']), prevBefore);
   assert.equal(e.store['hak.license.v1'].journal, undefined);
 });
+
+test('nhật ký "đã đổi theo giấy phép" chỉ phát SAU commit: giao dịch bị hoàn tác thì không có dòng sai sự thật', async () => {
+  const logs = [];
+  let e = env({ failLicenseWriteAt: 2 });
+  HAK.Audit = { log: (x) => (logs.push(x.action), Promise.resolve()) };
+  await assert.rejects(e.L.commitGrant(args(e.L.state().licenses)));
+  assert.deepEqual(
+    logs.filter((a) => a.startsWith('LICENSE_COMPANY_')),
+    [],
+    'hoàn tác: không có LICENSE_COMPANY_*'
+  );
+  logs.length = 0;
+  e = env();
+  HAK.Audit = { log: (x) => (logs.push(x.action), Promise.resolve()) };
+  await e.L.commitGrant(args(e.L.state().licenses));
+  assert.ok(logs.includes('LICENSE_COMPANY_UPDATED'), 'commit thành công: có nhật ký');
+});
