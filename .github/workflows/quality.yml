@@ -156,7 +156,132 @@ jobs:
           $res = Invoke-WebRequest -Uri http://127.0.0.1:31879/db/session -Method Post -Headers $headers -ContentType 'application/json' -Body '{}' -SkipHttpErrorCheck
           if ($res.StatusCode -ne 200) { throw 'Legacy session creation failed' }
           $headers['X-HAK-Session'] = ($res.Content | ConvertFrom-Json).session
-          if (-not $headers['X-HAK-Session']) { throw 'Missing session identifier' }
+          if ($headers['X-HAK-Session'] -cnotmatch '^[0-9a-f]{64}
+          $res = Invoke-WebRequest -Uri http://127.0.0.1:31879/db/unknown -Method Post -Headers $headers -ContentType 'application/json' -Body '{}' -SkipHttpErrorCheck
+          if ($res.StatusCode -ne 404) { throw 'Expected 404 for unsupported endpoint' }
+          $res = Invoke-WebRequest -Uri http://127.0.0.1:31879/db/session/close -Method Post -Headers $headers -ContentType 'application/json' -Body '{}' -SkipHttpErrorCheck
+          if ($res.StatusCode -ne 200) { throw 'Session close failed' }
+          $res = Invoke-WebRequest -Uri http://127.0.0.1:31879/db/query -Method Post -Headers $headers -ContentType 'application/json' -Body '{}' -SkipHttpErrorCheck
+          if ($res.StatusCode -ne 401) { throw 'Revoked session remained usable' }
+          $headers['X-HAK-Session'] = $secondId
+          $res = Invoke-WebRequest -Uri http://127.0.0.1:31879/db/unknown -Method Post -Headers $headers -ContentType 'application/json' -Body '{}' -SkipHttpErrorCheck
+          if ($res.StatusCode -ne 404) { throw 'Closing one session affected another session' }
+          $res = Invoke-WebRequest -Uri http://127.0.0.1:31879/db/session/close -Method Post -Headers $headers -ContentType 'application/json' -Body '{}' -SkipHttpErrorCheck
+          if ($res.StatusCode -ne 200) { throw 'Second session close failed' }
+          if (Test-Path $dbFile) { throw 'Session lifecycle or unknown endpoint created database' }
+          node tools/hakdb/contract.cjs http://127.0.0.1:31879 $tok
+          $code = $LASTEXITCODE
+          if (-not (Test-Path (Join-Path $env:HAK_DATA_DIR 'hak.db'))) { throw 'không thấy hak.db trong thư mục dữ liệu có dấu' }
+          Stop-Process -Id $p.Id -Force
+          if ($code -ne 0) { throw 'Hợp đồng cơ sở dữ liệu trên HAKDocs.exe có ca lỗi' }
+      - name: Biên dịch và kiểm tra bộ cài Windows
+        shell: pwsh
+        run: |
+          choco install nsis -y --no-progress
+          Copy-Item app installer/app -Recurse
+          Set-Content -Path installer/app/native/hakdocs-token.js -Value "window.HAK_DOCS_TOKEN='';" -Encoding ascii
+          Copy-Item installer/icon/app.ico installer/app/app.ico
+          $mk = @("${env:ProgramFiles(x86)}\NSIS\makensis.exe", "$env:ProgramFiles\NSIS\makensis.exe", 'C:\ProgramData\chocolatey\lib\nsis\tools\makensis.exe') |
+            Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $mk) { $mk = (Get-Command makensis -ErrorAction Stop).Source }
+          Push-Location installer
+          try {
+            & $mk setup.nsi
+            if ($LASTEXITCODE -ne 0) { throw 'makensis failed' }
+            $ver = (Select-String -Path setup.nsi -Pattern '!define VERSION "([^"]+)"').Matches[0].Groups[1].Value
+            & ./test-setup.ps1 -SetupPath HAK_QuanLyXuatHang_Setup.exe -ExpectedVersion $ver
+          } finally { Pop-Location }
+      - name: Nghiệm thu phát hành (Edge)
+        shell: pwsh
+        env:
+          HAK_BROWSER_CHANNEL: msedge
+        run: npm run accept:release
+      - name: Nghiệm thu trên SQLite (HAKDocs.exe thật + Edge)
+        shell: pwsh
+        env:
+          HAK_BROWSER_CHANNEL: msedge
+        run: |
+          $env:HAK_DATA_DIR = Join-Path $env:RUNNER_TEMP 'dữ liệu HAK ƯT e2e'
+          $env:HAK_DB_ACTIVATE = '1'
+          $p = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--serve' -PassThru -WindowStyle Hidden
+          $up = $false
+          for ($i = 0; $i -lt 40 -and -not $up; $i++) { try { Invoke-RestMethod http://127.0.0.1:31879/status -TimeoutSec 2 | Out-Null; $up = $true } catch { Start-Sleep -Milliseconds 500 } }
+          if (-not $up) { throw 'HAKDocs không trả lời' }
+          $env:HAK_DB_EXTERNAL_TOKEN = [regex]::Match((Get-Content app/native/hakdocs-token.js -Raw), "HAK_DOCS_TOKEN='([0-9a-f]{32})'").Groups[1].Value
+          $env:NODE_OPTIONS = "--require $env:GITHUB_WORKSPACE/tools/pw-channel.cjs"
+          $extra = @()
+          foreach ($t in 'e2e-sqlite-backup', 'e2e-persist-keys', 'e2e-company-scope', 'e2e-backup-ui', 'e2e-month-backup') {
+            node tools/e2e-sqlite.cjs "tools/$t.cjs"
+            if ($LASTEXITCODE -ne 0) { $extra += $t }
+          }
+          node tools/e2e-sqlite.cjs tools/e2e-customs.cjs
+          $a = $LASTEXITCODE
+          node tools/e2e-sqlite.cjs tools/accept.cjs --release
+          $b = $LASTEXITCODE
+          Stop-Process -Id $p.Id -Force
+          if ($a -ne 0 -or $b -ne 0 -or $extra.Count) { throw "Nghiệm thu SQLite lỗi (e2e:customs=$a, accept:release=$b, mở rộng=$($extra -join ','))" }
+) { throw 'Expected 256-bit native session identifier' }
+          $second = Invoke-WebRequest -Uri http://127.0.0.1:31879/db/session -Method Post -Headers $headers -ContentType 'application/json' -Body '{}' -SkipHttpErrorCheck
+          if ($second.StatusCode -ne 200) { throw 'Second session creation failed' }
+          $secondId = ($second.Content | ConvertFrom-Json).session
+          if ($secondId -cnotmatch '^[0-9a-f]{64}
+          $res = Invoke-WebRequest -Uri http://127.0.0.1:31879/db/unknown -Method Post -Headers $headers -ContentType 'application/json' -Body '{}' -SkipHttpErrorCheck
+          if ($res.StatusCode -ne 404) { throw 'Expected 404 for unsupported endpoint' }
+          $res = Invoke-WebRequest -Uri http://127.0.0.1:31879/db/session/close -Method Post -Headers $headers -ContentType 'application/json' -Body '{}' -SkipHttpErrorCheck
+          if ($res.StatusCode -ne 200) { throw 'Session close failed' }
+          if (Test-Path $dbFile) { throw 'Session lifecycle or unknown endpoint created database' }
+          node tools/hakdb/contract.cjs http://127.0.0.1:31879 $tok
+          $code = $LASTEXITCODE
+          if (-not (Test-Path (Join-Path $env:HAK_DATA_DIR 'hak.db'))) { throw 'không thấy hak.db trong thư mục dữ liệu có dấu' }
+          Stop-Process -Id $p.Id -Force
+          if ($code -ne 0) { throw 'Hợp đồng cơ sở dữ liệu trên HAKDocs.exe có ca lỗi' }
+      - name: Biên dịch và kiểm tra bộ cài Windows
+        shell: pwsh
+        run: |
+          choco install nsis -y --no-progress
+          Copy-Item app installer/app -Recurse
+          Set-Content -Path installer/app/native/hakdocs-token.js -Value "window.HAK_DOCS_TOKEN='';" -Encoding ascii
+          Copy-Item installer/icon/app.ico installer/app/app.ico
+          $mk = @("${env:ProgramFiles(x86)}\NSIS\makensis.exe", "$env:ProgramFiles\NSIS\makensis.exe", 'C:\ProgramData\chocolatey\lib\nsis\tools\makensis.exe') |
+            Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $mk) { $mk = (Get-Command makensis -ErrorAction Stop).Source }
+          Push-Location installer
+          try {
+            & $mk setup.nsi
+            if ($LASTEXITCODE -ne 0) { throw 'makensis failed' }
+            $ver = (Select-String -Path setup.nsi -Pattern '!define VERSION "([^"]+)"').Matches[0].Groups[1].Value
+            & ./test-setup.ps1 -SetupPath HAK_QuanLyXuatHang_Setup.exe -ExpectedVersion $ver
+          } finally { Pop-Location }
+      - name: Nghiệm thu phát hành (Edge)
+        shell: pwsh
+        env:
+          HAK_BROWSER_CHANNEL: msedge
+        run: npm run accept:release
+      - name: Nghiệm thu trên SQLite (HAKDocs.exe thật + Edge)
+        shell: pwsh
+        env:
+          HAK_BROWSER_CHANNEL: msedge
+        run: |
+          $env:HAK_DATA_DIR = Join-Path $env:RUNNER_TEMP 'dữ liệu HAK ƯT e2e'
+          $env:HAK_DB_ACTIVATE = '1'
+          $p = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--serve' -PassThru -WindowStyle Hidden
+          $up = $false
+          for ($i = 0; $i -lt 40 -and -not $up; $i++) { try { Invoke-RestMethod http://127.0.0.1:31879/status -TimeoutSec 2 | Out-Null; $up = $true } catch { Start-Sleep -Milliseconds 500 } }
+          if (-not $up) { throw 'HAKDocs không trả lời' }
+          $env:HAK_DB_EXTERNAL_TOKEN = [regex]::Match((Get-Content app/native/hakdocs-token.js -Raw), "HAK_DOCS_TOKEN='([0-9a-f]{32})'").Groups[1].Value
+          $env:NODE_OPTIONS = "--require $env:GITHUB_WORKSPACE/tools/pw-channel.cjs"
+          $extra = @()
+          foreach ($t in 'e2e-sqlite-backup', 'e2e-persist-keys', 'e2e-company-scope', 'e2e-backup-ui', 'e2e-month-backup') {
+            node tools/e2e-sqlite.cjs "tools/$t.cjs"
+            if ($LASTEXITCODE -ne 0) { $extra += $t }
+          }
+          node tools/e2e-sqlite.cjs tools/e2e-customs.cjs
+          $a = $LASTEXITCODE
+          node tools/e2e-sqlite.cjs tools/accept.cjs --release
+          $b = $LASTEXITCODE
+          Stop-Process -Id $p.Id -Force
+          if ($a -ne 0 -or $b -ne 0 -or $extra.Count) { throw "Nghiệm thu SQLite lỗi (e2e:customs=$a, accept:release=$b, mở rộng=$($extra -join ','))" }
+ -or $secondId -eq $headers['X-HAK-Session']) { throw 'Session identifiers must be independent' }
           $res = Invoke-WebRequest -Uri http://127.0.0.1:31879/db/unknown -Method Post -Headers $headers -ContentType 'application/json' -Body '{}' -SkipHttpErrorCheck
           if ($res.StatusCode -ne 404) { throw 'Expected 404 for unsupported endpoint' }
           $res = Invoke-WebRequest -Uri http://127.0.0.1:31879/db/session/close -Method Post -Headers $headers -ContentType 'application/json' -Body '{}' -SkipHttpErrorCheck
