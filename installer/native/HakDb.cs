@@ -48,10 +48,10 @@ class HakDb : IDisposable {
  Dictionary<string,Tbl> tables=new Dictionary<string,Tbl>();
  static readonly System.Text.RegularExpressions.Regex Ident=new System.Text.RegularExpressions.Regex("^[a-z_][a-z0-9_]*$");
  public static string LibVersion(){return Sqlite.Str(Sqlite.sqlite3_libversion());}
- public static HakDb Open(string file,string schemaSql){var h=new HakDb();h.File=file;try{Directory.CreateDirectory(Path.GetDirectoryName(file));h.OpenDb();h.Migrate(schemaSql);h.LoadMeta();h.EnsureIdentity();}catch{h.Dispose();throw;}return h;}/* đóng kết nối khi mở/di trú lỗi (tránh rò tay cầm: Windows không xóa được tệp đang mở) */
- void OpenDb(){
+ public static HakDb Open(string file,string schemaSql,string expectedId=null){var h=new HakDb();h.File=file;try{Directory.CreateDirectory(Path.GetDirectoryName(file));h.OpenDb(expectedId!=null);if(expectedId!=null){var has=h.Rows("SELECT 1 AS x FROM sqlite_master WHERE type='table' AND name='meta'",new List<object>());if(has.Count==0||h.Meta("database_id")!=expectedId)throw new HakDbException("io","Danh tính DB không khớp; cần khôi phục đúng cơ sở dữ liệu.");}h.Migrate(schemaSql);h.LoadMeta();h.EnsureIdentity();}catch{h.Dispose();throw;}return h;}/* đóng kết nối khi mở/di trú lỗi (tránh rò tay cầm: Windows không xóa được tệp đang mở) */
+ void OpenDb(bool existingOnly){
   if(!System.IO.File.Exists(File)&&(System.IO.File.Exists(File+"-wal")||System.IO.File.Exists(File+"-shm")||System.IO.File.Exists(File+"-journal")))throw new HakDbException("io","Thiếu tệp DB chính nhưng còn nhật ký SQLite; cần khôi phục dữ liệu, không tạo DB mới.");
-  if(Sqlite.sqlite3_open_v2(Sqlite.U8(File),out db,Sqlite.OPEN_READWRITE|Sqlite.OPEN_CREATE,IntPtr.Zero)!=Sqlite.OK)throw new HakDbException("io","Không mở được cơ sở dữ liệu: "+Err());
+  if(Sqlite.sqlite3_open_v2(Sqlite.U8(File),out db,Sqlite.OPEN_READWRITE|(existingOnly?0:Sqlite.OPEN_CREATE),IntPtr.Zero)!=Sqlite.OK)throw new HakDbException("io","Không mở được cơ sở dữ liệu: "+Err());
   Sqlite.sqlite3_busy_timeout(db,5000);
   // Khóa ngoại bật trên MỖI kết nối; WAL + synchronous=FULL (bền khi mất điện).
   Exec("PRAGMA foreign_keys=ON"); Exec("PRAGMA trusted_schema=OFF");
