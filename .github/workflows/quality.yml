@@ -145,6 +145,8 @@ jobs:
           $verify = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList @('--selftest-password', ('"' + $fixture + '"')) -Wait -PassThru
           Remove-Item $fixture -Force
           if ($verify.ExitCode -ne 0) { throw 'Native password compatibility failed' }
+          $throttle = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--selftest-login-throttle' -Wait -PassThru
+          if ($throttle.ExitCode -ne 0) { throw 'Native login throttle self-test failed' }
           # Thư mục dữ liệu thử CÓ DẤU TIẾNG VIỆT và khoảng trắng (đường dẫn UTF-8 phải mở được).
           $env:HAK_DATA_DIR = Join-Path $env:RUNNER_TEMP 'dữ liệu HAK ƯT'
           $p = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--serve' -PassThru -WindowStyle Hidden
