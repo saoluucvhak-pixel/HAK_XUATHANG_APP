@@ -367,10 +367,87 @@ class HAKDocs {
   internal readonly string Id,Username,Role;
   internal NativePrincipal(NativeAccount a){Id=a.Id;Username=a.Username;Role=a.Role;}
  }
+ // Persistent throttle for the isolated native login core. A durable state is
+ // enrolled explicitly; a missing/corrupt state is not a fresh installation.
+ public sealed class NativeLockoutState {
+  public int Version {get;set;}
+  public int Failures {get;set;}
+  public long BlockedUntil {get;set;}
+  public long LastSeen {get;set;}
+ }
+ internal sealed class PersistentLoginThrottle {
+  readonly string file;
+  readonly byte[] entropy;
+  readonly Func<long> utc;
+  internal PersistentLoginThrottle(string path):this(path,()=>DateTime.UtcNow.Ticks){}
+  private PersistentLoginThrottle(string path,Func<long> clock){
+   file=Path.GetFullPath(path);utc=clock;
+   entropy=Encoding.UTF8.GetBytes("HAK_XUATHANG/native-lockout/v1/"+file.ToUpperInvariant());
+  }
+  NativeLockoutState Read(){
+   var info=new FileInfo(file);
+   if(!info.Exists||info.Length<1||info.Length>65536)throw new InvalidDataException("Native lockout unavailable.");
+   var raw=System.Security.Cryptography.ProtectedData.Unprotect(File.ReadAllBytes(file),entropy,System.Security.Cryptography.DataProtectionScope.CurrentUser);
+   try{
+    var s=new JavaScriptSerializer().Deserialize<NativeLockoutState>(Encoding.UTF8.GetString(raw));
+    if(s==null||s.Version!=1||s.Failures<0||s.Failures>5||s.LastSeen<1||s.LastSeen>DateTime.MaxValue.Ticks||
+       (s.Failures==5?(s.BlockedUntil<=0||s.BlockedUntil>DateTime.MaxValue.Ticks):s.BlockedUntil!=0))
+     throw new InvalidDataException("Invalid native lockout.");
+    return s;
+   }finally{Array.Clear(raw,0,raw.Length);}
+  }
+  void Write(NativeLockoutState s,bool create){
+   var raw=Encoding.UTF8.GetBytes(new JavaScriptSerializer().Serialize(s));
+   string temp=file+"."+Guid.NewGuid().ToString("N")+".tmp";
+   try{
+    var bytes=System.Security.Cryptography.ProtectedData.Protect(raw,entropy,System.Security.Cryptography.DataProtectionScope.CurrentUser);
+    using(var stream=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){stream.Write(bytes,0,bytes.Length);stream.Flush(true);}
+    if(create)File.Move(temp,file);else File.Replace(temp,file,null);
+   }finally{Array.Clear(raw,0,raw.Length);if(File.Exists(temp))File.Delete(temp);}
+  }
+  // OS file lock serializes all instances that share the state, including restart.
+  T Locked<T>(Func<T> action){
+   using(var guard=new FileStream(file+".lock",FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None))return action();
+  }
+  internal void Enroll(){Locked(()=>{Write(new NativeLockoutState{Version=1,LastSeen=utc()},true);return true;});}
+  internal bool Attempt(Func<bool> verify,out bool blocked){
+   bool denied=false;
+   bool ok=Locked(()=>{
+    var s=Read();long now=utc();
+    if(now<s.LastSeen)throw new InvalidDataException("Native lockout clock rollback.");
+    s.LastSeen=now;
+    if(s.BlockedUntil>now){denied=true;Write(s,false);return false;}
+    if(s.BlockedUntil!=0){s.BlockedUntil=0;s.Failures=0;}
+    // Reserve a failure before verification: interruption cannot reset attempts.
+    if(++s.Failures>=5){s.Failures=5;s.BlockedUntil=checked(now+TimeSpan.FromSeconds(30).Ticks);}
+    Write(s,false);
+    if(!verify())return false;
+    s.Failures=0;s.BlockedUntil=0;Write(s,false);return true;
+   });
+   blocked=denied;return ok;
+  }
+  internal static bool SelfTest(){
+   string dir=Path.Combine(Path.GetTempPath(),"hak-throttle-"+Guid.NewGuid().ToString("N"));
+   Directory.CreateDirectory(dir);
+   try{
+    string file=Path.Combine(dir,"lockout.bin");long now=DateTime.UtcNow.Ticks;bool blocked;
+    var t=new PersistentLoginThrottle(file,()=>now);t.Enroll();
+    for(int i=0;i<5;i++)if(t.Attempt(()=>false,out blocked)||blocked)return false;
+    t=new PersistentLoginThrottle(file,()=>now);
+    if(t.Attempt(()=>true,out blocked)||!blocked)return false;
+    now+=TimeSpan.FromSeconds(30).Ticks;
+    if(!t.Attempt(()=>true,out blocked)||blocked)return false;
+    now--;try{t.Attempt(()=>true,out blocked);return false;}catch(InvalidDataException){}
+    now++;File.Delete(file);
+    try{t.Attempt(()=>true,out blocked);return false;}catch(InvalidDataException){}
+    return true;
+   }finally{Directory.Delete(dir,true);}
+  }
+ }
  internal sealed class NativeLoginCore {
   readonly string file;
-  readonly LoginThrottle throttle=new LoginThrottle();
-  internal NativeLoginCore(string credentialFile){file=credentialFile;}
+  readonly PersistentLoginThrottle throttle;
+  internal NativeLoginCore(string credentialFile){file=credentialFile;throttle=new PersistentLoginThrottle(credentialFile+".lockout");}
   internal NativePrincipal Login(string username,string secret,out bool blocked){
    NativePrincipal principal=null;
    bool ok=throttle.Attempt(()=>{
@@ -547,6 +624,7 @@ class HAKDocs {
    var b=new NativeAccount{Id="b",Username="viewer",Role="view",Salt=salt,Hash=hash,Alg="p2",Iter=210000};
    var d=new NativeAccount{Id="c",Username="disabled",Role="entry",Salt=salt,Hash=hash,Alg="p2",Iter=210000,Disabled=true};
    CreateCredentialStore(file,new CredentialSnapshot{Version=1,PrimaryId="a",Users=new List<NativeAccount>{a,b,d}});
+   new PersistentLoginThrottle(file+".lockout").Enroll();
    var login=new NativeLoginCore(file);bool blocked;
    var p=login.Login(" VIEWER ",secret,out blocked);
    if(p==null||blocked||p.Id!="b"||p.Role!="view")return 1;
@@ -556,7 +634,9 @@ class HAKDocs {
    p=login.Login("admin",secret,out blocked);if(p==null||p.Role!="admin"||blocked)return 1;
    for(int i=0;i<5;i++)if(login.Login("admin","wrong",out blocked)!=null||blocked)return 1;
    if(login.Login("admin",secret,out blocked)!=null||!blocked)return 1;
-   File.Delete(file);
+   // A new login core must retain the lockout across instance recreation.
+   if(new NativeLoginCore(file).Login("admin",secret,out blocked)!=null||!blocked)return 1;
+   File.Delete(file+".lockout");
    try{new NativeLoginCore(file).Login("admin",secret,out blocked);return 1;}catch(InvalidDataException){}
    return 0;
   }finally{if(Directory.Exists(dir))Directory.Delete(dir,true);}
@@ -606,6 +686,7 @@ class HAKDocs {
   if(args.Length==1&&args[0]=="--selftest-native-sessions")return NativeSessionRegistry.SelfTest()?0:1;
   if(args.Length==2&&args[0]=="--selftest-native-permissions")return NativePermissionSelfTest(args[1]);
   if(args.Length==1&&args[0]=="--selftest-company-context")return NativeCompanyContext.SelfTest()?0:1;
+  if(args.Length==1&&args[0]=="--selftest-persistent-lockout")return PersistentLoginThrottle.SelfTest()?0:1;
   if(args.Length==1&&args[0]=="--selftest-owned-query")return OwnedQuerySelfTest()?0:1;
   if(args.Length==1&&args[0]=="--setup-login")return InstallLogin.Configure(Root);
   if(args.Length>0&&args[0]=="--status"){Console.WriteLine(Json.Serialize(Status()));return 0;}
