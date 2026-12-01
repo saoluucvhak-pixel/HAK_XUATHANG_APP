@@ -87,6 +87,7 @@ jobs:
       - run: node tools/e2e-sqlite.cjs tools/e2e-license-expiry.cjs
       - run: node tools/e2e-roles.cjs   # vai trò admin/entry/view, step-up, Quản trị bản cài, phiên mất quyền khi vai trò đổi
       - run: node tools/e2e-sqlite.cjs tools/e2e-roles.cjs
+      - run: node tools/e2e-license-crash.cjs   # crash giữa giao dịch giấy phép → mở lại tự phục hồi; journal hỏng → chặn mở, giữ dữ liệu
       - run: node tools/e2e-recovery.cjs   # HAKR1: khôi phục mật khẩu quản trị (công ty + bản cài), phát lại, chéo phạm vi, hết hạn, cờ tắt
       - run: node tools/e2e-sqlite.cjs tools/e2e-recovery.cjs
       - run: node tools/e2e-recovery-html.cjs   # HAKR1: công cụ HTML cấp phép cấp phản hồi khôi phục, app xác minh bằng khóa công khai của HTML

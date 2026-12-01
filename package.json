@@ -38,6 +38,8 @@
     "e2e:license-expiry": "node tools/e2e-license-expiry.cjs",
     "e2e:roles": "node tools/e2e-roles.cjs",
     "e2e:recovery": "node tools/e2e-recovery.cjs",
+    "e2e:license-crash": "node tools/e2e-license-crash.cjs",
+    "conformance": "node tools/gen-conformance.cjs",
     "e2e:recovery-html": "node tools/e2e-recovery-html.cjs",
     "e2e:report-tick": "node tools/e2e-report-tick.cjs",
     "e2e:contract-status-scope": "node tools/e2e-contract-status-scope.cjs",

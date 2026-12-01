@@ -20,6 +20,9 @@ B4: làm Install Admin + 3 vai trò (đã triển khai lớp ứng dụng, đợ
 ## Blocker
 B2 không có Windows/bộ cài liền trước · B3 recovery cần protocol có mục đích đã ký (kể cả quên mật khẩu Quản trị bản cài). Chi tiết và quyết định cần chủ dự án: báo cáo mục 4.
 
+## Ma trận đầy đủ
+`HAK_CONFORMANCE_MATRIX.md` (72 TC + 48 LC, kiểm máy): PASS 45 · PARTIAL 46 · IMPLEMENTED 6 · DEFERRED 9 · NOT_STARTED 13 · N/A 1.
+
 ## Còn lại (không làm được trong môi trường này hoặc cần quyết định)
 1. Lớp tin cậy HAKDocs (C#): kiểm tra vai trò / giấy phép hết hạn / token theo vai trò (TC-09, TC-61) — cần build và test trên Windows.
 2. Bộ cài: Windows sạch, nâng cấp từ bản production liền trước, NSIS `-WX` (G3, TC-08/27/28/30/64/66/70).
