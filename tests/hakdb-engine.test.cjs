@@ -33,6 +33,22 @@ test('mở lần đầu tạo schema v1; mở lại không đổi; meta có phi�
   assert.ok(db.check().ok);
   db.close();
 });
+test('không tạo DB mới khi thiếu DB chính nhưng còn nhật ký SQLite', () => {
+  for (const suffix of ['-wal', '-shm', '-journal']) {
+    const d = tmp();
+    const file = path.join(d, 'hak.db');
+    const sidecar = file + suffix;
+    try {
+      fs.writeFileSync(sidecar, 'test recovery marker');
+      const before = sha256File(sidecar);
+      throwsCode(() => open(d), 'io');
+      assert.equal(fs.existsSync(file), false);
+      assert.equal(sha256File(sidecar), before);
+    } finally {
+      fs.rmSync(d, { recursive: true, force: true });
+    }
+  }
+});
 test('từ chối cơ sở dữ liệu thuộc phiên bản mới hơn', () => {
   const d = tmp();
   const db = open(d);
