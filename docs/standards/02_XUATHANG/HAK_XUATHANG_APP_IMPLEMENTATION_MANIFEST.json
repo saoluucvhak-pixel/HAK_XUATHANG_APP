@@ -1,0 +1,230 @@
+{
+  "schemaVersion": 1,
+  "standardVersion": "3.3",
+  "status": "PARTIAL",
+  "repository": {
+    "url": "https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP",
+    "baseBranch": "main",
+    "baseSha": "80ddd853ee4f89f7210d61ec5f75fc66929a6825",
+    "workBranch": "claude/epic-volta-sw0cz3",
+    "headSha": "135cf9e55931c45456e59a9b70b6cb129c929b10",
+    "pullRequest": 82,
+    "sourceVersion": "2.27.1",
+    "targetVersion": "2.28.0 (proposed)"
+  },
+  "permissions": {
+    "commit": false,
+    "push": false,
+    "pullRequest": false,
+    "merge": false,
+    "release": false,
+    "tag": false,
+    "sign": false,
+    "production": false
+  },
+  "identity": {
+    "appName": "HAK Quản lý xuất hàng",
+    "productId": "com.hakgroup.xuathang (reported in repo manifest)",
+    "appId": "hak-xuathang-app (reference; hybrid, verify installer identity)",
+    "userData": "%LOCALAPPDATA%\\HAK_XUATHANG\\data (reported)",
+    "databaseIdStrategy": "GAP P0: binding/databaseId not verified; B1 shared store"
+  },
+  "runtime": {
+    "stack": "HTML/JS offline Chrome/Edge + C# HAKDocs + winsqlite3 + NSIS",
+    "versions": {
+      "nodeCI": [
+        "18",
+        "20",
+        "22"
+      ],
+      "app": "2.27.1"
+    },
+    "platforms": [
+      "Windows x64",
+      "Linux CI"
+    ],
+    "nativeHelpers": [
+      "installer/native/HAKDocs.cs",
+      "installer/native/HakDb.cs",
+      "installer/native/InstallLogin.cs",
+      "installer/windows/HAKSetup.cs"
+    ]
+  },
+  "storage": {
+    "dataRoots": [
+      "%LOCALAPPDATA%\\HAK_XUATHANG\\data\\hak.db",
+      "%LOCALAPPDATA%\\HAK_XUATHANG\\data\\backups"
+    ],
+    "dbEngine": "SQLite / IndexedDB legacy or portable",
+    "schemaVersions": [
+      "installer/native/db/schema.v1.sql"
+    ],
+    "registry": "B1 shared store; registry isolation not verified",
+    "accountStore": "hak.auth.v1 (reported; verify current schema)",
+    "audit": "audit_log / app/js/audit.js",
+    "backup": [
+      "backup.js",
+      "backup-month.js",
+      "backup-schedule.js"
+    ],
+    "cacheTempDrafts": [
+      "localStorage hak.*; scope needs verification"
+    ],
+    "browserStorage": [
+      "IndexedDB hak-app",
+      "IndexedDB hak-archive",
+      "localStorage hak.*"
+    ],
+    "integrationTokenStores": [
+      "gsync.js / gsync-contracts.js; verify scope"
+    ],
+    "canonicalPathPolicy": null,
+    "lockPolicy": "Single HAKDocs instance reported; per-context and cross-process locks not verified"
+  },
+  "license": {
+    "protocol": "HAK4/HAKA4/.haksetup; preserve",
+    "issuerPublicFingerprint": null,
+    "bindingPolicy": "machine + nonce (reported; verify wire)",
+    "clockPolicy": "clockMark reported; native enforcement not verified",
+    "capabilities": {
+      "activation": "reported V4",
+      "renewal": "reported journal; verify native",
+      "recoveryCompany": "HAKR1 test key; production flag off reported",
+      "recoveryInstall": "HAKR1 test key; production flag off reported"
+    },
+    "lockedFields": [
+      "TenCty",
+      "DiaChi",
+      "MST",
+      "SDT",
+      "MaHS (10 digits)",
+      "NhaMay (optional according to policy)"
+    ],
+    "expiryPolicy": "D1 per checkpoint: block writes; allow read/export/backup within verified authorization",
+    "goldenFixtures": []
+  },
+  "auth": {
+    "installAdmin": "reported app-layer only; native verification needed",
+    "roles": [
+      "admin",
+      "entry",
+      "view",
+      "single"
+    ],
+    "kdf": "PBKDF2-SHA256 210000 reported; scrypt gap",
+    "lockout": "persistent reported; verify native",
+    "stepUp": "app-layer reported; verify native",
+    "endpointPermissions": [
+      "permission-gate.js",
+      "permissions.js",
+      "HAKDocs.cs: native role validation gap"
+    ]
+  },
+  "migration": {
+    "supportedSources": [
+      "v2.27.1 production mandatory",
+      "legacy IndexedDB to SQLite (reported; verify supported versions)"
+    ],
+    "previousProductionInstaller": {
+      "tag": "v2.27.1",
+      "asset": "HAK_QuanLyXuatHang_Setup_v2.27.1.exe",
+      "sha256GitHubMetadata": "069fd7bb5dd32b1b65d1c73598ceddb0da9ec5f6bd788c1064d93556db4a5c98",
+      "downloadVerified": false
+    },
+    "journal": "license journal reported; registry/DB gaps",
+    "rollback": "Keep source, snapshot, verified journal recovery; implementation not verified"
+  },
+  "build": {
+    "commands": {
+      "baseline": "npm ci; npm run verify; npm run quality",
+      "unit": "npm test",
+      "e2e": "see package.json and quality.yml",
+      "installer": "tools/build-setup.sh; installer/test-setup.ps1"
+    },
+    "installer": "installer/setup.nsi + installer/windows/HAKSetup.cs",
+    "ciWorkflows": [
+      ".github/workflows/quality.yml",
+      ".github/workflows/build-setup.yml"
+    ],
+    "qaProductionSeparation": null
+  },
+  "business": {
+    "invariants": [
+      "Keep owner MST distinct from counterparties",
+      "Keep weight/contract/customs/report formulas and templates",
+      "Preserve closed dossiers and data history"
+    ],
+    "reports": [
+      "Word",
+      "Excel",
+      "PDF",
+      "BKLS",
+      "Customs",
+      "PXK"
+    ],
+    "integrations": [
+      "Google Sheets",
+      "Excel import",
+      "Windows OCR"
+    ],
+    "appSpecificTests": [
+      "XH-01",
+      "XH-02",
+      "XH-03",
+      "XH-04",
+      "XH-05",
+      "XH-06",
+      "XH-07",
+      "XH-08",
+      "XH-09",
+      "XH-10",
+      "XH-11",
+      "XH-12",
+      "XH-13",
+      "XH-14",
+      "XH-15"
+    ]
+  },
+  "evidence": {
+    "baseline": [],
+    "requirements": [],
+    "tests": [],
+    "ciRuns": [
+      {
+        "id": 46622486734,
+        "sha": "80ddd853ee4f89f7210d61ec5f75fc66929a6825",
+        "status": "success"
+      },
+      {
+        "id": 46625575868,
+        "sha": "135cf9e55931c45456e59a9b70b6cb129c929b10",
+        "status": "failure",
+        "note": "e2e-switch-guard: HAK is not defined"
+      },
+      {
+        "id": 46625585318,
+        "sha": "135cf9e55931c45456e59a9b70b6cb129c929b10",
+        "status": "success",
+        "note": "same SHA; flaky test investigation required"
+      }
+    ],
+    "artifacts": []
+  },
+  "progress": {
+    "blockers": [
+      "B1 conflicts with physical isolation; exception scope needs confirmation",
+      "Native trusted auth/role/expiry",
+      "Production HAKR1 capability/approval",
+      "Production installer upgrade evidence",
+      "Flaky switch test",
+      "KDF exception/scrypt"
+    ],
+    "decisions": [
+      "B1 and D1 recorded in repo, not newly approved here",
+      "Keep hybrid architecture",
+      "No remote mutation authorized by this package"
+    ],
+    "nextAction": "Refresh repo and matrix; validate authority; baseline and native guard plan; do not overwrite PR #82"
+  },
+  "notes": "Prepared from repo checkpoint and supplied standards; reported fields are not independent verification. No new PASS. Permissions false for new task until explicitly granted."
+}
