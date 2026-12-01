@@ -195,10 +195,23 @@ class HAKDocs {
   try{HakDb.InspectSnapshot(dest,(string)r["databaseId"]);}catch(Exception e){integrity="không mở được: "+HidePaths(e.Message);}
   if(integrity!="ok"){try{File.Delete(dest);}catch{}throw new HakDbException("io","Bản sao lưu vừa ghi không đạt kiểm tra toàn vẹn ("+integrity+"), đã xóa bản đó. Dữ liệu gốc không bị ảnh hưởng.");}
   var removed=new List<string>();int keep=0;try{keep=Convert.ToInt32(Get(data,"keep",0));}catch{keep=0;}
-  if(keep>=1){var mine=new List<FileInfo>();foreach(var f in Directory.GetFiles(root)){var n=Path.GetFileName(f);if(AutoBackupName.IsMatch(n)&&!String.Equals(n,Path.GetFileName(dest),StringComparison.OrdinalIgnoreCase))mine.Add(new FileInfo(f));}
+  if(keep>=1){var mine=new List<FileInfo>();foreach(var f in Directory.GetFiles(root)){var n=Path.GetFileName(f);if(AutoBackupName.IsMatch(n)&&!String.Equals(n,Path.GetFileName(dest),StringComparison.OrdinalIgnoreCase)){
+    // Retention is lineage-scoped. Unknown, corrupt or foreign snapshots are
+    // never deletion candidates just because their names match our pattern.
+    try{
+     if((File.GetAttributes(f)&FileAttributes.ReparsePoint)!=0)continue;
+     HakDb.InspectSnapshot(f,(string)r["databaseId"]);
+     mine.Add(new FileInfo(f));
+    }catch(Exception){/* Preserve unverified backups for explicit recovery. */}
+   }}
    /* L-25: xoay vòng theo LastWriteTimeUtc (mới nhất giữ lại), không theo tên — đổi đồng hồ / đổi tên tệp không làm xóa nhầm bản mới; trùng giờ thì so tên. */
    mine.Sort(delegate(FileInfo a,FileInfo b){int c=b.LastWriteTimeUtc.CompareTo(a.LastWriteTimeUtc);return c!=0?c:String.CompareOrdinal(b.Name,a.Name);});
-   for(int i=Math.Max(0,keep-1);i<mine.Count;i++){try{File.Delete(mine[i].FullName);removed.Add(mine[i].Name);}catch{}}}
+   for(int i=Math.Max(0,keep-1);i<mine.Count;i++){try{
+    string candidate=mine[i].FullName;
+    if((File.GetAttributes(candidate)&FileAttributes.ReparsePoint)!=0)continue;
+    HakDb.InspectSnapshot(candidate,(string)r["databaseId"]);
+    File.Delete(candidate);removed.Add(mine[i].Name);
+   }catch{}}}
   var res=new Dictionary<string,object>();foreach(var kv in r)res[kv.Key]=kv.Value;res["integrity"]=integrity;res["removed"]=removed;res["dir"]=root;res["keep"]=keep;return res;
  }
  static async Task HandleDb(Stream stream,string method,string path,Dictionary<string,string> headers,bool cors){
