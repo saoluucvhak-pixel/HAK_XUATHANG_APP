@@ -270,7 +270,7 @@ class HAKDocs {
  }
  // Validate a native account snapshot before accepting it into a trusted store.
  // This validator alone does not establish the provenance of a snapshot.
- internal sealed class NativeAccount {
+ public sealed class NativeAccount {
   public string Id,Username,Role,Salt,Hash,Alg;
   public int Iter;
   public bool Disabled;
@@ -289,6 +289,54 @@ class HAKDocs {
    if(u.Id==primaryId){if(u.Disabled||u.Role!="admin")return false;primary=true;}
   }
   return primary;
+ }
+ // Windows DPAPI, current-user scope. No HTTP endpoint accepts or writes this store.
+ public sealed class CredentialSnapshot {
+  public int Version {get;set;}
+  public string PrimaryId {get;set;}
+  public List<NativeAccount> Users {get;set;}
+ }
+ static readonly byte[] CredentialEntropy=Encoding.UTF8.GetBytes("HAK_XUATHANG/native-credentials/v1");
+ internal static CredentialSnapshot ReadCredentialStore(string file){
+  var info=new FileInfo(file);
+  if(!info.Exists||info.Length<1||info.Length>1024*1024)throw new InvalidDataException("Kho tai khoan native thieu hoac khong hop le.");
+  var raw=System.Security.Cryptography.ProtectedData.Unprotect(File.ReadAllBytes(file),CredentialEntropy,System.Security.Cryptography.DataProtectionScope.CurrentUser);
+  try{
+   var snapshot=new JavaScriptSerializer().Deserialize<CredentialSnapshot>(Encoding.UTF8.GetString(raw));
+   if(snapshot==null||snapshot.Version!=1||!ValidNativeAccounts(snapshot.Users,snapshot.PrimaryId))throw new InvalidDataException("Kho tai khoan native khong hop le.");
+   return snapshot;
+  }finally{Array.Clear(raw,0,raw.Length);}
+ }
+ internal static void CreateCredentialStore(string file,CredentialSnapshot snapshot){
+  if(snapshot==null||snapshot.Version!=1||!ValidNativeAccounts(snapshot.Users,snapshot.PrimaryId))throw new InvalidDataException("Cau truc tai khoan khong hop le.");
+  byte[] raw=Encoding.UTF8.GetBytes(new JavaScriptSerializer().Serialize(snapshot));
+  try{
+   var encrypted=System.Security.Cryptography.ProtectedData.Protect(raw,CredentialEntropy,System.Security.Cryptography.DataProtectionScope.CurrentUser);
+   Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(file)));
+   var temp=file+"."+Guid.NewGuid().ToString("N")+".tmp";
+   try{
+    using(var stream=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){stream.Write(encrypted,0,encrypted.Length);stream.Flush(true);}
+    File.Move(temp,file); // create only: never silently overwrite existing credentials
+   }finally{if(File.Exists(temp))File.Delete(temp);}
+  }finally{Array.Clear(raw,0,raw.Length);}
+ }
+ static int CredentialStoreSelfTest(){
+  string dir=Path.Combine(Path.GetTempPath(),"hak-credential-test-"+Guid.NewGuid().ToString("N"));string file=Path.Combine(dir,"accounts.bin");
+  try{
+   var a=new NativeAccount{Id="a",Username="admin",Role="admin",Salt="abcdefghijklmnop",Hash=new string('a',64),Alg="p2",Iter=210000};
+   var snapshot=new CredentialSnapshot{Version=1,PrimaryId="a",Users=new List<NativeAccount>{a}};
+   CreateCredentialStore(file,snapshot);
+   var actual=ReadCredentialStore(file);
+   if(actual.PrimaryId!="a"||actual.Users.Count!=1||actual.Users[0].Hash!=a.Hash)return 1;
+   var before=File.ReadAllBytes(file);
+   try{CreateCredentialStore(file,snapshot);return 1;}catch(IOException){}
+   if(!before.SequenceEqual(File.ReadAllBytes(file)))return 1;
+   var damaged=(byte[])before.Clone();damaged[damaged.Length/2]^=1;File.WriteAllBytes(file,damaged);
+   try{ReadCredentialStore(file);return 1;}catch(System.Security.Cryptography.CryptographicException){}
+   File.Delete(file);
+   try{ReadCredentialStore(file);return 1;}catch(InvalidDataException){}
+   return 0;
+  }finally{if(Directory.Exists(dir))Directory.Delete(dir,true);}
  }
  static int NativeAccountsSelfTest(){
   var a=new NativeAccount{Id="a",Username="admin",Role="admin",Salt="abcdefghijklmnop",Hash=new string('a',64),Alg="p2",Iter=210000};
@@ -312,6 +360,7 @@ class HAKDocs {
   if(args.Length==2&&args[0]=="--selftest-password")return PasswordSelfTest(args[1]);
   if(args.Length==1&&args[0]=="--selftest-login-throttle")return LoginThrottle.SelfTest()?0:1;
   if(args.Length==1&&args[0]=="--selftest-native-accounts")return NativeAccountsSelfTest();
+  if(args.Length==1&&args[0]=="--selftest-credential-store")return CredentialStoreSelfTest();
   if(args.Length==1&&args[0]=="--setup-login")return InstallLogin.Configure(Root);
   if(args.Length>0&&args[0]=="--status"){Console.WriteLine(Json.Serialize(Status()));return 0;}
   if(args.Length>=3&&args[0]=="--ocr"){var result=Read(ParseFile(args[1]),args.Length>3?Int32.Parse(args[3]):1,args.Length>4?Int32.Parse(args[4]):0,"",args.Length>5?args[5]:"document").GetAwaiter().GetResult();File.WriteAllText(args[2],Json.Serialize(result),new UTF8Encoding(false));return 0;}
