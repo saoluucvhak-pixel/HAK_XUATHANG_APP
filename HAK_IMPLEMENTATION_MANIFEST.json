@@ -105,7 +105,7 @@
       "single"
     ],
     "kdf": "PBKDF2-SHA256 210.000 vòng (chuẩn yêu cầu scrypt - GAP)",
-    "lockout": "MỚI: bền ở hak.auth.lockout.v1, 5 lần sai→khóa 30s tăng dần tối đa 15 phút",
+    "lockout": "Bền theo nhóm (tài khoản / install / chung) ở hak.auth.lockout.v1; 5 lần sai → 30s tăng dần tối đa 15 phút",
     "stepUp": "mật khẩu cho users.manage, company.add (Quản trị bản cài nếu có), license.update, auth.mode",
     "endpointPermissions": [
       "app/js/permissions.js MATRIX; permission-gate.js; HAK.Auth.authorize ở catalog/gsync/backup",
@@ -157,7 +157,8 @@
       "smoke, e2e:license-reset/multi/company, roundtrip, roundtrip-cross, persist-keys(+sqlite), month-backup, login-modes: đạt trên môi trường Linux/Chromium",
       "npm test 756/756; e2e-license-expiry (IDB+SQLite) đạt",
       "npm test 765/765; e2e-roles (IDB+SQLite), login-modes (đổi kỳ vọng archivedUsers) đạt",
-      "npm test 780/780 (license-journal 9, license-mahs 6); e2e-license-* đạt"
+      "npm test 780/780 (license-journal 9, license-mahs 6); e2e-license-* đạt",
+      "npm test 784/784; 19 bài e2e (IDB+SQLite) đạt sau khi thêm step-up chạy ngầm (tools/e2e-stepup.cjs)"
     ],
     "ciRuns": [],
     "artifacts": []

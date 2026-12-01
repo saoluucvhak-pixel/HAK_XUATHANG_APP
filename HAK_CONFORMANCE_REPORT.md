@@ -87,3 +87,11 @@ Lockout/clock là mốc **cục bộ trên máy**, người có quyền OS/trìn
 | TC-40, TC-41 | PARTIAL | Mã HS: kiểm ở nạp giấy phép + nhập / khôi phục cấu hình + form; chưa kiểm ở lớp HAKDocs |
 
 **Chưa làm:** hợp nhất `announce` (nhật ký `LICENSE_COMPANY_*` và toast được ghi **trước** commit; nếu rollback thì có nhật ký `LICENSE_TX_ROLLED_BACK` kèm theo, chưa gộp); Mã HS từng BKLS (nhập tay theo chứng từ) không bị chặn để không đổi nghiệp vụ; Mã HS ở tờ khai / chứng từ không có nguồn từ công ty.
+
+## 9. Cập nhật đợt 5 (hoàn thiện đợt 3–4)
+
+- **Khóa đăng nhập theo từng tài khoản** (`auth.js`): nhóm khóa `u:<tên đăng nhập>` / `install` / `*`, lược đồ `{v:2,b:{…}}` (đọc được dạng phẳng cũ), tối đa 100 nhóm, khóa tài khoản này không khóa tài khoản khác. Test: `tests/auth-lockout.test.cjs` (7). TC-39 nâng từ PARTIAL lên đạt phần lockout bền theo tài khoản; còn thiếu: hỏng dữ liệu lockout → recovery có hướng dẫn riêng (hiện coi như chưa có khóa, không khóa nhầm).
+- **Xác nhận lại mật khẩu chạy ngầm** (`requireStepUp`, hộp `#authStepUp`): khôi phục / nhập gói / hoàn tác khôi phục (`data.restore`) và đổi thư mục (`config.paths`) ở chế độ tài khoản; xác nhận đúng thì 5 phút không hỏi lại; hủy → `OPERATION_CANCELLED`. Chế độ một người chưa có thông tin xác thực để hỏi (BLOCKED: xác thực OS). TC-32 PARTIAL → phủ thêm restore / config.paths. Đã cập nhật e2e chạy chế độ tài khoản (`tools/e2e-stepup.cjs`; roundtrip, month-backup, persist-keys, import-hostile, login-modes, roles).
+- **Chênh lệch trường khóa khi nạp lại giấy phép** (`previewCompanyChanges`): nạp lại cùng MST (chế độ "renew") hiển thị các trường sẽ đổi (cũ → mới) và phải tích xác nhận trước khi ghi (chuẩn V3.3 mục 07). Chế độ cài / cập nhật lúc khởi động chưa hỏi (chưa có người dùng đăng nhập).
+- **Hết hạn giữa phiên** (`license-gate.js tick`, kiểm mỗi 60 giây): báo một lần, ghi `LICENSE_EXPIRED_IN_SESSION`, các hàm ghi bị chặn từ lúc đó; việc đang lưu dở tự hoàn tất. TC-47 PARTIAL → đạt ở lớp ứng dụng; chưa ép đóng giao dịch dài (OCR / import) và chưa ở HAKDocs.
+- **Còn lại, cần quyết định hoặc môi trường:** chính sách mật khẩu (tối thiểu 8 ký tự; scrypt không có trong WebCrypto của trình duyệt nên cần thư viện wasm được duyệt, nếu không thì giữ PBKDF2 và ghi ngoại lệ); lớp tin cậy ở HAKDocs (C#, cần build Windows); crash thật / bộ cài trên Windows; recovery CapPhep (B3).
