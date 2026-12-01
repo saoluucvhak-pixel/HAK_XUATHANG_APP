@@ -268,6 +268,40 @@ class HAKDocs {
    return t.Attempt(good,out blocked)&&!blocked;
   }
  }
+ // Validate a native account snapshot before accepting it into a trusted store.
+ // This validator alone does not establish the provenance of a snapshot.
+ internal sealed class NativeAccount {
+  public string Id,Username,Role,Salt,Hash,Alg;
+  public int Iter;
+  public bool Disabled;
+ }
+ internal static bool ValidNativeAccounts(IList<NativeAccount> users,string primaryId){
+  if(users==null||users.Count<1||users.Count>50||String.IsNullOrWhiteSpace(primaryId))return false;
+  var ids=new HashSet<string>(StringComparer.Ordinal);
+  var names=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+  bool primary=false;
+  foreach(var u in users){
+   if(u==null||String.IsNullOrWhiteSpace(u.Id)||u.Id.Length>128||!ids.Add(u.Id))return false;
+   if(u.Username==null||!System.Text.RegularExpressions.Regex.IsMatch(u.Username,@"^[a-z0-9._-]{2,32}\z")||!names.Add(u.Username))return false;
+   if(u.Role!="admin"&&u.Role!="entry"&&u.Role!="view")return false;
+   if(u.Salt==null||u.Salt.Length<8||u.Salt.Length>256||u.Hash==null||!System.Text.RegularExpressions.Regex.IsMatch(u.Hash,@"^[0-9a-f]{64}\z"))return false;
+   if(u.Alg=="p2"){if(u.Iter!=210000)return false;}else if(!String.IsNullOrEmpty(u.Alg)||u.Iter!=0)return false;
+   if(u.Id==primaryId){if(u.Disabled||u.Role!="admin")return false;primary=true;}
+  }
+  return primary;
+ }
+ static int NativeAccountsSelfTest(){
+  var a=new NativeAccount{Id="a",Username="admin",Role="admin",Salt="abcdefghijklmnop",Hash=new string('a',64),Alg="p2",Iter=210000};
+  var b=new NativeAccount{Id="b",Username="entry",Role="entry",Salt=a.Salt,Hash=a.Hash,Alg="p2",Iter=210000};
+  var users=new List<NativeAccount>{a,b};
+  if(!ValidNativeAccounts(users,"a")||ValidNativeAccounts(users,"b")||ValidNativeAccounts(users,"missing"))return 1;
+  a.Disabled=true;if(ValidNativeAccounts(users,"a"))return 1;a.Disabled=false;
+  b.Username="admin";if(ValidNativeAccounts(users,"a"))return 1;b.Username="entry";
+  b.Id="a";if(ValidNativeAccounts(users,"a"))return 1;b.Id="b";
+  b.Role="single";if(ValidNativeAccounts(users,"a"))return 1;b.Role="view";
+  b.Iter=1;if(ValidNativeAccounts(users,"a"))return 1;b.Iter=210000;
+  b.Disabled=true;return ValidNativeAccounts(users,"a")?0:1;
+ }
  static int PasswordSelfTest(string fixture){
   var cases=Json.Deserialize<Dictionary<string,object>[]>(File.ReadAllText(fixture,Encoding.UTF8));
   if(cases==null||cases.Length==0)return 1;
@@ -277,6 +311,7 @@ class HAKDocs {
  [STAThread]static int Main(string[] args){try{
   if(args.Length==2&&args[0]=="--selftest-password")return PasswordSelfTest(args[1]);
   if(args.Length==1&&args[0]=="--selftest-login-throttle")return LoginThrottle.SelfTest()?0:1;
+  if(args.Length==1&&args[0]=="--selftest-native-accounts")return NativeAccountsSelfTest();
   if(args.Length==1&&args[0]=="--setup-login")return InstallLogin.Configure(Root);
   if(args.Length>0&&args[0]=="--status"){Console.WriteLine(Json.Serialize(Status()));return 0;}
   if(args.Length>=3&&args[0]=="--ocr"){var result=Read(ParseFile(args[1]),args.Length>3?Int32.Parse(args[3]):1,args.Length>4?Int32.Parse(args[4]):0,"",args.Length>5?args[5]:"document").GetAwaiter().GetResult();File.WriteAllText(args[2],Json.Serialize(result),new UTF8Encoding(false));return 0;}
