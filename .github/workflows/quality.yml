@@ -138,6 +138,13 @@ jobs:
         run: |
           & ./installer/native/build.ps1
           if (-not (Test-Path app/native/HAKDocs.exe)) { throw 'HAKDocs.exe was not built' }
+          # Synthetic vectors from Node crypto, never production credentials.
+          $fixture = Join-Path $env:RUNNER_TEMP 'hak-password-fixture.json'
+          node -e "const c=require('node:crypto'),f=require('node:fs'),secret='Mat khau tieng Viet',salt='abcdefghijklmnop',sha=s=>c.createHash('sha256').update(s,'utf8').digest('hex');let legacy=sha(salt+':'+secret);for(let i=0;i<2000;i++)legacy=sha(legacy+salt);const hash=c.pbkdf2Sync(secret,salt,210000,32,'sha256').toString('hex');const p={secret,salt,hash,alg:'p2',iter:210000,expected:true};f.writeFileSync(process.argv[1],JSON.stringify([p,{...p,secret:'wrong',expected:false},{...p,iter:1,expected:false},{...p,alg:'unknown',expected:false},{...p,hash:'bad',expected:false},{...p,hash:legacy,alg:null,iter:0},{...p,hash:legacy,alg:null,iter:0,secret:'wrong',expected:false}]))" $fixture
+          if ($LASTEXITCODE -ne 0) { throw 'Password fixture generation failed' }
+          $verify = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList @('--selftest-password', ('"' + $fixture + '"')) -Wait -PassThru
+          Remove-Item $fixture -Force
+          if ($verify.ExitCode -ne 0) { throw 'Native password compatibility failed' }
           # Thư mục dữ liệu thử CÓ DẤU TIẾNG VIỆT và khoảng trắng (đường dẫn UTF-8 phải mở được).
           $env:HAK_DATA_DIR = Join-Path $env:RUNNER_TEMP 'dữ liệu HAK ƯT'
           $p = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--serve' -PassThru -WindowStyle Hidden
