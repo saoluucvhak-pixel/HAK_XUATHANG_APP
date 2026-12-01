@@ -53,7 +53,7 @@ class HakDb : IDisposable {
   if(Sqlite.sqlite3_open_v2(Sqlite.U8(File),out db,Sqlite.OPEN_READWRITE|Sqlite.OPEN_CREATE,IntPtr.Zero)!=Sqlite.OK)throw new HakDbException("io","Không mở được cơ sở dữ liệu: "+Err());
   Sqlite.sqlite3_busy_timeout(db,5000);
   // Khóa ngoại bật trên MỖI kết nối; WAL + synchronous=FULL (bền khi mất điện).
-  Exec("PRAGMA foreign_keys=ON"); Exec("PRAGMA journal_mode=WAL"); Exec("PRAGMA synchronous=FULL"); Exec("PRAGMA trusted_schema=OFF");
+  Exec("PRAGMA foreign_keys=ON"); Exec("PRAGMA trusted_schema=OFF");
   var v=LibVersion().Split('.'); if(Int32.Parse(v[0])<3||(Int32.Parse(v[0])==3&&Int32.Parse(v[1])<27))throw new HakDbException("io","SQLite của Windows quá cũ ("+LibVersion()+"); cần ≥ 3.27.");
  }
  string Err(){return Sqlite.Str(Sqlite.sqlite3_errmsg(db));}
@@ -103,6 +103,7 @@ class HakDb : IDisposable {
   int cur=0;
   if(has.Count>0){var r=Rows("SELECT value FROM meta WHERE key='schema_version'",new List<object>());if(r.Count>0)cur=Int32.Parse((string)r[0]["value"]);}
   if(cur>Latest)throw new HakDbException("bad-request","Cơ sở dữ liệu thuộc phiên bản mới hơn ("+cur+" > "+Latest+"): hãy cập nhật ứng dụng.");
+  Exec("PRAGMA journal_mode=WAL"); Exec("PRAGMA synchronous=FULL");
   if(cur<1){
    Exec("BEGIN IMMEDIATE");
    try{
