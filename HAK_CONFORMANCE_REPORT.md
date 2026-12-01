@@ -8,7 +8,7 @@ Môi trường kiểm thử: Linux, Node 22.23.5, Chromium/Playwright. **Không 
 
 Chuẩn V3.3 mô tả **mỗi hồ sơ công ty cô lập** (registry `companies.json`, dataDir/backupDir/auth/audit/clock riêng, Launcher, một tiến trình một hồ sơ, journal giao dịch, databaseId, tombstone). App này (v2.27.x) là **một kho dữ liệu dùng chung**: nhiều công ty nằm cùng `hak.db`/IndexedDB và chỉ được **lọc theo phạm vi công ty** (`hak.license.v1.licenses[MST]`, công tắc "Xem tất cả công ty"), một tài khoản quản trị cho cả máy. Chuyển sang mô hình cô lập là **đổi kiến trúc + migration dữ liệu thật** và đụng nghiệp vụ hiện hành (báo cáo gộp nhiều công ty). Không tự quyết trong phiên này: ghi **BLOCKED B1**, chờ quyết định chủ dự án. Phần độc lập an toàn đã làm (mục 3).
 
-## 2. Ma trận yêu cầu (TC-01–TC-72). PASS chỉ khi đã chạy ở phiên này
+## 2. Ma trận yêu cầu (TC-01–TC-72). **Bản đầy đủ từng mã (cả LC-01–LC-48) nằm ở `HAK_CONFORMANCE_MATRIX.md`** (sinh từ JSON, kiểm máy bằng `tests/conformance-matrix.test.cjs`); bảng nhóm dưới đây là bản tóm lược lịch sử. PASS chỉ khi đã chạy
 
 | Nhóm | Trạng thái | Bằng chứng / lý do |
 |---|---|---|
@@ -125,3 +125,17 @@ Lockout/clock là mốc **cục bộ trên máy**, người có quyền OS/trìn
 | LC-22 (crash / hủy reset) | PARTIAL | như TC-53 |
 
 **Còn lại:** bật cờ cho bản phát hành (pha 4) cần khóa ghim thật và quyết định phát hành; các sản phẩm khác (repo khác) tự triển khai; crash tiến trình thật / Windows; HAKDocs.
+
+## 12. Cập nhật đợt 8 (ma trận đầy đủ TC/LC, crash injection, TC-54)
+
+- **`HAK_CONFORMANCE_MATRIX.md` / `.json`**: đủ 72 TC + 48 LC, mỗi mã có trạng thái, bằng chứng (tệp có thật, kiểm máy) và ghi chú. Hiện: PASS 47 · PARTIAL 48 · IMPLEMENTED 6 · DEFERRED 9 · NOT_STARTED 9 · N/A 1 (tổng 120). Không có mã nào PASS mà không có test chạy được.
+- **Crash injection trên trình duyệt thật** (`tools/e2e-license-crash.cjs`): giao dịch giấy phép "chết" giữa chừng (journal đã ghi, cấu hình công ty đã đổi bền, hoàn tác không chạy) → mở lại app tự phục hồi, ghi `LICENSE_TX_ROLLED_BACK`; journal hỏng → chặn mở, giữ dữ liệu. TC-14, TC-68 nâng lên PASS.
+- **TC-54** (`e2e-recovery.cjs`): tài khoản bị khóa thử sai + giấy phép hết hạn: khôi phục bằng HAKR1 vẫn được, khóa của tài khoản được xóa, nhưng ghi nghiệp vụ vẫn bị chặn. TC-54, LC-23 PASS.
+- **Quét gói phát hành, NSIS `-WX`, nâng cấp từ bản production liền trước** đã chạy trên runner Windows (run 46595313070): TC-27, TC-70 PASS; TC-66 PARTIAL (dữ liệu ngoài thư mục cài đã kiểm; license/tài khoản trong kho trình duyệt chưa kiểm được bằng script).
+
+### Phần KHÔNG thể hoàn tất trong phạm vi hiện tại (cần quyết định hoặc công việc lớn)
+1. **Cô lập hồ sơ công ty (B1):** TC-01, 20, 22, 23, 35, 36, 65 — DEFERRED theo quyết định "một kho". Muốn đạt phải tái kiến trúc + di trú dữ liệu thật.
+2. **Kiểm quyền / giấy phép ở HAKDocs (C#):** TC-09, 61 PARTIAL. HAKDocs đã bắt buộc token, Origin, phiên và phạm vi công ty, nhưng vai trò và hết hạn chỉ do ứng dụng kiểm; HAKDocs không có xác thực riêng nên không thể "tin" vai trò do trang web gửi. Cần chuyển xác thực xuống lớp native.
+3. **License Center đầy đủ (LC-06–09, 25, 27, 31, 32, 41; P1/P2):** công cụ cấp phép chưa được giao nâng cấp ngoài mục khôi phục.
+4. **Chức năng ứng dụng chưa làm:** hộp Lưu/Bỏ/Hủy khi đổi công ty và task registry (TC-16, 17, 43), kiểm path traversal/junction/UNC (TC-21), chặn schema mới hơn (TC-42), xác thực hệ điều hành cho chế độ một người (TC-32).
+5. **Môi trường / quyết định phát hành:** TC-30, 66 (license/tài khoản trong trình duyệt qua nâng cấp bộ cài), pha 4 HAKR1 (bật cờ, khóa ghim thật), phát hành bản cài mới (số phiên bản).

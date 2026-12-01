@@ -1,5 +1,5 @@
 // HAKR1 pha 2/3: khôi phục mật khẩu quản trị bằng phản hồi do "người cấp phép" (bản mô phỏng, KHÓA THỬ) ký. Cờ capability BẬT ở đây;
-// mặc định app TẮT. Kiểm: công ty + bản cài, phát lại, chéo phạm vi, hết hạn, khóa lạ, HAKA4, hủy / lỗi trước commit, khóa thử sai, cờ tắt.
+// mặc định app TẮT. Kiểm: công ty + bản cài, phát lại, chéo phạm vi, hết hạn, khóa lạ, HAKA4, hủy / lỗi trước commit, khóa thử sai, cờ tắt, hết hạn + khóa vẫn khôi phục được nhưng không ghi được.
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -61,7 +61,7 @@ const chooseCompany = async (page) => {
   if (await c.isVisible()) await c.click();
   await page.locator('#authGate').waitFor({ state: 'hidden' });
 };
-async function setup(page) {
+async function setup(page, expired = false) {
   await page.goto(url);
   await page.fill('#auName', 'Quản trị');
   await page.fill('#auUser', ADMIN[0]);
@@ -73,21 +73,33 @@ async function setup(page) {
   await page.click('#auNext');
   await chooseCompany(page);
   // Giấy phép và công ty cùng MST (dữ liệu thử), rồi mở lại app như người dùng thật
-  await page.evaluate(async (mst) => {
-    const nowS = Math.floor(Date.now() / 1000);
-    const company = { TenCty: 'Công ty Thử', DiaChi: 'Đ/c thử', MST: mst, SDT: '0911000111', MaHS: '4401220090' };
-    HAK.Config.data.companies = [
-      { id: 'hak', name: 'Công ty Thử', short: 'Thử', tax: mst, address: 'Đ/c thử', phone: '0911000111', maHs: '4401220090' },
-    ];
-    HAK.Config.save();
-    const machine = await HAK.License.ensureMachine();
-    HAK.Store.set('hak.license.v1', {
-      machine,
-      required: true,
-      licenses: { [mst]: { tax: mst, name: 'Công ty Thử', company, issuedAt: nowS - 10, expiresAt: nowS + 86400 * 30, at: Date.now() } },
-    });
-    await HAK.Store.flush();
-  }, MST);
+  await page.evaluate(
+    async ([mst, expired]) => {
+      const nowS = Math.floor(Date.now() / 1000);
+      const company = { TenCty: 'Công ty Thử', DiaChi: 'Đ/c thử', MST: mst, SDT: '0911000111', MaHS: '4401220090' };
+      HAK.Config.data.companies = [
+        { id: 'hak', name: 'Công ty Thử', short: 'Thử', tax: mst, address: 'Đ/c thử', phone: '0911000111', maHs: '4401220090' },
+      ];
+      HAK.Config.save();
+      const machine = await HAK.License.ensureMachine();
+      HAK.Store.set('hak.license.v1', {
+        machine,
+        required: true,
+        licenses: {
+          [mst]: {
+            tax: mst,
+            name: 'Công ty Thử',
+            company,
+            issuedAt: nowS - 10,
+            expiresAt: expired ? nowS - 86400 : nowS + 86400 * 30,
+            at: Date.now(),
+          },
+        },
+      });
+      await HAK.Store.flush();
+    },
+    [MST, expired]
+  );
 }
 async function toForgot(page) {
   await page.evaluate(() => HAK.Auth.logout());
@@ -220,8 +232,50 @@ const login = async (page, [u, p]) => {
     assert.match(last, /Sai nhiều lần/);
     assert.deepEqual(errors, [], 'không lỗi script: ' + errors.join('; '));
     await context.close();
+    // ---- TC-54: khôi phục khi tài khoản bị khóa thử sai VÀ giấy phép đã hết hạn: khôi phục hợp lệ, nhưng KHÔNG mở lại quyền ghi nghiệp vụ ----
+    {
+      const exp = await open(browser);
+      await setup(exp.page, true);
+      await exp.page.evaluate(() => HAK.Auth.logout());
+      await exp.page.locator('#auForgot').waitFor();
+      for (let i = 0; i < 5; i++) {
+        await login(exp.page, [ADMIN[0], 'sai-mat-khau-' + i]);
+        await exp.page.getByText('Sai tên đăng nhập hoặc mật khẩu.').waitFor();
+        await exp.page.evaluate(() => {
+          document.querySelector('.auth-err').textContent = '';
+        });
+      }
+      await login(exp.page, [ADMIN[0], ADMIN[1]]);
+      await exp.page.getByText('Sai nhiều lần').waitFor(); // đã bị khóa: ngay cả mật khẩu đúng cũng bị từ chối
+      await exp.page.click('#auForgot');
+      await exp.page.click('#auRec1');
+      await exp.page.locator('#auR1Mst').waitFor();
+      await submit(exp.page);
+      await exp.page.locator('#auR1Req').waitFor();
+      const reqE = await exp.page.locator('#auR1Req').inputValue();
+      await exp.page.fill('#auCode', sign(reqE));
+      await exp.page.fill('#auPw', 'matkhau-het-han-123');
+      await exp.page.fill('#auPw2', 'matkhau-het-han-123');
+      await submit(exp.page);
+      await exp.page.locator('#auForgot').waitFor();
+      await login(exp.page, [ADMIN[0], 'matkhau-het-han-123']); // khóa của tài khoản này đã được xóa
+      await chooseCompany(exp.page);
+      assert.equal(await exp.page.evaluate(() => HAK.Auth.role()), 'admin');
+      assert.equal(await exp.page.evaluate(() => HAK.LicenseGate.status().expired), true, 'giấy phép vẫn hết hạn');
+      const blocked = await exp.page.evaluate(async () => {
+        try {
+          await HAK.Issued.add({ id: 'x1', type: 'PXKKVCNB', no: 'X1' });
+          return 'ok';
+        } catch (e) {
+          return e.code;
+        }
+      });
+      assert.equal(blocked, 'LICENSE_EXPIRED', 'khôi phục mật khẩu không thay cho gia hạn: ghi nghiệp vụ vẫn bị chặn');
+      assert.deepEqual(exp.errors, []);
+      await exp.context.close();
+    }
     console.log(
-      'Khôi phục HAKR1 đạt: công ty + bản cài, phát lại, chéo phạm vi, hết hạn, khóa lạ, HAKA4, hủy trước commit, khóa thử sai, cờ tắt.'
+      'Khôi phục HAKR1 đạt: công ty + bản cài, phát lại, chéo phạm vi, hết hạn, khóa lạ, HAKA4, hủy trước commit, khóa thử sai, cờ tắt, hết hạn + khóa vẫn khôi phục được nhưng không ghi được.'
     );
   } finally {
     await browser.close();
