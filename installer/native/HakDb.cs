@@ -249,13 +249,31 @@ class HakDb : IDisposable {
   }
   return Tuple.Create(String.Join(" AND ",parts),args);
  }
- public Dictionary<string,object> Query(Dictionary<string,object> q,List<string> scope){
+ // Strict read path for a future trusted native session. Legacy Query remains unchanged
+ // until enrollment and endpoint authorization are wired. Unknown ownership is denied.
+ internal Dictionary<string,object> QueryOwned(Dictionary<string,object> q,List<string> authorized){
+  if(authorized==null||authorized.Count==0||authorized.Any(x=>String.IsNullOrWhiteSpace(x)||x!=x.Trim()))
+   throw new HakDbException("scope","Missing trusted owner scope.");
+  return QueryCore(q,new List<string>(authorized),true);
+ }
+ public Dictionary<string,object> Query(Dictionary<string,object> q,List<string> scope){return QueryCore(q,scope,false);}
+ Dictionary<string,object> QueryCore(Dictionary<string,object> q,List<string> scope,bool strict){
   var table=(string)q["table"];var t=Tb(table);
   List<string> wanted;if(q.ContainsKey("cols")&&q["cols"]!=null)wanted=A(q["cols"]).Select(x=>(string)x).ToList();else wanted=t.Cols.Where(c=>!t.Blobs.Contains(c)).ToList();
   foreach(var c in wanted)ChkCol(t,c,table);
   var w=Where(t,table,D(q.ContainsKey("where")?q["where"]:null)??new Dictionary<string,object>());
   var args=new List<object>(w.Item2);var conds=new List<string>();if(w.Item1.Length>0)conds.Add(w.Item1);
-  if(t.Company&&scope!=null){conds.Add("(company_id IS NULL OR company_id IN ("+(scope.Count>0?String.Join(",",scope.Select(x=>"?")):"''")+"))");args.AddRange(scope.Cast<object>());}
+  if(strict){
+   var placeholders=String.Join(",",scope.Select(x=>"?"));
+   // Only verified owner columns and their explicit structural children. Do not
+   // infer ownership from exporter_id, principal_id, buyer_id or counterparty MST.
+   if(table=="customers"||table=="archive_records"||table=="issued"||table=="audit_log")
+    conds.Add("(company_id IS NOT NULL AND company_id IN ("+placeholders+"))");
+   else if(table=="archive_data"||table=="archive_tickets")
+    conds.Add("EXISTS (SELECT 1 FROM archive_records AS owner WHERE owner.id="+table+".record_id AND owner.company_id IN ("+placeholders+"))");
+   else throw new HakDbException("scope","Table has no verified owner mapping.");
+   args.AddRange(scope.Cast<object>());
+  }elseif(t.Company&&scope!=null){conds.Add("(company_id IS NULL OR company_id IN ("+(scope.Count>0?String.Join(",",scope.Select(x=>"?")):"''")+"))");args.AddRange(scope.Cast<object>());}
   var from=" FROM "+table+(conds.Count>0?" WHERE "+String.Join(" AND ",conds):"");
   var outD=new Dictionary<string,object>();
   lock(gate){

@@ -109,6 +109,39 @@ class HAKDocs {
  static string SafeBackupName(string raw){var n=System.Text.RegularExpressions.Regex.Replace(String.IsNullOrEmpty(raw)?"hak-"+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss"):raw,"[^A-Za-z0-9._-]","_");n=System.Text.RegularExpressions.Regex.Replace(n,@"\.{2,}","_").TrimStart('.');if(n.Length>80)n=n.Substring(0,80);if(n.Length==0)n="backup";return n.EndsWith(".db")?n:n+".db";}
  /* Sao lưu vào THƯ MỤC NGƯỜI DÙNG CHỌN — cùng hợp đồng với tools/hakdb/server.cjs (backupToDir): dir tuyệt đối, không có "..", tên HAK_SQLite_<yyyymmdd-HHMMSS>.db, kiểm integrity_check bản vừa ghi, xoay vòng chỉ xóa tệp đúng mẫu đó. (C# 5: không dùng cú pháp mới.) */
  static readonly System.Text.RegularExpressions.Regex AutoBackupName=new System.Text.RegularExpressions.Regex(@"^HAK_SQLite_\d{8}-\d{6}\.db$");
+ // Synthetic SQLite only; no production database or environment override.
+ static bool OwnedQuerySelfTest(){
+  string dir=Path.Combine(Path.GetTempPath(),"hak-owned-"+Guid.NewGuid().ToString("N"));
+  Directory.CreateDirectory(dir);
+  try{using(var db=HakDb.Open(Path.Combine(dir,"test.db"),SchemaSqlText())){
+   var ops=new List<object>();
+   foreach(var id in new[]{"A","B","C","unknown"}){
+    ops.Add(new Dictionary<string,object>{{"op","put"},{"table","archive_records"},{"row",new Dictionary<string,object>{{"id",id},{"company_id",id=="unknown"?null:id},{"meta","{}"}}}});
+    ops.Add(new Dictionary<string,object>{{"op","put"},{"table","archive_data"},{"row",new Dictionary<string,object>{{"record_id",id},{"payload","{}"}}}});
+    ops.Add(new Dictionary<string,object>{{"op","put"},{"table","archive_tickets"},{"row",new Dictionary<string,object>{{"record_id",id},{"idx",1}}}});
+   }
+   db.Tx(ops.ToArray(),null);
+   foreach(var table in new[]{"archive_records","archive_data","archive_tickets"}){
+    var q=new Dictionary<string,object>{{"table",table},{"count",true}};
+    foreach(var active in new[]{"A","B","C","A"}){
+     var result=db.QueryOwned(q,new List<string>{active});
+     if(Convert.ToInt64(result["total"])!=1)return false;
+     var rows=(List<Dictionary<string,object>>)result["rows"];
+     if(rows.Count!=1||Convert.ToString(rows[0][table=="archive_records"?"id":"record_id"])!=active)return false;
+    }
+    if(Convert.ToInt64(db.QueryOwned(q,new List<string>{"A","B"})["total"])!=2)return false;
+    q["where"]=new Dictionary<string,object>{{table=="archive_records"?"id":"record_id","unknown"}};
+    if(Convert.ToInt64(db.QueryOwned(q,new List<string>{"A","B","C"})["total"])!=0)return false;
+   }
+   foreach(var table in new[]{"kv","contracts","contract_details","attachments","record_versions"}){
+    try{db.QueryOwned(new Dictionary<string,object>{{"table",table}},new List<string>{"A"});return false;}
+    catch(HakDbException e){if(e.Code!="scope")return false;}
+   }
+   try{db.QueryOwned(new Dictionary<string,object>{{"table","archive_records"}},null);return false;}
+   catch(HakDbException e){if(e.Code!="scope")return false;}
+   return Convert.ToInt64(db.Counts()["archive_records"])==4;
+  }}finally{Directory.Delete(dir,true);}
+ }
  static string SchemaSqlText(){using(var rs=Assembly.GetExecutingAssembly().GetManifestResourceStream("hak.schema.v1.sql"))using(var rd=new StreamReader(rs,Encoding.UTF8))return rd.ReadToEnd();}
  /* L-25: không đưa đường dẫn tuyệt đối của máy chủ (ổ đĩa, thư mục người dùng) vào thông báo lỗi trả về trình duyệt. */
  static string HidePaths(string m){if(m==null)return m;return System.Text.RegularExpressions.Regex.Replace(m,@"(?:[A-Za-z]:|\\\\[^\\/\s]+)[\\/][^\s\""':]*","[đường dẫn đã ẩn]");}
@@ -520,6 +553,7 @@ class HAKDocs {
   if(args.Length==1&&args[0]=="--selftest-native-sessions")return NativeSessionRegistry.SelfTest()?0:1;
   if(args.Length==2&&args[0]=="--selftest-native-permissions")return NativePermissionSelfTest(args[1]);
   if(args.Length==1&&args[0]=="--selftest-company-context")return NativeCompanyContext.SelfTest()?0:1;
+  if(args.Length==1&&args[0]=="--selftest-owned-query")return OwnedQuerySelfTest()?0:1;
   if(args.Length==1&&args[0]=="--setup-login")return InstallLogin.Configure(Root);
   if(args.Length>0&&args[0]=="--status"){Console.WriteLine(Json.Serialize(Status()));return 0;}
   if(args.Length>=3&&args[0]=="--ocr"){var result=Read(ParseFile(args[1]),args.Length>3?Int32.Parse(args[3]):1,args.Length>4?Int32.Parse(args[4]):0,"",args.Length>5?args[5]:"document").GetAwaiter().GetResult();File.WriteAllText(args[2],Json.Serialize(result),new UTF8Encoding(false));return 0;}
