@@ -234,6 +234,40 @@ class HAKDocs {
   }else return false;
   int diff=0;for(int i=0;i<64;i++)diff|=actual[i]^hash[i];return diff==0;
  }
+ // Process-local global throttle: does not trust renderer account names or timestamps.
+ // Hold the gate across verification so concurrent requests cannot exceed the attempt budget.
+ internal sealed class LoginThrottle {
+  readonly object gate=new object();
+  readonly System.Diagnostics.Stopwatch clock=System.Diagnostics.Stopwatch.StartNew();
+  readonly Func<long> elapsed;
+  int failures=0;long blockedUntil=0;
+  internal LoginThrottle(){elapsed=()=>clock.ElapsedMilliseconds;}
+  private LoginThrottle(Func<long> testClock){elapsed=testClock;}
+  internal bool Attempt(Func<bool> verify,out bool blocked){
+   lock(gate){
+    long now=elapsed();
+    if(blockedUntil>now){blocked=true;return false;}
+    if(blockedUntil!=0){blockedUntil=0;failures=0;}
+    blocked=false;
+    if(verify()){failures=0;return true;}
+    if(++failures>=5)blockedUntil=elapsed()+30000;
+    return false;
+   }
+  }
+  internal static bool SelfTest(){
+   long now=0;int calls=0;bool blocked;var t=new LoginThrottle(()=>now);
+   Func<bool> bad=()=>{calls++;return false;};
+   Func<bool> good=()=>{calls++;return true;};
+   for(int i=0;i<5;i++)if(t.Attempt(bad,out blocked)||blocked)return false;
+   if(t.Attempt(good,out blocked)||!blocked||calls!=5)return false;
+   now=29999;if(t.Attempt(good,out blocked)||!blocked||calls!=5)return false;
+   now=30000;if(!t.Attempt(good,out blocked)||blocked||calls!=6)return false;
+   for(int i=0;i<4;i++)if(t.Attempt(bad,out blocked)||blocked)return false;
+   if(!t.Attempt(good,out blocked)||blocked)return false;
+   if(t.Attempt(bad,out blocked)||blocked)return false;
+   return t.Attempt(good,out blocked)&&!blocked;
+  }
+ }
  static int PasswordSelfTest(string fixture){
   var cases=Json.Deserialize<Dictionary<string,object>[]>(File.ReadAllText(fixture,Encoding.UTF8));
   if(cases==null||cases.Length==0)return 1;
@@ -242,6 +276,7 @@ class HAKDocs {
  }
  [STAThread]static int Main(string[] args){try{
   if(args.Length==2&&args[0]=="--selftest-password")return PasswordSelfTest(args[1]);
+  if(args.Length==1&&args[0]=="--selftest-login-throttle")return LoginThrottle.SelfTest()?0:1;
   if(args.Length==1&&args[0]=="--setup-login")return InstallLogin.Configure(Root);
   if(args.Length>0&&args[0]=="--status"){Console.WriteLine(Json.Serialize(Status()));return 0;}
   if(args.Length>=3&&args[0]=="--ocr"){var result=Read(ParseFile(args[1]),args.Length>3?Int32.Parse(args[3]):1,args.Length>4?Int32.Parse(args[4]):0,"",args.Length>5?args[5]:"document").GetAwaiter().GetResult();File.WriteAllText(args[2],Json.Serialize(result),new UTF8Encoding(false));return 0;}
