@@ -41,7 +41,7 @@ Không đổi HAK4/HAKA4/.haksetup, khóa ghim, Product ID, schema DB, bộ cài
 
 - **D1 — ĐÃ QUYẾT (chặn ghi, vẫn xem/xuất/sao lưu) và ĐÃ TRIỂN KHAI** ở `license-gate.js` (mục 6).
 - **B1 — ĐÃ QUYẾT: giữ một kho, lọc theo công ty** (ngoại lệ có ghi nhận so với V3.3 §02/§05/§06: không registry/dataDir riêng/Launcher/một tiến trình một hồ sơ; TC-01, 15–26, 35–38, 57–68 giữ trạng thái N/A-theo-quyết-định, không phải PASS). Bù bằng guard trong kiến trúc hiện tại (mục 6).
-- **B3** Giao thức recovery có xác thực mục đích (HAK5-lite/capability) — cần phê duyệt riêng, issuer và verifier cùng nâng.
+- **B3** Giao thức recovery có xác thực mục đích — **đã có đề xuất HAKR1 chờ phê duyệt**: `docs/DE_XUAT_GIAO_THUC_KHOI_PHUC_HAKR1.md` (không đổi V4, không phải HAK5). Chưa triển khai.
 - **B4 — ĐÃ QUYẾT và ĐÃ TRIỂN KHAI một phần** (mục 7).
 - Mật khẩu tài khoản: tối thiểu 8 ký tự cho mật khẩu MỚI (đợt 6; mật khẩu cũ vẫn đăng nhập được). scrypt không có trong WebCrypto của trình duyệt nên giữ PBKDF2 210.000 vòng — ngoại lệ ghi nhận, cần thư viện wasm được duyệt nếu muốn đổi. Nâng cấp tương thích ngược được (rehash khi đăng nhập) — làm được sau khi được đồng ý đổi chính sách mật khẩu.
 
