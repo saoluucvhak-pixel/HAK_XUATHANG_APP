@@ -312,7 +312,7 @@ class HakDb : IDisposable {
     conds.Add("EXISTS (SELECT 1 FROM archive_records AS owner WHERE owner.id="+table+".record_id AND owner.company_id IN ("+placeholders+"))");
    else throw new HakDbException("scope","Table has no verified owner mapping.");
    args.AddRange(scope.Cast<object>());
-  }elseif(t.Company&&scope!=null){conds.Add("(company_id IS NULL OR company_id IN ("+(scope.Count>0?String.Join(",",scope.Select(x=>"?")):"''")+"))");args.AddRange(scope.Cast<object>());}
+  }else if(t.Company&&scope!=null){conds.Add("(company_id IS NULL OR company_id IN ("+(scope.Count>0?String.Join(",",scope.Select(x=>"?")):"''")+"))");args.AddRange(scope.Cast<object>());}
   var from=" FROM "+table+(conds.Count>0?" WHERE "+String.Join(" AND ",conds):"");
   var outD=new Dictionary<string,object>();
   lock(gate){
