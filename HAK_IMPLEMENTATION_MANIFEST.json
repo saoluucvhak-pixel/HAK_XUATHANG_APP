@@ -7,16 +7,16 @@
     "baseBranch": "main",
     "baseSha": "3c58a63a3b62ca9e8eaac6239e424ffc4bbc9a7f",
     "workBranch": "claude/epic-volta-sw0cz3",
-    "headSha": "xem HAK_PROGRESS.md (SHA commit cuối của nhánh)",
-    "pullRequest": null,
+    "headSha": "xem git log origin/main (PR #75-#79 đã gộp; đợt 6 xem HAK_PROGRESS.md)",
+    "pullRequest": "#75, #76, #77, #78, #79 (đã gộp)",
     "sourceVersion": "2.27.1",
     "targetVersion": null
   },
   "permissions": {
     "commit": true,
     "push": true,
-    "pullRequest": false,
-    "merge": false,
+    "pullRequest": true,
+    "merge": true,
     "release": false,
     "tag": false,
     "sign": false,
@@ -104,7 +104,7 @@
       "view",
       "single"
     ],
-    "kdf": "PBKDF2-SHA256 210.000 vòng (chuẩn yêu cầu scrypt - GAP)",
+    "kdf": "PBKDF2-SHA256 210.000 vòng (scrypt không có trong WebCrypto trình duyệt: ngoại lệ ghi nhận); mật khẩu mới tối thiểu 8 ký tự",
     "lockout": "Bền theo nhóm (tài khoản / install / chung) ở hak.auth.lockout.v1; 5 lần sai → 30s tăng dần tối đa 15 phút",
     "stepUp": "mật khẩu cho users.manage, company.add (Quản trị bản cài nếu có), license.update, auth.mode",
     "endpointPermissions": [
@@ -158,9 +158,12 @@
       "npm test 756/756; e2e-license-expiry (IDB+SQLite) đạt",
       "npm test 765/765; e2e-roles (IDB+SQLite), login-modes (đổi kỳ vọng archivedUsers) đạt",
       "npm test 780/780 (license-journal 9, license-mahs 6); e2e-license-* đạt",
-      "npm test 784/784; 19 bài e2e (IDB+SQLite) đạt sau khi thêm step-up chạy ngầm (tools/e2e-stepup.cjs)"
+      "npm test 784/784; 19 bài e2e (IDB+SQLite) đạt sau khi thêm step-up chạy ngầm (tools/e2e-stepup.cjs)",
+      "npm run quality gate không lỗi; npm run release OK; 55/55 lệnh e2e của workflow CI chạy cục bộ đạt"
     ],
-    "ciRuns": [],
+    "ciRuns": [
+      "PR #75/#76/#77/#78/#79: test (Node 18/20/22), smoke, accept-windows success trên SHA trước khi gộp"
+    ],
     "artifacts": []
   },
   "progress": {
@@ -176,7 +179,7 @@
       "D1 (chủ dự án): chặn ghi khi hết hạn, vẫn xem/xuất/sao lưu",
       "B4 (chủ dự án): làm Install Admin + 3 vai trò; triển khai ở lớp ứng dụng"
     ],
-    "nextAction": "Chủ dự án quyết định B1 (mô hình hồ sơ cô lập) và B4; sau đó triển khai theo lớp registry→auth→license→migration. Việc độc lập có thể làm tiếp: journal giao dịch gia hạn, mở rộng kiểm tra MaHS 10 số ở trusted layer, scrypt cho tài khoản mới."
+    "nextAction": "Xem HAK_PROGRESS.md mục \"Còn lại\": HAKDocs/Windows/bộ cài, B3, scrypt, crash thật."
   },
   "notes": "Không chứa secret/khóa/giấy phép thật. null = chưa xác minh. Cập nhật 2026-11-30."
 }

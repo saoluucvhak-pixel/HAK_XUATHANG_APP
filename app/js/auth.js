@@ -210,7 +210,7 @@
   }
   const checkPw = (u, pw) => verifyRec(u, pw);
   function pwProblem(pw) {
-    return String(pw || '').length < 6 ? 'Mật khẩu tối thiểu 6 ký tự.' : '';
+    return String(pw || '').length < 8 ? 'Mật khẩu tối thiểu 8 ký tự.' : '';
   }
   async function setRecovery(d) {
     const code = newRecoveryCode();
@@ -351,10 +351,26 @@
    * 'install' cho Quản trị bản cài, '*' cho thao tác không gắn tài khoản (khôi phục bằng giấy phép). Khóa tài khoản này không khóa tài khoản khác.
    * Lược đồ { v: 2, b: { [nhóm]: { fails, rounds, until } } }; dạng cũ phẳng { fails, rounds, until } đọc như nhóm '*'. Tối đa 100 nhóm. */
   const MAX_BUCKETS = 100;
+  /** Dữ liệu khóa hỏng (không đọc được hoặc sai cấu trúc) KHÔNG được coi là "chưa có khóa": đóng an toàn, tạm khóa 15 phút rồi tự lành. */
+  const plain = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
+  function lockCorrupt() {
+    const s = HAK.Store && HAK.Store.get(LOCKOUT_KEY, null);
+    if (s === null || s === undefined) {
+      try {
+        const raw = root.localStorage && root.localStorage.getItem(LOCKOUT_KEY);
+        if (raw !== null && raw !== undefined) JSON.parse(raw);
+      } catch (e) {
+        return true; // có dữ liệu nhưng không đọc được
+      }
+      return false;
+    }
+    if (!plain(s)) return true;
+    if (s.v === 2) return !plain(s.b) || Object.values(s.b).some((x) => !plain(x));
+    return false; // dạng phẳng cũ hoặc rỗng
+  }
   const readAll = () => {
     const s = (HAK.Store && HAK.Store.get(LOCKOUT_KEY, null)) || {};
-    const b = s && s.v === 2 && s.b && typeof s.b === 'object' ? s.b : s && (s.fails || s.until || s.rounds) ? { '*': s } : {};
-    return b;
+    return s && s.v === 2 && plain(s.b) ? s.b : s && (s.fails || s.until || s.rounds) ? { '*': s } : {};
   };
   const num = (x) => (Number.isFinite(+x) ? +x : 0);
   const readLock = (who = '*') => {
@@ -373,7 +389,16 @@
       throw new Error('Không lưu được trạng thái khóa đăng nhập; từ chối thử tiếp để an toàn.');
   };
   function checkAttempts(who = '*') {
-    const left = Math.min(readLock(who).until - Date.now(), LOCK_MAX_MS);
+    if (lockCorrupt()) {
+      // Ghi bản lành tạm khóa 15 phút (không im lặng xóa khóa); ghi không được thì vẫn từ chối.
+      try {
+        HAK.Store.set(LOCKOUT_KEY, { v: 2, b: { '!heal': { fails: 0, rounds: 1, until: Date.now() + LOCK_MAX_MS } } }); // áp cho MỌI tài khoản
+      } catch (e) {
+        /* vẫn từ chối bên dưới */
+      }
+      throw new Error('Dữ liệu khóa đăng nhập bị hỏng nên tạm khóa 15 phút. Sau đó thử lại; dữ liệu và tài khoản không bị ảnh hưởng.');
+    }
+    const left = Math.min(Math.max(readLock(who).until, readLock('!heal').until) - Date.now(), LOCK_MAX_MS);
     if (left > 0) throw new Error('Sai nhiều lần. Thử lại sau ' + Math.ceil(left / 1000) + ' giây.');
   }
   function rejected(message, who = '*') {
@@ -404,7 +429,7 @@
       '<form id="authForm">' +
       field('auName', 'Họ tên') +
       field('auUser', 'Tên đăng nhập') +
-      field('auPw', 'Mật khẩu (ít nhất 6 ký tự)', 'password') +
+      field('auPw', 'Mật khẩu (ít nhất 8 ký tự)', 'password') +
       field('auPw2', 'Nhập lại mật khẩu', 'password') +
       '<div class="auth-err text-danger small mb-2" role="status"></div><button class="btn btn-primary w-100" type="submit">Tạo tài khoản</button></form>'
     );
@@ -590,7 +615,7 @@
         '<form id="authForm">' +
         field('auUser', 'Tên đăng nhập') +
         field('auCode', label, method === 'master' ? 'password' : 'text') +
-        field('auPw', 'Mật khẩu mới (ít nhất 6 ký tự)', 'password') +
+        field('auPw', 'Mật khẩu mới (ít nhất 8 ký tự)', 'password') +
         field('auPw2', 'Nhập lại mật khẩu mới', 'password') +
         '<div class="auth-err text-danger small mb-2" role="status"></div><button class="btn btn-primary w-100" type="submit">Đặt lại mật khẩu</button></form>' +
         (method !== 'code' ? '<button class="btn btn-link" id="auCodeMode" type="button">Dùng mã khôi phục</button>' : '') +
@@ -662,7 +687,7 @@
         '<form id="authForm">' +
         field('auCode', 'Mã cấp phép của HAK (HAKA4…)') +
         '<div class="mb-2"><label class="form-label" for="auSetup">File .haksetup do HAK cấp</label><input class="form-control" id="auSetup" type="file" accept=".haksetup,.json,application/json"></div>' +
-        field('auPw', 'Mật khẩu mới (ít nhất 6 ký tự)', 'password') +
+        field('auPw', 'Mật khẩu mới (ít nhất 8 ký tự)', 'password') +
         field('auPw2', 'Nhập lại mật khẩu mới', 'password') +
         '<div class="auth-err text-danger small mb-2" role="status"></div><button class="btn btn-primary w-100" type="submit">Đặt lại mật khẩu</button></form>' +
         backButton
@@ -1117,7 +1142,7 @@
         '<div class="mb-2"><label class="form-label" for="auRole">Vai trò</label><select class="form-select" id="auRole">' +
         ['entry', 'view', 'admin'].map((r) => opt(r, 'entry')).join('') +
         '</select></div>' +
-        field('auPw', 'Mật khẩu (ít nhất 6 ký tự)', 'password') +
+        field('auPw', 'Mật khẩu (ít nhất 8 ký tự)', 'password') +
         '<hr>' +
         field('auStep', 'Mật khẩu của bạn (xác nhận mọi thay đổi)', 'password') +
         '<div class="auth-err text-danger small mb-2" role="status"></div><button class="btn btn-primary w-100" type="submit">Thêm tài khoản</button></form>' +
@@ -1142,7 +1167,7 @@
       btn.addEventListener('click', () => {
         const type = btn.dataset.act;
         if (type === 'reset') {
-          const pw = root.prompt('Mật khẩu mới cho tài khoản này (ít nhất 6 ký tự):');
+          const pw = root.prompt('Mật khẩu mới cho tài khoản này (ít nhất 8 ký tự):');
           if (pw) run({ type, id: btn.dataset.id, password: pw }, 'Đã đặt lại mật khẩu.');
         } else if (type !== 'remove' || root.confirm('Xóa tài khoản này?')) run({ type, id: btn.dataset.id }, 'Đã cập nhật tài khoản.');
       })
@@ -1167,7 +1192,7 @@
         '</h5><p class="small">Quản trị bản cài là mật khẩu riêng để thêm giấy phép công ty. Không dùng được để xem dữ liệu công ty. <strong>Nếu quên, hiện chưa khôi phục được bằng CapPhep</strong> (cần giao thức khôi phục được phê duyệt): hãy cất mật khẩu cẩn thận.</p><form id="authForm">' +
         field('auStep', 'Mật khẩu tài khoản của bạn', 'password') +
         (has ? field('auCurrent', 'Mật khẩu Quản trị bản cài hiện tại', 'password') : '') +
-        field('auPw', 'Mật khẩu Quản trị bản cài mới (ít nhất 6 ký tự)', 'password') +
+        field('auPw', 'Mật khẩu Quản trị bản cài mới (ít nhất 8 ký tự)', 'password') +
         field('auPw2', 'Nhập lại mật khẩu mới', 'password') +
         '<div class="auth-err text-danger small mb-2" role="status"></div><button class="btn btn-primary w-100" type="submit">Lưu</button></form>' +
         '<button class="btn btn-outline-secondary w-100 mt-2" type="button" id="auCancel">Hủy</button>'
@@ -1226,7 +1251,7 @@
         '</h5><form id="authForm">' +
         field('auUser', 'Tên đăng nhập hiện tại') +
         field('auCurrent', 'Mật khẩu hiện tại', 'password') +
-        (disable ? '' : field('auPw', 'Mật khẩu mới (ít nhất 6 ký tự)', 'password') + field('auPw2', 'Nhập lại mật khẩu mới', 'password')) +
+        (disable ? '' : field('auPw', 'Mật khẩu mới (ít nhất 8 ký tự)', 'password') + field('auPw2', 'Nhập lại mật khẩu mới', 'password')) +
         '<div class="auth-err text-danger small mb-2" role="status"></div><button class="btn btn-primary w-100" type="submit">Xác nhận</button></form>' +
         '<button class="btn btn-outline-secondary w-100 mt-2" type="button" id="auCancel">Hủy</button>'
     );

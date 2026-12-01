@@ -600,6 +600,12 @@
         return;
       }
       if (act === 'save') {
+        try {
+          if (HAK.Auth && HAK.Auth.authorize) HAK.Auth.authorize('config.paths'); // cấu hình tích hợp: chỉ Quản trị (B4)
+        } catch (e) {
+          say(tr, e.message, 'text-danger');
+          return;
+        }
         const c = cfg(cid);
         c.url = val(tr, 'url').value.trim();
         c.token = val(tr, 'token').value.trim();

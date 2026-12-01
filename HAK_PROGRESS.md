@@ -1,16 +1,16 @@
 # HAK_PROGRESS — HAK_XUATHANG_APP
 
-**Mục tiêu:** nâng cấp theo HAK Group V3.3 / License V1.1 / Development V1.0. **Trạng thái: PARTIAL (checkpoint 1, 2026-11-30).**
+**Mục tiêu:** nâng cấp theo HAK Group V3.3 / License V1.1 / Development V1.0. **Trạng thái: PARTIAL (checkpoint 3, 2026-12-01).**
 
-- Repo `saoluucvhak-pixel/hak_xuathang_app` · base `main` @ `3c58a63a3b62ca9e8eaac6239e424ffc4bbc9a7f` (v2.27.1) · nhánh `claude/epic-volta-sw0cz3` (head = commit chứa tệp này; `git log -1`). PR: chưa tạo.
-- Quyền: commit/push lên nhánh trên (theo cấu hình phiên). KHÔNG: PR, merge, release, tag, ký, production. Không suy diễn thêm.
-- Working tree khi bắt đầu: sạch (chỉ `.claude-flow/` không theo dõi, không động tới).
+- Repo `saoluucvhak-pixel/HAK_XUATHANG_APP`. PR đã gộp vào `main`: #75, #76, #77, #78, #79 (CI xanh trên đúng SHA trước khi gộp). `main` tại thời điểm viết: `270de76` + đợt 6 (xem `git log`).
+- Quyền: commit/push nhánh `claude/epic-volta-sw0cz3`; PR và merge theo từng yêu cầu của chủ dự án ("CI xanh thì gộp"). KHÔNG: release, tag, ký, production.
 
 ## Baseline (trước khi sửa, SHA 3c58a63, Node 22.23.5, Linux)
 `npm run check` OK · `format:check` OK · `lint` OK · `npm test` **741/741** · smoke OK · e2e license-reset OK. Không có lỗi sẵn có phát hiện. Chưa chạy: `quality`, `release`, toàn bộ `e2e:*` còn lại, CI GitHub, mọi thứ cần Windows.
 
-## Đã làm (chi tiết ở `HAK_CONFORMANCE_REPORT.md` mục 3)
-Khóa thử sai bền · loại khỏi sao lưu/khôi phục · mốc đồng hồ giấy phép · 9 test mới · manifest/báo cáo/tiến độ. Sau thay đổi: `npm test` 750/750, lint/format/check OK, smoke + e2e (license-reset/multi/company, login-modes, roundtrip, roundtrip-cross, persist-keys + SQLite, month-backup) đạt.
+## Đã làm (chi tiết ở `HAK_CONFORMANCE_REPORT.md` mục 3, 6–10)
+Khóa đăng nhập sai bền theo tài khoản (hỏng → khóa 15 phút) · mốc đồng hồ · hết hạn chặn ghi (kể cả giữa phiên) · 3 vai trò + Quản trị bản cài + step-up (kể cả chạy ngầm) · journal nạp / gia hạn giấy phép · Mã HS 10 số · diff trường khóa khi nạp lại · mật khẩu mới tối thiểu 8 ký tự · cấu hình Google Sheet chỉ Quản trị.
+Kiểm thử cục bộ: `npm test` 787/787 · check/lint/format · `npm run quality` (gate không lỗi) · `npm run release` · smoke · 55/55 lệnh e2e của workflow CI. CI GitHub (test 18/20/22, smoke, accept-windows) xanh trên SHA của từng PR trước khi gộp.
 
 ## Quyết định đã nhận
 B1: giữ một kho, lọc theo công ty. D1: chặn ghi khi hết hạn (đã triển khai, đợt 2).
@@ -20,11 +20,10 @@ B4: làm Install Admin + 3 vai trò (đã triển khai lớp ứng dụng, đợ
 ## Blocker
 B2 không có Windows/bộ cài liền trước · B3 recovery cần protocol có mục đích đã ký (kể cả quên mật khẩu Quản trị bản cài). Chi tiết và quyết định cần chủ dự án: báo cáo mục 4.
 
-## Bước tiếp theo có thể làm ngay (độc lập với blocker)
-1. Chạy `npm run quality`, `npm run release`, toàn bộ `e2e:*` và full CI GitHub trên SHA ổn định (cần quyền chạy workflow/PR).
-2. ~~Kiểm MaHS~~ ĐÃ LÀM (đợt 4): giấy phép mới, nhập/khôi phục cấu hình, form công ty.
-3. Danh mục endpoint HAKDocs (HakDb.cs, HAKDocs.cs) ↔ quyền, test default-deny khi gọi thẳng HTTP localhost (TC-09/61).
-4. ~~Journal nạp/gia hạn giấy phép~~ ĐÃ LÀM (đợt 4). Còn: diff trường khóa trước commit, journal cho registry/DB (cần B1), crash thật trên Windows.
-5. Sau khi chủ dự án chốt B1/B4/D1: registry → auth/Install Admin → clock/expiry policy → migration → Launcher.
-
-CI run ID / artifact: chưa có (chưa push workflow chạy trên SHA cuối khi viết tệp này).
+## Còn lại (không làm được trong môi trường này hoặc cần quyết định)
+1. Lớp tin cậy HAKDocs (C#): kiểm tra vai trò / giấy phép hết hạn / token theo vai trò (TC-09, TC-61) — cần build và test trên Windows.
+2. Bộ cài: Windows sạch, nâng cấp từ bản production liền trước, NSIS `-WX` (G3, TC-08/27/28/30/64/66/70).
+3. B3: khôi phục mật khẩu bằng CapPhep cho Quản trị công ty và Quản trị bản cài — chờ giao thức có mục đích đã ký được phê duyệt.
+4. Mật khẩu: scrypt không có trong WebCrypto của trình duyệt — cần thư viện wasm được duyệt, hoặc ghi nhận ngoại lệ (giữ PBKDF2 210.000 vòng).
+5. Một kho / một tiến trình (B1 đã chọn): TC-01, 15–26, 35–38, 57–68 giữ trạng thái ngoại lệ có ghi nhận.
+6. Crash thật ở mức tiến trình / Windows cho journal; journal toàn DB; đóng giao dịch dài (OCR / import) khi giấy phép hết hạn giữa phiên.
