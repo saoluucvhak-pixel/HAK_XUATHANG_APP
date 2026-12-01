@@ -162,6 +162,8 @@ jobs:
           $perms = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList @('--selftest-native-permissions', ('"' + $permFixture + '"')) -Wait -PassThru
           Remove-Item $permFixture -Force
           if ($perms.ExitCode -ne 0) { throw 'Native permission matrix differs from JS policy' }
+          $context = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--selftest-company-context' -Wait -PassThru
+          if ($context.ExitCode -ne 0) { throw 'Native company context self-test failed' }
           # Thư mục dữ liệu thử CÓ DẤU TIẾNG VIỆT và khoảng trắng (đường dẫn UTF-8 phải mở được).
           $env:HAK_DATA_DIR = Join-Path $env:RUNNER_TEMP 'dữ liệu HAK ƯT'
           $p = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--serve' -PassThru -WindowStyle Hidden
