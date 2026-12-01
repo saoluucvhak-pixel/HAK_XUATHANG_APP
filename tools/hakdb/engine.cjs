@@ -68,6 +68,7 @@ class HakDb {
     this.db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA trusted_schema=OFF;');
     this._migrate();
     this._loadMeta();
+    this.db.prepare("INSERT OR IGNORE INTO meta(key,value) VALUES('database_id',?)").run(crypto.randomUUID());
   }
   _migrate() {
     const has = this.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='meta'").get();
