@@ -59,6 +59,9 @@ class HakDb {
     }
   }
   _open() {
+    if (!fs.existsSync(this.file) && ['-wal', '-shm', '-journal'].some((suffix) => fs.existsSync(this.file + suffix))) {
+      throw new HakDbError('io', 'Thiếu tệp DB chính nhưng còn nhật ký SQLite; cần khôi phục dữ liệu, không tạo DB mới.');
+    }
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
     this.db = new DatabaseSync(this.file);
     // Cấu hình MỖI kết nối: khóa ngoại bật, WAL + synchronous=FULL (bền khi mất điện), chờ khóa 5 s.
