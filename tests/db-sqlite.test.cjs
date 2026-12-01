@@ -546,11 +546,37 @@ test('bản portable / HTML (không có mã bảo vệ, chưa từng dùng SQLit
   ls.set('hak-storage-mode', 'sqlite');
   S._reset();
   await S.start();
-  assert.equal(calls, 1);
+  assert.equal(calls, 4);
   assert.equal(S.mode, 'blocked');
   global.fetch = oldFetch;
   global.HAK_DOCS_TOKEN = oldTok;
   ls.clear();
+});
+
+test('SQLite: thử lại trạng thái khi lỗi mạng tạm thời, không thử lại giao dịch ghi', async () => {
+  const b = await boot(true);
+  const fetch = global.fetch;
+  let probes = 0,
+    writes = 0;
+  global.fetch = async (url, options) => {
+    if (String(url).endsWith('/db/status') && ++probes <= 2) throw new TypeError('ERR_NO_BUFFER_SPACE');
+    if (String(url).endsWith('/db/tx')) {
+      writes++;
+      throw new TypeError('network error');
+    }
+    return fetch(url, options);
+  };
+  try {
+    S._reset();
+    await S.start();
+    assert.equal(probes, 3);
+    assert.equal(S.mode, 'sqlite');
+    await assert.rejects(S.call('/db/tx', { ops: [] }), { code: 'unreachable' });
+    assert.equal(writes, 1);
+  } finally {
+    global.fetch = fetch;
+    await b.close();
+  }
 });
 
 test('đọc đủ mục lục SQLite có hơn 50.000 hồ sơ', async () => {
