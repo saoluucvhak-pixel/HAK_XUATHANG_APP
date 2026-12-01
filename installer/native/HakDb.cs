@@ -229,11 +229,50 @@ class HakDb : IDisposable {
    return new Dictionary<string,object>{{"table",table},{"rev",cur}};}
   throw new HakDbException("bad-request","Thao tác không hỗ trợ: "+kind);
  }
- public List<Dictionary<string,object>> Tx(object opsObj,List<string> scope){
+ // Strict mutation path: only explicit owner mappings, within the same SQLite transaction.
+ // Audit append, broad delete and clear are deliberately unavailable until trusted actor
+ // and lifecycle policies exist. Legacy Tx remains available to existing routes only.
+ internal List<Dictionary<string,object>> TxOwned(object opsObj,string active){
+  if(String.IsNullOrWhiteSpace(active)||active!=active.Trim())throw new HakDbException("scope","Missing trusted active owner.");
+  return TxCore(opsObj,new List<string>{active},active);
+ }
+ void AssertOwnedOp(Dictionary<string,object> op,string active){
+  if(op==null)throw new HakDbException("bad-request","Invalid operation.");
+  var table=(string)op["table"];var kind=(string)op["op"];var t=Tb(table);
+  bool direct=table=="customers"||table=="archive_records"||table=="issued";
+  bool child=table=="archive_data"||table=="archive_tickets";
+  if(!direct&&!child)throw new HakDbException("scope","Table has no approved mutation owner mapping.");
+  if(kind!="put"&&kind!="del"&&kind!="guard")throw new HakDbException("scope","Operation not allowed on owned data.");
+  Dictionary<string,object> row=null,k;
+  if(kind=="put"){
+   row=D(op["row"]);if(row==null)throw new HakDbException("bad-request","Missing row.");
+   k=KeyOf(t,table,t.Pk.Where(pk=>row.ContainsKey(pk)).ToDictionary(pk=>pk,pk=>row[pk]));
+  }else{
+   if(!op.ContainsKey("key"))throw new HakDbException("scope","Owned operation requires an explicit key.");
+   k=KeyOf(t,table,op["key"]);
+  }
+  var args=KeyArgs(t,k);
+  if(direct){
+   var existing=Rows("SELECT company_id FROM "+table+" WHERE "+KeySql(t),args);
+   if(existing.Count>0&&!String.Equals(existing[0]["company_id"] as string,active,StringComparison.Ordinal))
+    throw new HakDbException("scope","Existing row has a different or unknown owner.");
+   if(kind=="put"){
+    object owner;if(!row.TryGetValue("company_id",out owner)||!String.Equals(owner as string,active,StringComparison.Ordinal))
+     throw new HakDbException("scope","New owner must match the active company.");
+   }
+  }else{
+   object parent;if(!k.TryGetValue("record_id",out parent)||!(parent is string))throw new HakDbException("scope","Missing parent identity.");
+   var owners=Rows("SELECT company_id FROM archive_records WHERE id=?",new List<object>{parent});
+   if(owners.Count!=1||!String.Equals(owners[0]["company_id"] as string,active,StringComparison.Ordinal))
+    throw new HakDbException("scope","Parent owner is outside the active company.");
+  }
+ }
+ public List<Dictionary<string,object>> Tx(object opsObj,List<string> scope){return TxCore(opsObj,scope,null);}
+ List<Dictionary<string,object>> TxCore(object opsObj,List<string> scope,string active){
   var ops=A(opsObj);if(ops==null||ops.Length==0)throw new HakDbException("bad-request","ops phải là mảng không rỗng");if(ops.Length>20000)throw new HakDbException("bad-request","Quá nhiều thao tác trong một giao dịch");
   lock(gate){
    Exec("BEGIN IMMEDIATE");var res=new List<Dictionary<string,object>>();
-   try{for(int i=0;i<ops.Length;i++){try{res.Add(OneOp(D(ops[i]),scope));}catch(HakDbException e){e.With("opIndex",i);throw;}}Exec("COMMIT");return res;}
+   try{for(int i=0;i<ops.Length;i++){try{if(active!=null)AssertOwnedOp(D(ops[i]),active);res.Add(OneOp(D(ops[i]),scope));}catch(HakDbException e){e.With("opIndex",i);throw;}}Exec("COMMIT");return res;}
    catch{try{Exec("ROLLBACK");}catch{}throw;}
   }
  }

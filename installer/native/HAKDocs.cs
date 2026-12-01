@@ -139,6 +139,15 @@ class HAKDocs {
    }
    try{db.QueryOwned(new Dictionary<string,object>{{"table","archive_records"}},null);return false;}
    catch(HakDbException e){if(e.Code!="scope")return false;}
+   Func<string,string,Dictionary<string,object>> put=(id,owner)=>new Dictionary<string,object>{{"op","put"},{"table","archive_records"},{"row",new Dictionary<string,object>{{"id",id},{"company_id",owner},{"meta","{}"}}}};
+   Func<string,string,Dictionary<string,object>> del=(table,id)=>new Dictionary<string,object>{{"op","del"},{"table",table},{"key",id}};
+   db.TxOwned(new object[]{put("A-new","A")},"A");
+   foreach(var forbidden in new object[]{put("B","A"),put("unknown","A"),put("A","B"),put("bad",null),del("archive_records","B"),del("archive_data","B"),new Dictionary<string,object>{{"op","clear"},{"table","archive_records"},{"confirm",true}},new Dictionary<string,object>{{"op","del"},{"table","archive_records"},{"where",new Dictionary<string,object>{{"company_id","A"}}}}}){
+    try{db.TxOwned(new object[]{put("rollback","A"),forbidden},"A");return false;}
+    catch(HakDbException e){if(e.Code!="scope")return false;}
+    if(Convert.ToInt64(db.QueryOwned(new Dictionary<string,object>{{"table","archive_records"},{"count",true},{"where",new Dictionary<string,object>{{"id","rollback"}}}},new List<string>{"A"})["total"])!=0)return false;
+   }
+   db.TxOwned(new object[]{del("archive_records","A-new")},"A");
    return Convert.ToInt64(db.Counts()["archive_records"])==4;
   }}finally{Directory.Delete(dir,true);}
  }
