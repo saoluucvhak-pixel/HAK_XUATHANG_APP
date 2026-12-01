@@ -320,6 +320,161 @@ class HAKDocs {
    }finally{if(File.Exists(temp))File.Delete(temp);}
   }finally{Array.Clear(raw,0,raw.Length);}
  }
+ // Login identity and role come exclusively from a validated native credential snapshot.
+ internal sealed class NativePrincipal {
+  internal readonly string Id,Username,Role;
+  internal NativePrincipal(NativeAccount a){Id=a.Id;Username=a.Username;Role=a.Role;}
+ }
+ internal sealed class NativeLoginCore {
+  readonly string file;
+  readonly LoginThrottle throttle=new LoginThrottle();
+  internal NativeLoginCore(string credentialFile){file=credentialFile;}
+  internal NativePrincipal Login(string username,string secret,out bool blocked){
+   NativePrincipal principal=null;
+   bool ok=throttle.Attempt(()=>{
+    var snapshot=ReadCredentialStore(file);
+    var name=(username??"").Trim().ToLowerInvariant();
+    var account=snapshot.Users.FirstOrDefault(u=>u.Username==name);
+    if(account==null||account.Disabled){
+     VerifyPasswordRecord(secret,"hak-dummy-salt-v1",new string('0',64),"p2",210000);
+     return false;
+    }
+    if(!VerifyPasswordRecord(secret,account.Salt,account.Hash,account.Alg,account.Iter))return false;
+    principal=new NativePrincipal(account);return true;
+   },out blocked);
+   return ok?principal:null;
+  }
+ }
+ // Isolated authenticated-session registry. No legacy /db/session route uses this registry yet.
+ internal sealed class NativeSessionRegistry {
+  sealed class Entry {internal NativePrincipal Principal;internal long Expires;}
+  readonly object gate=new object();
+  readonly Dictionary<string,Entry> sessions=new Dictionary<string,Entry>(StringComparer.Ordinal);
+  readonly Stopwatch clock=Stopwatch.StartNew();
+  readonly Func<long> elapsed;
+  const long Lifetime=8L*60*60*1000;
+  internal NativeSessionRegistry(){elapsed=()=>clock.ElapsedMilliseconds;}
+  private NativeSessionRegistry(Func<long> testClock){elapsed=testClock;}
+  void Prune(long now){foreach(var k in sessions.Where(x=>x.Value.Expires<=now).Select(x=>x.Key).ToArray())sessions.Remove(k);}
+  internal string Issue(NativePrincipal principal){
+   if(principal==null)throw new ArgumentNullException("principal");
+   lock(gate){
+    long now=elapsed();Prune(now);
+    if(sessions.Count>=256)throw new InvalidOperationException("Native session capacity exceeded.");
+    string id;do{id=NewDbSessionId();}while(sessions.ContainsKey(id));
+    sessions.Add(id,new Entry{Principal=principal,Expires=now+Lifetime});return id;
+   }
+  }
+  internal NativePrincipal Resolve(string id){
+   if(String.IsNullOrEmpty(id))return null;
+   lock(gate){Prune(elapsed());Entry e;return sessions.TryGetValue(id,out e)?e.Principal:null;}
+  }
+  internal void Close(string id){if(id!=null)lock(gate)sessions.Remove(id);}
+  internal void RevokeAccount(string accountId){
+   lock(gate){foreach(var k in sessions.Where(x=>x.Value.Principal.Id==accountId).Select(x=>x.Key).ToArray())sessions.Remove(k);}
+  }
+  internal static bool SelfTest(){
+   long now=0;var s=new NativeSessionRegistry(()=>now);
+   var a=new NativePrincipal(new NativeAccount{Id="a",Username="admin",Role="admin"});
+   var b=new NativePrincipal(new NativeAccount{Id="b",Username="viewer",Role="view"});
+   string x=s.Issue(a),y=s.Issue(b),z=s.Issue(a);
+   if(x==y||x==z||!System.Text.RegularExpressions.Regex.IsMatch(x,@"^[0-9a-f]{64}\z"))return false;
+   if(s.Resolve(x)!=a||s.Resolve(y)!=b||s.Resolve("invalid")!=null)return false;
+   s.Close(x);if(s.Resolve(x)!=null||s.Resolve(z)!=a)return false;
+   s.RevokeAccount("a");if(s.Resolve(z)!=null||s.Resolve(y)!=b)return false;
+   now=Lifetime-1;if(s.Resolve(y)!=b)return false;
+   now=Lifetime;if(s.Resolve(y)!=null)return false;
+   for(int i=0;i<256;i++)s.Issue(b);
+   try{s.Issue(b);return false;}catch(InvalidOperationException){}
+   s.RevokeAccount("b");return s.Resolve(s.Issue(a))==a;
+  }
+ }
+ // Mirror permissions.js V3.3/B4. Unknown roles and permissions deny by default.
+ // Account-mode only: single mode and installation administrator require separate trusted enrollment.
+ internal static bool NativeCan(NativePrincipal principal,string permission){
+  if(principal==null)return false;
+  string role=principal.Role;
+  if(role!="admin"&&role!="entry"&&role!="view")return false;
+  switch(permission){
+   case "report.read":return true;
+   case "biz.write":case "backup.run":return role=="admin"||role=="entry";
+   case "config.paths":case "data.restore":case "period.close":case "license.update":
+   case "users.manage":case "auth.mode":case "company.add":return role=="admin";
+   default:return false;
+  }
+ }
+ internal static bool NativeNeedsStepUp(string permission){
+  switch(permission){
+   case "config.paths":case "data.restore":case "license.update":
+   case "users.manage":case "auth.mode":case "company.add":return true;
+   default:return false;
+  }
+ }
+ static int NativePermissionSelfTest(string fixture){
+  var rows=new JavaScriptSerializer().Deserialize<Dictionary<string,object>[]>(File.ReadAllText(fixture,Encoding.UTF8));
+  if(rows==null||rows.Length==0)return 1;
+  foreach(var row in rows){
+   string role=(string)row["role"],permission=(string)row["permission"];
+   var principal=new NativePrincipal(new NativeAccount{Id="test",Username="test",Role=role});
+   if(NativeCan(principal,permission)!=(bool)row["allowed"]||NativeNeedsStepUp(permission)!=(bool)row["stepUp"])return 1;
+  }
+  return NativeCan(null,"report.read")?1:0;
+ }
+ // Strict company context for future authenticated routes. No inference from counterparties.
+ internal sealed class NativeCompanyContext {
+  readonly HashSet<string> allowed;
+  internal readonly string Active;
+  internal NativeCompanyContext(IEnumerable<string> authorized,string active){
+   if(authorized==null)throw new ArgumentNullException("authorized");
+   allowed=new HashSet<string>(StringComparer.Ordinal);
+   foreach(string id in authorized){
+    if(String.IsNullOrWhiteSpace(id)||id!=id.Trim())throw new ArgumentException("Invalid company identifier.");
+    allowed.Add(id);
+   }
+   if(String.IsNullOrWhiteSpace(active)||!allowed.Contains(active))throw new UnauthorizedAccessException("Company not authorized.");
+   Active=active;
+  }
+  internal bool CanReadOwner(string owner){return !String.IsNullOrWhiteSpace(owner)&&allowed.Contains(owner);}
+  internal bool CanWriteOwner(string owner){return CanReadOwner(owner)&&String.Equals(owner,Active,StringComparison.Ordinal);}
+  internal bool CanChangeOwner(string before,string after){return CanWriteOwner(before)&&String.Equals(before,after,StringComparison.Ordinal);}
+  internal List<string> ReadScope(bool all){return all?allowed.OrderBy(x=>x,StringComparer.Ordinal).ToList():new List<string>{Active};}
+  internal NativeCompanyContext Switch(string active){return new NativeCompanyContext(allowed,active);}
+  internal static bool SelfTest(){
+   var input=new List<string>{"A","B"};var c=new NativeCompanyContext(input,"A");input.Add("C");
+   if(!c.CanReadOwner("B")||c.CanReadOwner("C")||c.CanReadOwner(null)||c.CanReadOwner("")||c.CanReadOwner("a"))return false;
+   if(!c.CanWriteOwner("A")||c.CanWriteOwner("B")||c.CanWriteOwner(null)||c.CanChangeOwner("A","B")||!c.CanChangeOwner("A","A"))return false;
+   if(!c.ReadScope(false).SequenceEqual(new[]{"A"})||!c.ReadScope(true).SequenceEqual(new[]{"A","B"}))return false;
+   c.ReadScope(true).Add("C");if(c.CanReadOwner("C"))return false;
+   var b=c.Switch("B");if(!b.CanWriteOwner("B")||b.CanWriteOwner("A")||!c.CanWriteOwner("A"))return false;
+   try{c.Switch("C");return false;}catch(UnauthorizedAccessException){}
+   try{new NativeCompanyContext(new string[0],"A");return false;}catch(UnauthorizedAccessException){}
+   return true;
+  }
+ }
+ static int NativeLoginSelfTest(){
+  string dir=Path.Combine(Path.GetTempPath(),"hak-login-test-"+Guid.NewGuid().ToString("N"));string file=Path.Combine(dir,"accounts.bin");
+  try{
+   const string secret="synthetic-test-only",salt="abcdefghijklmnop";
+   string hash;
+   using(var kdf=new System.Security.Cryptography.Rfc2898DeriveBytes(secret,Encoding.UTF8.GetBytes(salt),210000,System.Security.Cryptography.HashAlgorithmName.SHA256))hash=PasswordHex(kdf.GetBytes(32));
+   var a=new NativeAccount{Id="a",Username="admin",Role="admin",Salt=salt,Hash=hash,Alg="p2",Iter=210000};
+   var b=new NativeAccount{Id="b",Username="viewer",Role="view",Salt=salt,Hash=hash,Alg="p2",Iter=210000};
+   var d=new NativeAccount{Id="c",Username="disabled",Role="entry",Salt=salt,Hash=hash,Alg="p2",Iter=210000,Disabled=true};
+   CreateCredentialStore(file,new CredentialSnapshot{Version=1,PrimaryId="a",Users=new List<NativeAccount>{a,b,d}});
+   var login=new NativeLoginCore(file);bool blocked;
+   var p=login.Login(" VIEWER ",secret,out blocked);
+   if(p==null||blocked||p.Id!="b"||p.Role!="view")return 1;
+   if(login.Login("disabled",secret,out blocked)!=null||blocked)return 1;
+   if(login.Login("unknown",secret,out blocked)!=null||blocked)return 1;
+   if(login.Login("admin","wrong",out blocked)!=null||blocked)return 1;
+   p=login.Login("admin",secret,out blocked);if(p==null||p.Role!="admin"||blocked)return 1;
+   for(int i=0;i<5;i++)if(login.Login("admin","wrong",out blocked)!=null||blocked)return 1;
+   if(login.Login("admin",secret,out blocked)!=null||!blocked)return 1;
+   File.Delete(file);
+   try{new NativeLoginCore(file).Login("admin",secret,out blocked);return 1;}catch(InvalidDataException){}
+   return 0;
+  }finally{if(Directory.Exists(dir))Directory.Delete(dir,true);}
+ }
  static int CredentialStoreSelfTest(){
   string dir=Path.Combine(Path.GetTempPath(),"hak-credential-test-"+Guid.NewGuid().ToString("N"));string file=Path.Combine(dir,"accounts.bin");
   try{
@@ -361,6 +516,10 @@ class HAKDocs {
   if(args.Length==1&&args[0]=="--selftest-login-throttle")return LoginThrottle.SelfTest()?0:1;
   if(args.Length==1&&args[0]=="--selftest-native-accounts")return NativeAccountsSelfTest();
   if(args.Length==1&&args[0]=="--selftest-credential-store")return CredentialStoreSelfTest();
+  if(args.Length==1&&args[0]=="--selftest-native-login")return NativeLoginSelfTest();
+  if(args.Length==1&&args[0]=="--selftest-native-sessions")return NativeSessionRegistry.SelfTest()?0:1;
+  if(args.Length==2&&args[0]=="--selftest-native-permissions")return NativePermissionSelfTest(args[1]);
+  if(args.Length==1&&args[0]=="--selftest-company-context")return NativeCompanyContext.SelfTest()?0:1;
   if(args.Length==1&&args[0]=="--setup-login")return InstallLogin.Configure(Root);
   if(args.Length>0&&args[0]=="--status"){Console.WriteLine(Json.Serialize(Status()));return 0;}
   if(args.Length>=3&&args[0]=="--ocr"){var result=Read(ParseFile(args[1]),args.Length>3?Int32.Parse(args[3]):1,args.Length>4?Int32.Parse(args[4]):0,"",args.Length>5?args[5]:"document").GetAwaiter().GetResult();File.WriteAllText(args[2],Json.Serialize(result),new UTF8Encoding(false));return 0;}
