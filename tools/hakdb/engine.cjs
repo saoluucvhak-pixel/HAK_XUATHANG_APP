@@ -62,9 +62,7 @@ class HakDb {
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
     this.db = new DatabaseSync(this.file);
     // Cấu hình MỖI kết nối: khóa ngoại bật, WAL + synchronous=FULL (bền khi mất điện), chờ khóa 5 s.
-    this.db.exec(
-      'PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA trusted_schema=OFF;'
-    );
+    this.db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA trusted_schema=OFF;');
     this._migrate();
     this._loadMeta();
   }
