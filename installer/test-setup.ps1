@@ -1,7 +1,9 @@
 param(
   [Parameter(Mandatory=$true)][string]$SetupPath,
   [string]$ExpectedVersion='2.22.2',
-  [switch]$AllowExistingInstall
+  [switch]$AllowExistingInstall,
+  [string]$PreviousSetupPath,
+  [string]$PreviousVersion
 )
 $ErrorActionPreference='Stop'
 $setup=(Resolve-Path -LiteralPath $SetupPath).Path
@@ -81,6 +83,28 @@ try {
   Verify-Install
   if((Get-FileHash -LiteralPath $sentinel).Hash -ne $hash){throw 'Reinstall changed external data'}
   'PASS uninstall/reinstall preserves data outside the application'
+  if($PreviousSetupPath){
+    # G3: nâng cấp từ BỘ CÀI PRODUCTION LIỀN TRƯỚC (đã phát hành) lên bộ cài ứng viên, trên môi trường sạch
+    if(!$PreviousVersion){throw 'PreviousVersion is required with PreviousSetupPath'}
+    $prevSetup=(Resolve-Path -LiteralPath $PreviousSetupPath).Path
+    $un2=Start-Process -FilePath (Join-Path $install 'Uninstall.exe') -ArgumentList "/S _?=$install" -WorkingDirectory $root -WindowStyle Hidden -Wait -PassThru
+    if($un2.ExitCode -ne 0){throw "Uninstall before previous-version test failed with exit $($un2.ExitCode)"}
+    $pi=Start-Process -FilePath $prevSetup -ArgumentList "/S /D=$install" -WorkingDirectory $root -WindowStyle Hidden -Wait -PassThru
+    if($pi.ExitCode -ne 0){throw "Previous production setup failed with exit $($pi.ExitCode)"}
+    if(!(Get-Content (Join-Path $install 'js\version.js') -Raw).Contains("HAK.VERSION = '$PreviousVersion'")){throw 'Previous production setup installed an unexpected version'}
+    [IO.File]::WriteAllText((Join-Path $install 'user-note.txt'),'preserve user-added files across production upgrade')
+    $beforePrev=@(Get-ChildItem -LiteralPath $root -Directory -Filter "app.previous-v$ExpectedVersion-*").Count
+    Run-Setup
+    Verify-Install
+    if((Get-Content -LiteralPath $modeFile -Raw) -notmatch '"mode":"update"'){throw 'Upgrade from previous production did not record the update mode'}
+    $prevDirs=@(Get-ChildItem -LiteralPath $root -Directory -Filter "app.previous-v$ExpectedVersion-*")
+    if($prevDirs.Count -ne ($beforePrev+1)){throw 'Upgrade from previous production did not preserve exactly one new previous installation'}
+    $kept=@($prevDirs|Where-Object { Test-Path (Join-Path $_.FullName 'user-note.txt') } | Where-Object { (Get-Content (Join-Path $_.FullName 'user-note.txt') -Raw) -eq 'preserve user-added files across production upgrade' })
+    if(!$kept){throw 'User file from the previous production installation was lost'}
+    if(!(Get-Content (Join-Path $kept[0].FullName 'js\version.js') -Raw).Contains("HAK.VERSION = '$PreviousVersion'")){throw 'Preserved previous installation is not the previous production version'}
+    if((Get-FileHash -LiteralPath $sentinel).Hash -ne $hash){throw 'Upgrade from previous production changed data outside installation'}
+    "PASS upgrade from previous production installer v$PreviousVersion to v$ExpectedVersion preserves data, user files and previous copy"
+  } else { 'SKIP upgrade from previous production installer (no previous release available)' }
 } finally {
   for($i=0;$i -lt $keys.Count;$i++){
     if($hadKeys[$i]){& reg.exe import (Join-Path $root "$i.reg") | Out-Null}

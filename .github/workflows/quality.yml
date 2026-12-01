@@ -20,6 +20,7 @@ jobs:
       - run: npm test
       - run: npm run quality
       - run: npm run release
+      - run: node tools/scan-release.cjs dist/app   # gói phát hành không chứa khóa riêng / công cụ đặt lại / khóa thử / cờ bypass; cờ khôi phục HAKR1 tắt
       - uses: actions/upload-artifact@v4
         continue-on-error: true   # hết dung lượng artifact của GitHub không được làm đỏ CI
         with:
