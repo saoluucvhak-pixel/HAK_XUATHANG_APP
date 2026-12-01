@@ -23,7 +23,6 @@ global.localStorage = {
   key: (i) => Array.from(ls.keys())[i],
 };
 if (typeof navigator === 'undefined') Object.defineProperty(global, 'navigator', { value: {}, configurable: true });
-global.document = { querySelector: () => null, querySelectorAll: () => [], getElementById: () => null, addEventListener() {} };
 const ts = (y) => Date.UTC(y, 0, 15);
 global.HAK = {
   Config: { company: () => ({ short: 'HAK' }), data: { companies: [], warehouses: [] }, custom: {} },
@@ -70,7 +69,9 @@ global.JSZip = class {
   }
 };
 const { createServer } = require('../tools/hakdb/server.cjs');
+// Không tự boot trước khi máy chủ thử nghiệm đã lắng nghe và HAK_DB_URL đã được đặt.
 require('../app/js/storage.js');
+global.document = { querySelector: () => null, querySelectorAll: () => [], getElementById: () => null, addEventListener() {} };
 require('../app/js/db.js');
 require('../app/js/db-sqlite.js');
 require('../app/js/archive.js');
@@ -146,11 +147,14 @@ function failOnce(obj, name, message) {
 test('ngắt khi chốt sổ năm (sau khi đã dọn Lưu trữ): tiếp tục đóng → đủ, không nhân đôi, chạy lại không đổi gì', async () => {
   await boot();
   const restore = failOnce(HAK.DBSqlite, 'finalizeYear', 'HAKDocs bị ngắt');
-  await assert.rejects(
-    C.closeYear(2025, () => true),
-    /HAKDocs bị ngắt/
-  );
-  restore();
+  try {
+    await assert.rejects(
+      C.closeYear(2025, () => true),
+      /HAKDocs bị ngắt/
+    );
+  } finally {
+    restore();
+  }
   let s = await snap();
   assert.deepEqual(s.ids, ['c1', 'c2', 'k1'], 'chưa chốt: hồ sơ năm còn nguyên (không mất)');
   assert.equal(s.closed.length, 1);
@@ -170,11 +174,14 @@ test('ngắt khi chốt sổ năm (sau khi đã dọn Lưu trữ): tiếp tục 
 test('ngắt khi dọn Lưu trữ (trước khi chốt): tiếp tục đóng dọn nốt Lưu trữ và sổ năm', async () => {
   await boot();
   const restore = failOnce(A, 'closeVerified', 'mất kết nối');
-  await assert.rejects(
-    C.closeYear(2025, () => true),
-    /mất kết nối/
-  );
-  restore();
+  try {
+    await assert.rejects(
+      C.closeYear(2025, () => true),
+      /mất kết nối/
+    );
+  } finally {
+    restore();
+  }
   let s = await snap();
   assert.deepEqual(s.ids, ['c1', 'c2', 'k1']);
   assert.equal(s.archive, 2, 'chưa dọn gì: cả hai hồ sơ Lưu trữ còn');
@@ -192,11 +199,14 @@ test('ngắt khi dọn Lưu trữ (trước khi chốt): tiếp tục đóng d�
 test('đóng lại cùng năm sau khi bị ngắt (không dùng "Tiếp tục"): năm không bị "đang dở" mãi', async () => {
   await boot();
   const restore = failOnce(HAK.DBSqlite, 'finalizeYear', 'HAKDocs bị ngắt');
-  await assert.rejects(
-    C.closeYear(2025, () => true),
-    /HAKDocs bị ngắt/
-  );
-  restore();
+  try {
+    await assert.rejects(
+      C.closeYear(2025, () => true),
+      /HAKDocs bị ngắt/
+    );
+  } finally {
+    restore();
+  }
   // Người dùng không thấy mục "Tiếp tục đóng năm" mà bấm "Đóng năm" lần nữa (file ZIP mới, SHA-256 khác).
   await new Promise((ok) => setTimeout(ok, 5));
   const again = await C.closeYear(2025, () => true);
