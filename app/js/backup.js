@@ -184,7 +184,8 @@
     const sha256 = {};
     for (const k of Object.keys(secStr)) {
       const h = await sha256Text(secStr[k]);
-      if (h) sha256[k] = h;
+      if (!h) throw new Error('Không có SHA-256 để tạo bản sao lưu có kiểm tra toàn vẹn.');
+      sha256[k] = h;
     }
     const manifest = {
       v: 1,
@@ -570,30 +571,25 @@
   async function verifyManifest(j) {
     if (!j || j.manifest === undefined) return 'unverified';
     const m = j.manifest;
-    if (!m || typeof m !== 'object') throw new Error('File sao lưu bị hỏng (manifest không hợp lệ).');
-    if (m.counts && typeof m.counts === 'object') {
-      const actualCounts = {
-        keys: Object.keys(j.keys || {}).length,
-        archive: (j.archive || []).length,
-        batches: (j.batches || []).length,
-        issued: (j.issued || []).length,
-        attachments: (j.attachments || []).length,
-        bklsTemplates: (j.bklsTemplates || []).length,
-      };
-      for (const k of Object.keys(actualCounts)) {
-        if (m.counts[k] !== undefined && m.counts[k] !== actualCounts[k]) {
-          throw new Error('File sao lưu bị hỏng (số lượng bản ghi không khớp).');
-        }
-      }
+    if (!m || m.v !== 1 || !m.counts || !m.sha256 || typeof m.counts !== 'object' || typeof m.sha256 !== 'object')
+      throw new Error('File sao lưu bị hỏng (manifest không hợp lệ).');
+    const actualCounts = {
+      keys: Object.keys(j.keys || {}).length,
+      archive: (j.archive || []).length,
+      batches: (j.batches || []).length,
+      issued: (j.issued || []).length,
+      attachments: (j.attachments || []).length,
+      bklsTemplates: (j.bklsTemplates || []).length,
+    };
+    for (const k of Object.keys(actualCounts)) {
+      if (m.counts[k] !== actualCounts[k]) throw new Error('File sao lưu bị hỏng (số lượng bản ghi không khớp).');
     }
-    if (m.sha256 && typeof m.sha256 === 'object') {
-      for (const k of Object.keys(m.sha256)) {
-        const val = j[k] === undefined ? (k === 'yearbook' ? null : k === 'keys' ? {} : []) : j[k];
-        const actual = await sha256Text(JSON.stringify(val));
-        if (actual && actual !== m.sha256[k]) {
-          throw new Error('File sao lưu bị hỏng (sai mã kiểm tra toàn vẹn dữ liệu).');
-        }
-      }
+    for (const k of [...Object.keys(actualCounts), 'yearbook']) {
+      if (!Object.prototype.hasOwnProperty.call(m.sha256, k) || !/^[a-f0-9]{64}$/.test(m.sha256[k]))
+        throw new Error('File sao lưu bị hỏng (thiếu mã kiểm tra toàn vẹn dữ liệu).');
+      const val = j[k] === undefined ? (k === 'yearbook' ? null : k === 'keys' ? {} : []) : j[k];
+      const actual = await sha256Text(JSON.stringify(val));
+      if (!actual || actual !== m.sha256[k]) throw new Error('File sao lưu bị hỏng (sai mã kiểm tra toàn vẹn dữ liệu).');
     }
     return 'verified';
   }
@@ -726,7 +722,13 @@
     const keepAuth = accountActive() || !!(opts && opts.keepAuth);
     let mode = opts && opts.mode === 'replace' ? 'replace' : 'merge';
     const ins = (opts && opts.parsed) || (await inspect(file)),
-      j = ins.j; // v2.7.5: .zip hoặc .json
+      j = JSON.parse(JSON.stringify(ins.j)); // snapshot preview; revalidate before any mutation
+    if (ins.legacy) {
+      if (!j || j.app !== 'hak-bienban-archive' || !Array.isArray(j.items)) throw new Error('File Lưu trữ không hợp lệ.');
+    } else {
+      validateBackup(j);
+      await verifyManifest(j);
+    }
     if (kindOf(j) === 'month') {
       // quy tắc 34: bản tháng CHỈ nhập bổ sung — không thay thế (sẽ xóa / ghi đè dữ liệu tháng khác)
       if (opts && opts.mode === 'replace')

@@ -110,3 +110,28 @@ test('L-02: bản sao lưu cũ không có manifest vẫn khôi phục được (
   await HAK.Backup.restoreFile(bufFile(legacy, 'legacy.json'), { keepAuth: false, mode: 'replace' });
   assert.deepEqual(HAK.Store.get('hak.config.v1'), { marker: 'restored-legacy' });
 });
+
+test('manifest rỗng hoặc thiếu hash không được báo verified và không ghi dữ liệu', async () => {
+  boot();
+  HAK.Store.set('hak.config.v1', { marker: 'original' });
+  const built = await HAK.Backup.buildFull();
+  for (const kind of ['empty', 'missing', 'count']) {
+    const j = JSON.parse(built.parts.join(''));
+    if (kind === 'empty') j.manifest = {};
+    if (kind === 'missing') delete j.manifest.sha256.archive;
+    if (kind === 'count') delete j.manifest.counts.keys;
+    await assert.rejects(() => HAK.Backup.restoreFile(bufFile(Buffer.from(JSON.stringify(j)), 'bad.json')), /hỏng/i);
+    assert.deepEqual(HAK.Store.get('hak.config.v1'), { marker: 'original' });
+  }
+});
+
+test('restore kiểm tra lại manifest sau preview, trước khi ghi', async () => {
+  boot();
+  HAK.Store.set('hak.config.v1', { marker: 'original' });
+  const built = await HAK.Backup.buildFull();
+  const file = bufFile(Buffer.from(built.parts.join('')), 'backup.json');
+  const parsed = await HAK.Backup.inspect(file);
+  parsed.j.keys['hak.config.v1'].marker = 'tampered';
+  await assert.rejects(() => HAK.Backup.restoreFile(file, { parsed, mode: 'replace' }), /hỏng/i);
+  assert.deepEqual(HAK.Store.get('hak.config.v1'), { marker: 'original' });
+});
