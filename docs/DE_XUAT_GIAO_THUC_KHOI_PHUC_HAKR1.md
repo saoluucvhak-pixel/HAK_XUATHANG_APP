@@ -1,6 +1,6 @@
 # Đề xuất giao thức khôi phục mật khẩu quản trị — HAKR1 (bản đề xuất, CHỜ PHÊ DUYỆT)
 
-Trạng thái: **ĐỀ XUẤT, chưa triển khai.** Phê duyệt đã nhận: mục 1 của bảng quyết định (mục 9) — *đồng ý thêm giao thức HAKR1, V4 không đổi* (chủ dự án, 2026-12-01). Các mục 2–7 **chưa được chốt**. Theo chuẩn V3.3 mục 08.1/18.3 và License V1.1 mục 08/16, chưa được sửa wire, chính sách tin cậy hay verifier cho tới khi chủ dự án phê duyệt riêng. Tài liệu này không đổi HAK4 / HAKA4 / `.haksetup`, không đổi Ed25519 / X25519 / AES-GCM, Product ID hay khóa công khai ghim, và **không phải HAK5**.
+Trạng thái: **ĐỀ XUẤT, chưa triển khai.** Phê duyệt đã nhận: mục 1 của bảng quyết định (mục 9) — *đồng ý thêm giao thức HAKR1, V4 không đổi* (chủ dự án, 2026-12-01). Mục 2 (dùng lại khóa ghim hiện tại, không thêm gốc tin cậy) và mục 3 (hạn phản hồi **15 phút**) đã được chủ dự án phê duyệt ngày 2026-12-01. Các mục 4–7 **chưa được chốt**. Theo chuẩn V3.3 mục 08.1/18.3 và License V1.1 mục 08/16, chưa được sửa wire, chính sách tin cậy hay verifier cho tới khi chủ dự án phê duyệt riêng. Tài liệu này không đổi HAK4 / HAKA4 / `.haksetup`, không đổi Ed25519 / X25519 / AES-GCM, Product ID hay khóa công khai ghim, và **không phải HAK5**.
 
 Mục tiêu: giải bài toán B3 — quên mật khẩu **Quản trị công ty** và **Quản trị bản cài**, bằng một phản hồi khôi phục có **mục đích, phạm vi, tài khoản đích, thời hạn và một-lần-dùng** được người cấp phép **ký**, thay cho việc dùng lại cặp HAKA4 + `.haksetup` kích hoạt (hiện tại, vi phạm LC-43).
 
@@ -62,7 +62,7 @@ App lưu **pending riêng theo phạm vi** (`recovery.pending`: `scope, rid, sha
 | `scope`, `product`, `machine`, `mst`, `acct` | **Sao nguyên** từ yêu cầu (ràng buộc cứng) |
 | `reqHash` | `SHA-256` của đúng chuỗi `HAKR1.…` đã nhận (liên kết với yêu cầu) |
 | `gid` | grantId 16 byte ngẫu nhiên (khóa chống phát lại) |
-| `iat`, `exp` | Giây UTC; `exp - iat` ≤ **900** (15 phút, mặc định và tối đa theo policy được duyệt) |
+| `iat`, `exp` | Giây UTC; `exp - iat` ≤ **900** (15 phút, đã được duyệt; không có mức tối đa cao hơn) |
 | `kid` | Vân tay khóa ký (SHA-256 rút gọn của khóa công khai) |
 
 `sig` = Ed25519( `"hak-recovery-v1\n"` ‖ `body_bytes` ). Miền `hak-recovery-v1` **khác** `hak-unlock-v4`, `hak-setup-v4` ⇒ không thể dùng chéo.
@@ -100,8 +100,8 @@ App lưu **pending riêng theo phạm vi** (`recovery.pending`: `scope, rid, sha
 | # | Quyết định | Đề xuất mặc định |
 |---|---|---|
 | 1 | Thêm giao thức `HAKR1/HAKRA1` (không đổi V4) | **ĐÃ PHÊ DUYỆT** (2026-12-01) |
-| 2 | Khóa ký khôi phục | Dùng lại khóa ghim hiện tại (không thêm gốc tin cậy); khóa riêng tách biệt là phương án mạnh hơn nhưng phải phân phối lại khóa công khai |
-| 3 | TTL | 15 phút, tối đa 60 phút, cấu hình bởi issuer theo policy |
+| 2 | Khóa ký khôi phục | **ĐÃ PHÊ DUYỆT** (2026-12-01): dùng lại khóa ghim hiện tại, không thêm gốc tin cậy; `kid` để xoay khóa sau này. (Khóa riêng tách biệt không áp dụng) |
+| 3 | TTL | **ĐÃ PHÊ DUYỆT** (2026-12-01): **15 phút**. Verifier từ chối phản hồi có `exp - iat` > 900 giây; mức tối đa 60 phút **không** được duyệt |
 | 4 | Quản trị bản cài cần phê duyệt hai người | Không bắt buộc (tùy chọn sau) |
 | 5 | Định danh tài khoản đích | `acct` là id nội bộ (không lộ tên đăng nhập) |
 | 6 | Chế độ "một người" (không tài khoản) | Không áp dụng khôi phục; dùng xác thực hệ điều hành (chưa hỗ trợ) |
@@ -134,6 +134,6 @@ Bộ vector vàng (golden) sinh bằng khóa thử: yêu cầu hợp lệ / ph�
 
 ## 13. Đề xuất bước tiếp theo (sau khi phê duyệt)
 
-1. Chủ dự án chốt các mục 2–7 của mục 9 (mục 1 đã duyệt); ký duyệt tài liệu này.
+1. Chủ dự án chốt các mục 4–7 của mục 9 (mục 1–3 đã duyệt); ký duyệt tài liệu này.
 2. Soạn `LICENSE_PROTOCOL_COMPATIBILITY.md` (ma trận capability từng sản phẩm) và bộ vector vàng bằng khóa thử.
 3. Triển khai issuer (tab Khôi phục) và verifier trong app theo pha mục 10, mỗi pha có test và rollback.
