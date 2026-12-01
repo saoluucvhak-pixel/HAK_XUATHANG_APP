@@ -171,6 +171,33 @@ class HAKDocs {
    manifest.sha256=new string('0',64);
    try{HakDb.ValidateManifestV2(backup,manifest,identity);return false;}catch(HakDbException e){if(e.Code!="io")return false;}
    if(!before.SequenceEqual(File.ReadAllBytes(backup)))return false;
+   // Retention regression: never remove unknown or unrelated snapshots.
+   string retention=Path.Combine(dir,"retention");Directory.CreateDirectory(retention);
+   string old=Path.Combine(retention,"HAK_SQLite_20260101-000000.db");
+   string foreign=Path.Combine(retention,"HAK_SQLite_20260102-000000.db");
+   string corrupt=Path.Combine(retention,"HAK_SQLite_20260103-000000.db");
+   string legacy=Path.Combine(retention,"HAK_SQLite_20260104-000000.db");
+   db.Backup(old);
+   using(var other=HakDb.Open(Path.Combine(dir,"foreign.db"),SchemaSqlText())){
+    if(other.Meta("database_id")==dbid)return false;
+    other.Backup(foreign);
+   }
+   File.WriteAllText(corrupt,"not a database");
+   // Unverified journal-bearing snapshot: preserve for explicit recovery.
+   using(var legacyDb=HakDb.Open(Path.Combine(dir,"legacy-source.db"),SchemaSqlText())){
+    legacyDb.Backup(legacy);
+   }
+   // Preserve the legacy fixture's journal-bearing state; it must not be opened
+   // by retention or mistaken for a verified standalone snapshot.
+   File.WriteAllText(legacy+"-journal","unverified legacy journal");
+   var preserve=new[]{foreign,corrupt,legacy,legacy+"-journal"};
+   var bytes=preserve.Select(p=>File.ReadAllBytes(p)).ToArray();
+   File.SetLastWriteTimeUtc(old,DateTime.UtcNow.AddDays(30));
+   var rotated=BackupToDir(db,new Dictionary<string,object>{{"name","HAK_SQLite_20260105-000000.db"},{"keep",1}},retention);
+   if(!File.Exists((string)rotated["path"])||File.Exists(old))return false;
+   var removed=(List<string>)rotated["removed"];
+   if(removed.Count!=1||removed[0]!=Path.GetFileName(old))return false;
+   for(int i=0;i<preserve.Length;i++)if(!File.Exists(preserve[i])||!bytes[i].SequenceEqual(File.ReadAllBytes(preserve[i])))return false;
    return Convert.ToInt64(db.Counts()["archive_records"])==4;
   }}finally{Directory.Delete(dir,true);}
  }
