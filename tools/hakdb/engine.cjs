@@ -70,7 +70,8 @@ class HakDb {
     this.db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA trusted_schema=OFF;');
     if (expected != null) {
       const has = this.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='meta'").get();
-      if (!has || this.meta('database_id') !== expected) throw new HakDbError('io', 'Danh tính DB không khớp; cần khôi phục đúng cơ sở dữ liệu.');
+      if (!has || this.meta('database_id') !== expected)
+        throw new HakDbError('io', 'Danh tính DB không khớp; cần khôi phục đúng cơ sở dữ liệu.');
     }
     this._migrate();
     this._loadMeta();
