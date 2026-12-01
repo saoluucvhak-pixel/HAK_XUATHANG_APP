@@ -1,6 +1,6 @@
 # Đề xuất giao thức khôi phục mật khẩu quản trị — HAKR1 (bản đề xuất, CHỜ PHÊ DUYỆT)
 
-Trạng thái: **ĐỀ XUẤT, chưa triển khai.** Phê duyệt đã nhận: mục 1 của bảng quyết định (mục 9) — *đồng ý thêm giao thức HAKR1, V4 không đổi* (chủ dự án, 2026-12-01). Mục 2 (dùng lại khóa ghim hiện tại, không thêm gốc tin cậy) và mục 3 (hạn phản hồi **15 phút**) đã được chủ dự án phê duyệt ngày 2026-12-01. Mục 4 (Quản trị bản cài **không** bắt buộc hai người phê duyệt) đã được duyệt ngày 2026-12-01. Mục 5 (tài khoản đích là mã nội bộ, không lộ tên đăng nhập) đã được duyệt ngày 2026-12-01. Các mục 6–7 **chưa được chốt**. Theo chuẩn V3.3 mục 08.1/18.3 và License V1.1 mục 08/16, chưa được sửa wire, chính sách tin cậy hay verifier cho tới khi chủ dự án phê duyệt riêng. Tài liệu này không đổi HAK4 / HAKA4 / `.haksetup`, không đổi Ed25519 / X25519 / AES-GCM, Product ID hay khóa công khai ghim, và **không phải HAK5**.
+Trạng thái: **ĐÃ PHÊ DUYỆT 7/7 (2026-12-01); đang triển khai theo pha (xem mục 14).** Phê duyệt đã nhận: mục 1 của bảng quyết định (mục 9) — *đồng ý thêm giao thức HAKR1, V4 không đổi* (chủ dự án, 2026-12-01). Mục 2 (dùng lại khóa ghim hiện tại, không thêm gốc tin cậy) và mục 3 (hạn phản hồi **15 phút**) đã được chủ dự án phê duyệt ngày 2026-12-01. Mục 4 (Quản trị bản cài **không** bắt buộc hai người phê duyệt) đã được duyệt ngày 2026-12-01. Mục 5 (tài khoản đích là mã nội bộ, không lộ tên đăng nhập) đã được duyệt ngày 2026-12-01. Mục 6 (chế độ một người không có khôi phục) và mục 7 (sau khôi phục chỉ đặt mật khẩu mới; hết hạn vẫn chặn ghi) đã được duyệt ngày 2026-12-01. **Cả 7 mục đã được phê duyệt.** Theo chuẩn V3.3 mục 08.1/18.3 và License V1.1 mục 08/16, chưa được sửa wire, chính sách tin cậy hay verifier cho tới khi chủ dự án phê duyệt riêng. Tài liệu này không đổi HAK4 / HAKA4 / `.haksetup`, không đổi Ed25519 / X25519 / AES-GCM, Product ID hay khóa công khai ghim, và **không phải HAK5**.
 
 Mục tiêu: giải bài toán B3 — quên mật khẩu **Quản trị công ty** và **Quản trị bản cài**, bằng một phản hồi khôi phục có **mục đích, phạm vi, tài khoản đích, thời hạn và một-lần-dùng** được người cấp phép **ký**, thay cho việc dùng lại cặp HAKA4 + `.haksetup` kích hoạt (hiện tại, vi phạm LC-43).
 
@@ -104,8 +104,8 @@ App lưu **pending riêng theo phạm vi** (`recovery.pending`: `scope, rid, sha
 | 3 | TTL | **ĐÃ PHÊ DUYỆT** (2026-12-01): **15 phút**. Verifier từ chối phản hồi có `exp - iat` > 900 giây; mức tối đa 60 phút **không** được duyệt |
 | 4 | Quản trị bản cài cần phê duyệt hai người | **ĐÃ PHÊ DUYỆT** (2026-12-01): **không bắt buộc**; quy trình một người cấp, một lần xác minh qua kênh độc lập như Quản trị công ty |
 | 5 | Định danh tài khoản đích | **ĐÃ PHÊ DUYỆT** (2026-12-01): `acct` là id nội bộ, không lộ tên đăng nhập |
-| 6 | Chế độ "một người" (không tài khoản) | Không áp dụng khôi phục; dùng xác thực hệ điều hành (chưa hỗ trợ) |
-| 7 | Phạm vi quyền sau khôi phục | Chỉ đặt mật khẩu mới; giấy phép hết hạn vẫn bị chặn ghi (D1), không gộp với gia hạn |
+| 6 | Chế độ "một người" (không tài khoản) | **ĐÃ PHÊ DUYỆT** (2026-12-01): không áp dụng khôi phục; xác thực hệ điều hành chưa hỗ trợ |
+| 7 | Phạm vi quyền sau khôi phục | **ĐÃ PHÊ DUYỆT** (2026-12-01): chỉ đặt mật khẩu mới; giấy phép hết hạn vẫn bị chặn ghi (D1), không gộp với gia hạn |
 
 ## 10. Tương thích, triển khai, hoàn tác
 
@@ -134,6 +134,17 @@ Bộ vector vàng (golden) sinh bằng khóa thử: yêu cầu hợp lệ / ph�
 
 ## 13. Đề xuất bước tiếp theo (sau khi phê duyệt)
 
-1. Chủ dự án chốt các mục 6–7 của mục 9 (mục 1–5 đã duyệt); ký duyệt tài liệu này.
+1. ~~Chủ dự án chốt mục 9~~ — đã duyệt 7/7.
 2. Soạn `LICENSE_PROTOCOL_COMPATIBILITY.md` (ma trận capability từng sản phẩm) và bộ vector vàng bằng khóa thử.
 3. Triển khai issuer (tab Khôi phục) và verifier trong app theo pha mục 10, mỗi pha có test và rollback.
+
+## 14. Tiến độ triển khai theo pha
+
+| Pha | Nội dung | Trạng thái |
+|---|---|---|
+| 0 | Phê duyệt đề xuất (7/7) | **Xong** (2026-12-01) |
+| 0b | Tài liệu tương thích `LICENSE_PROTOCOL_COMPATIBILITY.md`; bản tham chiếu `tools/hakr1-ref.cjs`; vector vàng + phủ định bằng khóa thử (`tests/fixtures/hakr1-vectors.json`, `tests/hakr1-ref.test.cjs`, 11 test) | **Xong** (2026-12-01) |
+| 1 | Issuer: tab Khôi phục trong công cụ cấp phép (cờ tắt mặc định, V4 không đổi) | Chưa làm |
+| 2 | App: verifier + sổ tiêu thụ + màn đặt mật khẩu (sau cờ capability, khóa thử trong CI) | Chưa làm |
+| 3 | E2E CapPhep ↔ app bằng khóa thử (LC-18–24, 39, 43–45; TC-49–56) | Chưa làm |
+| 4 | Bật theo từng bản phát hành, từng sản phẩm | Chưa làm |
