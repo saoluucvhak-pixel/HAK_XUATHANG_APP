@@ -4,7 +4,7 @@ $framework = Split-Path $compiler
 $metadata = Join-Path $env:WINDIR 'System32\WinMetadata'
 $output = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\app\native\HAKDocs.exe'))
 New-Item -ItemType Directory -Force -Path (Split-Path $output) | Out-Null
-$references = @('System.Windows.Forms.dll','System.Drawing.dll','System.Web.Extensions.dll', (Join-Path $framework 'System.Runtime.dll'), (Join-Path $framework 'System.Runtime.WindowsRuntime.dll'))
+$references = @('System.Windows.Forms.dll','System.Drawing.dll','System.Web.Extensions.dll','System.Security.dll', (Join-Path $framework 'System.Runtime.dll'), (Join-Path $framework 'System.Runtime.WindowsRuntime.dll'))
 foreach ($namespace in @('Foundation','Media','Data','Storage','Graphics','Globalization')) { $references += Join-Path $metadata "Windows.$namespace.winmd" }
 $compilerArgs = @('/nologo','/target:winexe','/platform:x64','/optimize+',"/out:$output")
 foreach ($reference in $references) { $compilerArgs += "/reference:$reference" }
