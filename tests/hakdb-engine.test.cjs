@@ -76,6 +76,30 @@ test('database_id ổn định qua lần mở lại, khác nhau giữa các DB v
     fs.rmSync(other, { recursive: true, force: true });
   }
 });
+test('DB đã đăng ký: từ chối tệp bị mất hoặc bị thay bằng DB khác', () => {
+  const d = tmp();
+  const other = tmp();
+  const file = path.join(d, 'hak.db');
+  try {
+    const db = open(d);
+    const expectedId = db.meta('database_id');
+    db.close();
+    const same = HakDb.open(file, { expectedId });
+    same.close();
+    fs.unlinkSync(file);
+    throwsCode(() => HakDb.open(file, { expectedId }), 'io');
+    assert.equal(fs.existsSync(file), false);
+    const second = open(other);
+    second.close();
+    fs.copyFileSync(path.join(other, 'hak.db'), file);
+    const before = sha256File(file);
+    throwsCode(() => HakDb.open(file, { expectedId }), 'io');
+    assert.equal(sha256File(file), before);
+  } finally {
+    fs.rmSync(d, { recursive: true, force: true });
+    fs.rmSync(other, { recursive: true, force: true });
+  }
+});
 test('từ chối cơ sở dữ liệu thuộc phiên bản mới hơn', () => {
   const d = tmp();
   const db = open(d);
