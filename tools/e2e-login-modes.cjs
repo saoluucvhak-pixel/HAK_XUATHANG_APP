@@ -88,6 +88,11 @@ async function main() {
       await chooseCompany(page);
       await openSettings(page);
       assert.equal(await page.locator('#usAdd').count(), 0);
+      // Khôi phục là thao tác nhạy cảm: chế độ tài khoản hỏi lại mật khẩu (step-up) trước khi chạy; xác nhận một lần cho cả khôi phục và hoàn tác.
+      await page.evaluate(() => (window.__step = HAK.Auth.requireStepUp('data.restore').then(() => 'ok')) && true);
+      await page.fill('#auStepPw', password);
+      await page.locator('#authStepUp button[type=submit]').click();
+      assert.equal(await page.evaluate(() => window.__step), 'ok');
       const protectedRestore = await page.evaluate(async (backup) => {
         const file = new File([backup], 'test.json', { type: 'application/json' });
         const result = await HAK.Backup.restoreFile(file, { keepAuth: false, mode: 'replace' });

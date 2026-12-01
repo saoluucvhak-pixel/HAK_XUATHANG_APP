@@ -9,7 +9,13 @@ const mem = new Map();
 let failWrites = false;
 global.HAK = {
   Store: {
-    get: (k, d) => (mem.has(k) ? JSON.parse(mem.get(k)) : d),
+    get: (k, d) => {
+      try {
+        return mem.has(k) ? JSON.parse(mem.get(k)) : d;
+      } catch (e) {
+        return d; // như HAK.Store.get thật: dữ liệu hỏng → giá trị mặc định
+      }
+    },
     set: (k, v) => {
       if (failWrites) return false;
       mem.set(k, JSON.stringify(v));
@@ -43,12 +49,12 @@ test('khóa tăng dần, có trần 15 phút; đồng hồ lùi không kéo dài
   const A = load();
   const now = Date.now();
   fail(A, 5);
-  const u1 = JSON.parse(mem.get(A.LOCKOUT_KEY)).until - now;
+  const u1 = JSON.parse(mem.get(A.LOCKOUT_KEY)).b['*'].until - now;
   assert.ok(u1 >= 29000 && u1 <= 31000, 'vòng 1 ≈ 30s');
   fail(A, 5);
-  const u2 = JSON.parse(mem.get(A.LOCKOUT_KEY)).until - now;
+  const u2 = JSON.parse(mem.get(A.LOCKOUT_KEY)).b['*'].until - now;
   assert.ok(u2 >= 59000 && u2 <= 61000, 'vòng 2 ≈ 60s');
-  mem.set(A.LOCKOUT_KEY, JSON.stringify({ fails: 0, rounds: 9, until: now + 10 * 86400000 })); // đồng hồ bị lùi nhiều ngày
+  mem.set(A.LOCKOUT_KEY, JSON.stringify({ v: 2, b: { '*': { fails: 0, rounds: 9, until: now + 10 * 86400000 } } })); // đồng hồ bị lùi nhiều ngày
   assert.throws(
     () => A._checkAttempts(),
     (e) => /Sai nhiều lần/.test(e.message) && +/(\d+) giây/.exec(e.message)[1] <= 900
@@ -69,4 +75,36 @@ test('khóa đăng nhập thuộc máy: không vào sao lưu và gói khôi ph�
   const src = fs.readFileSync(path.join(__dirname, '../app/js/backup.js'), 'utf8');
   assert.equal((src.match(/k !== LOCKOUT_KEY/g) || []).length, 3, 'loại khỏi sao lưu, bản chụp trước khôi phục, xóa-khi-khôi phục');
   assert.match(src, /k === LOCKOUT_KEY \|\| k === LICENSE_KEY\) continue/);
+});
+
+test('khóa riêng từng tài khoản: khóa u:a không khóa u:b; kể cả tên không tồn tại cũng có nhóm riêng', () => {
+  mem.clear();
+  const A = load();
+  for (let i = 0; i < 5; i++) assert.throws(() => A._rejected('sai', 'u:a'));
+  assert.throws(() => A._checkAttempts('u:a'), /Sai nhiều lần/);
+  assert.doesNotThrow(() => A._checkAttempts('u:b'));
+  assert.doesNotThrow(() => A._checkAttempts());
+  A._clearAttempts('u:a');
+  assert.doesNotThrow(() => A._checkAttempts('u:a'));
+  assert.deepEqual(JSON.parse(mem.get(A.LOCKOUT_KEY)).b, {}, 'xóa hết thì không còn nhóm rỗng');
+});
+test('dạng khóa phẳng cũ vẫn đọc được (nhóm *); số liệu hỏng không làm app lỗi', () => {
+  mem.clear();
+  let A = load();
+  mem.set(A.LOCKOUT_KEY, JSON.stringify({ fails: 0, rounds: 1, until: Date.now() + 20000 }));
+  assert.throws(() => A._checkAttempts(), /Sai nhiều lần/);
+  mem.set(A.LOCKOUT_KEY, JSON.stringify({ v: 2, b: { '*': { fails: 'x', until: 'y' } } }));
+  assert.doesNotThrow(() => A._checkAttempts());
+  mem.set(A.LOCKOUT_KEY, 'rác');
+  A = load();
+  assert.doesNotThrow(() => A._checkAttempts());
+});
+test('giới hạn 100 nhóm: nhóm mới vẫn ghi được, nhóm khóa lâu nhất được giữ', () => {
+  mem.clear();
+  const A = load();
+  for (let i = 0; i < 5; i++) assert.throws(() => A._rejected('sai', 'u:keep'));
+  for (let i = 0; i < 150; i++) assert.throws(() => A._rejected('sai', 'u:x' + i));
+  const b = JSON.parse(mem.get(A.LOCKOUT_KEY)).b;
+  assert.ok(Object.keys(b).length <= 100);
+  assert.ok(b['u:keep'], 'nhóm đang bị khóa được giữ');
 });

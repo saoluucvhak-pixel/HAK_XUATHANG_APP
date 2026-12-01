@@ -46,7 +46,12 @@
           const fn = obj[name];
           if (typeof fn !== 'function' || fn.__pgated) return;
           const isAsync = fn.constructor && fn.constructor.name === 'AsyncFunction';
+          const stepUp = isAsync && HAK.Permissions && HAK.Permissions.needsStepUp(perm);
           const g = function (...args) {
+            if (stepUp && HAK.Auth && HAK.Auth.requireStepUp) {
+              // Hàm async + quyền cần xác nhận lại: hỏi mật khẩu (chế độ tài khoản) trước khi chạy.
+              return HAK.Auth.requireStepUp(perm).then(() => fn.apply(this, args));
+            }
             try {
               allow(perm);
             } catch (e) {

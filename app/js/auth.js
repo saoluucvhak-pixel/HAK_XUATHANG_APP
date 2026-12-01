@@ -347,32 +347,51 @@
   const LOCKOUT_KEY = 'hak.auth.lockout.v1',
     LOCK_BASE_MS = 30000,
     LOCK_MAX_MS = 15 * 60000;
-  const readLock = () => {
+  /* Mỗi "nhóm khóa" (bucket) có bộ đếm riêng: 'u:<tên đăng nhập>' cho từng tài khoản (kể cả tên không tồn tại, để không lộ tên nào có thật),
+   * 'install' cho Quản trị bản cài, '*' cho thao tác không gắn tài khoản (khôi phục bằng giấy phép). Khóa tài khoản này không khóa tài khoản khác.
+   * Lược đồ { v: 2, b: { [nhóm]: { fails, rounds, until } } }; dạng cũ phẳng { fails, rounds, until } đọc như nhóm '*'. Tối đa 100 nhóm. */
+  const MAX_BUCKETS = 100;
+  const readAll = () => {
     const s = (HAK.Store && HAK.Store.get(LOCKOUT_KEY, null)) || {};
-    return { fails: Math.max(0, +s.fails || 0), rounds: Math.max(0, +s.rounds || 0), until: +s.until || 0 };
+    const b = s && s.v === 2 && s.b && typeof s.b === 'object' ? s.b : s && (s.fails || s.until || s.rounds) ? { '*': s } : {};
+    return b;
   };
-  const writeLock = (s) => {
-    if (HAK.Store.set(LOCKOUT_KEY, s) === false) throw new Error('Không lưu được trạng thái khóa đăng nhập; từ chối thử tiếp để an toàn.');
+  const num = (x) => (Number.isFinite(+x) ? +x : 0);
+  const readLock = (who = '*') => {
+    const s = readAll()[who] || {};
+    return { fails: Math.max(0, num(s.fails)), rounds: Math.max(0, num(s.rounds)), until: num(s.until) };
   };
-  function checkAttempts() {
-    const left = Math.min(readLock().until - Date.now(), LOCK_MAX_MS);
+  const writeLock = (s, who = '*') => {
+    const b = { ...readAll(), [who]: s };
+    if (!s.fails && !s.rounds && !s.until) delete b[who];
+    const keys = Object.keys(b);
+    if (keys.length > MAX_BUCKETS) {
+      keys.sort((x, y) => num(b[x].until) - num(b[y].until)); // bỏ nhóm cũ / ít nguy cơ nhất trước
+      keys.slice(0, keys.length - MAX_BUCKETS).forEach((k) => delete b[k]);
+    }
+    if (HAK.Store.set(LOCKOUT_KEY, { v: 2, b }) === false)
+      throw new Error('Không lưu được trạng thái khóa đăng nhập; từ chối thử tiếp để an toàn.');
+  };
+  function checkAttempts(who = '*') {
+    const left = Math.min(readLock(who).until - Date.now(), LOCK_MAX_MS);
     if (left > 0) throw new Error('Sai nhiều lần. Thử lại sau ' + Math.ceil(left / 1000) + ' giây.');
   }
-  function rejected(message) {
-    const s = readLock();
+  function rejected(message, who = '*') {
+    const s = readLock(who);
     s.fails += 1;
     if (s.fails >= 5) {
       s.until = Date.now() + Math.min(LOCK_BASE_MS * 2 ** s.rounds, LOCK_MAX_MS);
       s.rounds += 1;
       s.fails = 0;
     }
-    writeLock(s);
+    writeLock(s, who);
     throw new Error(message);
   }
-  function clearAttempts() {
-    const s = readLock();
-    if (s.fails || s.rounds || s.until) writeLock({ fails: 0, rounds: 0, until: 0 });
+  function clearAttempts(who = '*') {
+    const s = readLock(who);
+    if (s.fails || s.rounds || s.until) writeLock({ fails: 0, rounds: 0, until: 0 }, who);
   }
+  const lockOf = (name) => 'u:' + normUser(name);
   function newPassword(form) {
     const pw = form.querySelector('#auPw').value;
     const problem = pwProblem(pw);
@@ -532,15 +551,16 @@
         '<button class="btn btn-link w-100 mt-2" type="button" id="auForgot">Quên mật khẩu?</button>'
     );
     formHandler($('#authForm'), async () => {
-      checkAttempts();
+      const who = lockOf($('#auUser').value);
+      checkAttempts(who);
       const old = rawData();
       const account = loginUser(old || {}, normUser($('#auUser').value));
       const password = $('#auPw').value;
       if (!(await checkPw(account, password))) {
         $('#auPw').value = '';
-        rejected('Sai tên đăng nhập hoặc mật khẩu.');
+        rejected('Sai tên đăng nhập hoặc mật khẩu.', who);
       }
-      clearAttempts();
+      clearAttempts(who);
       if (!legacyLogin(old)) return login(account);
       const next = migratedAccount(account);
       if (isLegacy(next) && subtleHas()) await setPassword(next, password);
@@ -590,9 +610,10 @@
     }
     $('#auBack').addEventListener('click', screenLogin);
     formHandler($('#authForm'), async () => {
-      checkAttempts();
       const user = normUser($('#auUser').value),
-        account = loginUser(old, user, true);
+        who = lockOf(user);
+      checkAttempts(who);
+      const account = loginUser(old, user, true);
       const secret = $('#auCode').value,
         password = newPassword($('#authForm'));
       let valid = false;
@@ -601,13 +622,13 @@
         else if (method === 'group') valid = !(await checkReset(group.key, challenge, user, secret));
         else valid = await verifyRec(old.rec, normCode(secret));
       }
-      if (!valid) rejected('Tên đăng nhập hoặc thông tin khôi phục không đúng.');
+      if (!valid) rejected('Tên đăng nhập hoặc thông tin khôi phục không đúng.', who);
       const next = migratedAccount(account);
       await setPassword(next, password);
       const state = modeData(old, 'account', next);
       const recovery = await setRecovery(state);
       await save(old, state);
-      clearAttempts();
+      clearAttempts(who);
       screenRecovery(recovery, () => login(next));
     });
   }
@@ -785,6 +806,7 @@
   }
 
   function logout() {
+    Object.keys(stepAt).forEach((k) => delete stepAt[k]);
     sessSet(null);
     cur = null;
     loggedIn = false;
@@ -894,11 +916,58 @@
     authorize(perm);
     const info = stepUpInfo(perm);
     if (!info.kind) return true;
-    checkAttempts();
+    const who = info.kind === 'install' ? 'install' : lockOf(cur.username);
+    checkAttempts(who);
     const d = rawData();
     const rec = info.kind === 'install' ? installRec() : (d.users || []).find((u) => u.id === cur.id);
-    if (!(rec && (await checkPw(rec, password || '')))) rejected('Mật khẩu xác nhận không đúng.');
-    clearAttempts();
+    if (!(rec && (await checkPw(rec, password || '')))) rejected('Mật khẩu xác nhận không đúng.', who);
+    clearAttempts(who);
+    return true;
+  }
+  /* Hộp nhập mật khẩu xác nhận (step-up) cho thao tác nhạy cảm đang chạy ngầm (khôi phục, đổi thư mục…). Trả chuỗi hoặc null nếu hủy. */
+  function promptPassword(label) {
+    return new Promise((resolve) => {
+      const box = document.createElement('div');
+      box.className = 'auth-gate';
+      box.id = 'authStepUp';
+      box.setAttribute('role', 'dialog');
+      box.setAttribute('aria-modal', 'true');
+      box.innerHTML =
+        '<div class="auth-card"><h5 class="mb-2">Xác nhận thao tác</h5><form>' +
+        field('auStepPw', label, 'password') +
+        '<div class="auth-err text-danger small mb-2" role="status"></div>' +
+        '<button class="btn btn-primary w-100" type="submit">Xác nhận</button>' +
+        '<button class="btn btn-outline-secondary w-100 mt-2" type="button" id="auStepCancel">Hủy</button></form></div>';
+      document.body.appendChild(box);
+      const input = box.querySelector('input');
+      const done = (v) => {
+        box.remove();
+        resolve(v);
+      };
+      box.querySelector('#auStepCancel').addEventListener('click', () => done(null));
+      box.querySelector('form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        done(input.value);
+      });
+      if (input) input.focus();
+    });
+  }
+  const STEP_WINDOW = 5 * 60000; // sau khi xác nhận đúng, cùng loại thao tác không hỏi lại trong 5 phút (chỉ trong phiên này)
+  const stepAt = {};
+  /** Kiểm tra quyền, rồi (chế độ tài khoản) hỏi lại mật khẩu nếu quyền yêu cầu step-up và chưa xác nhận trong 5 phút. */
+  async function requireStepUp(perm) {
+    authorize(perm);
+    const info = stepUpInfo(perm);
+    if (!info.kind) return true;
+    if (stepAt[perm] && Date.now() - stepAt[perm] < STEP_WINDOW) return true;
+    const pw = await promptPassword(info.label);
+    if (pw === null) {
+      const e = new Error('Đã hủy xác nhận.');
+      e.code = 'OPERATION_CANCELLED';
+      throw e;
+    }
+    await stepUp(perm, pw);
+    stepAt[perm] = Date.now();
     return true;
   }
   /** Thiết lập / đổi mật khẩu Quản trị bản cài (tách khỏi tài khoản nghiệp vụ). Cần Quản trị đăng nhập + mật khẩu của họ; nếu đã có thì
@@ -907,9 +976,10 @@
     await stepUp('users.manage', adminPassword);
     const expected = rawData();
     if (expected.install) {
-      checkAttempts();
-      if (!(await checkPw(expected.install, currentInstallPassword || ''))) rejected('Mật khẩu Quản trị bản cài hiện tại không đúng.');
-      clearAttempts();
+      checkAttempts('install');
+      if (!(await checkPw(expected.install, currentInstallPassword || '')))
+        rejected('Mật khẩu Quản trị bản cài hiện tại không đúng.', 'install');
+      clearAttempts('install');
     }
     const problem = pwProblem(newPassword);
     if (problem) throw new Error(problem);
@@ -937,11 +1007,12 @@
    */
   async function manageUsers(stepPassword, op) {
     authorize('users.manage');
-    checkAttempts();
+    const who = lockOf(cur.username);
+    checkAttempts(who);
     const expected = rawData();
     const self = (expected.users || []).find((u) => u.id === cur.id);
-    if (!(self && (await checkPw(self, stepPassword)))) rejected('Mật khẩu xác nhận không đúng.');
-    clearAttempts();
+    if (!(self && (await checkPw(self, stepPassword)))) rejected('Mật khẩu xác nhận không đúng.', who);
+    clearAttempts(who);
     const users = expected.users.map((u) => ({ ...u }));
     const target = op.id ? users.find((u) => u.id === op.id) : null;
     if (op.type !== 'add' && !target) throw new Error('Không tìm thấy tài khoản.');
@@ -1164,11 +1235,12 @@
       expected = rawData();
     close.addEventListener('click', hideGate);
     formHandler(form, async () => {
-      checkAttempts();
+      const who = lockOf($('#auUser').value);
+      checkAttempts(who);
       const account = loginUser(expected, normUser($('#auUser').value));
       if (!(account && account.id === cur.id && (await checkPw(account, $('#auCurrent').value))))
-        rejected('Sai tên đăng nhập hoặc mật khẩu.');
-      clearAttempts();
+        rejected('Sai tên đăng nhập hoặc mật khẩu.', who);
+      clearAttempts(who);
       if (disable) {
         authorize('auth.mode');
         const next = modeData(expected, 'single');
@@ -1283,6 +1355,7 @@
     can,
     authorize,
     stepUp,
+    requireStepUp,
     stepUpInfo,
     setInstallAdmin,
     installConfigured: () => !!installRec(),

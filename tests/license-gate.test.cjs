@@ -90,3 +90,22 @@ test('điểm ghi nội bộ có kiểm tra: danh mục, Google Sheet, sao lưu/
       f + ' ' + fn
     );
 });
+
+test('hết hạn giữa phiên: tick báo và ghi nhật ký đúng một lần; nạp giấy phép mới thì báo lại được', async () => {
+  env(L('0401447476', NOW + 100), 'cA');
+  const toasts = [],
+    logs = [];
+  HAK.UI = { toast: (m) => toasts.push(m) };
+  HAK.Audit = { log: (e) => (logs.push(e.action), Promise.resolve()) };
+  assert.equal(HAK.LicenseGate.tick(), false);
+  HAK.Store.set('hak.license.v1', { licenses: L('0401447476', NOW - 1) }); // hết hạn trong lúc đang dùng
+  assert.equal(HAK.LicenseGate.tick(), true);
+  assert.equal(HAK.LicenseGate.tick(), true);
+  assert.equal(toasts.length, 1);
+  assert.deepEqual(logs, ['LICENSE_EXPIRED_IN_SESSION']);
+  HAK.Store.set('hak.license.v1', { licenses: L('0401447476', NOW + 99999) });
+  assert.equal(HAK.LicenseGate.tick(), false);
+  HAK.Store.set('hak.license.v1', { licenses: L('0401447476', NOW - 1) });
+  HAK.LicenseGate.tick();
+  assert.equal(toasts.length, 2);
+});

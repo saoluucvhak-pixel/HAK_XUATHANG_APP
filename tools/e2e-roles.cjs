@@ -184,6 +184,34 @@ const tryCall = (page, src) =>
   await asUser(['view1', 'mk-view1-123']);
   assert.equal(await call("await HAK.Auth.setInstallAdmin('mk-view1-123','xxxxxx')"), 'PERMISSION_DENIED');
   await asUser(ADMIN);
+  // Step-up chạy ngầm: khôi phục cần nhập lại mật khẩu (chế độ tài khoản); hủy → OPERATION_CANCELLED; sai → từ chối; đúng → chạy tiếp
+  const startRestore = () =>
+    page.evaluate(
+      () =>
+        (window.__r = HAK.Backup.restoreFile({}).then(
+          () => 'ok',
+          (e) => e.code || e.message
+        )) && true
+    );
+  await startRestore();
+  await page.locator('#authStepUp').waitFor();
+  await page.click('#auStepCancel');
+  assert.equal(await page.evaluate(() => window.__r), 'OPERATION_CANCELLED');
+  await startRestore();
+  await page.fill('#auStepPw', 'sai-mat-khau');
+  await page.locator('#authStepUp button[type=submit]').click();
+  assert.equal(await page.evaluate(() => window.__r), 'Mật khẩu xác nhận không đúng.');
+  await startRestore();
+  await page.fill('#auStepPw', ADMIN[1]);
+  await page.locator('#authStepUp button[type=submit]').click();
+  const afterStep = await page.evaluate(() => window.__r);
+  assert.ok(
+    afterStep !== 'PERMISSION_DENIED' && afterStep !== 'OPERATION_CANCELLED' && afterStep !== 'Mật khẩu xác nhận không đúng.',
+    'qua step-up: ' + afterStep
+  );
+  assert.equal(await page.locator('#authStepUp').count(), 0);
+  await startRestore(); // trong 5 phút không hỏi lại
+  assert.equal(await page.locator('#authStepUp').count(), 0);
   const eid = await page.evaluate(() => HAK.Store.get('hak.auth.v1').users.find((u) => u.username === 'entry1').id);
   assert.equal(await tryCall(page, "await HAK.Auth.manageUsers('" + ADMIN[1] + "',{type:'disable',id:'" + eid + "'})"), 'ok');
   await page.evaluate(() => HAK.Auth.logout());

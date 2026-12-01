@@ -99,7 +99,39 @@
     });
     return wrapped.slice();
   }
+  /**
+   * Giấy phép hết hạn GIỮA PHIÊN (TC-47): kiểm định kỳ; khi chuyển sang hết hạn thì báo một lần và ghi nhật ký. Từ lúc đó các hàm ghi bị chặn
+   * (mọi lần gọi sau đều kiểm tra lại); giao dịch đang chạy được để hoàn tất tại điểm an toàn của chính nó, không bị ngắt giữa chừng.
+   */
+  let seenExpired = false;
+  function tick() {
+    const s = status();
+    if (s.expired && !seenExpired) {
+      seenExpired = true;
+      if (HAK.UI && HAK.UI.toast)
+        HAK.UI.toast(
+          'Giấy phép HAK của ' +
+            (s.name || 'công ty') +
+            ' vừa hết hạn. Từ giờ chỉ xem, in, xuất báo cáo và sao lưu; việc đang lưu dở được hoàn tất. Hãy nạp giấy phép mới.',
+          'error'
+        );
+      if (HAK.Audit && HAK.Audit.log)
+        HAK.Audit.log({ action: 'LICENSE_EXPIRED_IN_SESSION', entity: 'license', id: s.tax || null, actor: 'Giấy phép HAK' }).catch(
+          () => {}
+        );
+    } else if (!s.expired) seenExpired = false; // nạp giấy phép mới / đổi công ty: báo lại được lần sau
+    return s.expired;
+  }
+  if (typeof root.setInterval === 'function' && typeof root.document !== 'undefined') root.setInterval(tick, 60000);
   install();
-  HAK.LicenseGate = { status, assertWritable, install, TARGETS, wrapped: () => wrapped.slice(), CODE };
+  HAK.LicenseGate = {
+    tick,
+    status,
+    assertWritable,
+    install,
+    TARGETS,
+    wrapped: () => wrapped.slice(),
+    CODE,
+  };
   if (typeof module === 'object' && module.exports) module.exports = HAK.LicenseGate;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -446,7 +446,7 @@
   /** Hoàn tác lần khôi phục gần nhất: trả cài đặt / danh mục về bản chụp; khóa mới do khôi phục tạo ra (không có trong bản chụp) bị gỡ. */
   async function undoRestore() {
     if (HAK.LicenseGate) HAK.LicenseGate.assertWritable(); // giấy phép hết hạn: chặn ghi (D1)
-    if (HAK.Auth && HAK.Auth.authorize) HAK.Auth.authorize('data.restore'); // quyền theo vai trò (B4)
+    if (HAK.Auth && HAK.Auth.requireStepUp) await HAK.Auth.requireStepUp('data.restore'); // quyền theo vai trò + xác nhận lại mật khẩu (B4)
     const p = HAK.Store.get(PRE_KEY, null);
     if (!p || !p.keys) throw new Error('Chưa có bản chụp trước khi khôi phục.');
     let set = 0,
@@ -722,7 +722,7 @@
    */
   async function restoreFile(file, opts) {
     if (HAK.LicenseGate) HAK.LicenseGate.assertWritable(); // giấy phép hết hạn: chặn ghi (D1)
-    if (HAK.Auth && HAK.Auth.authorize) HAK.Auth.authorize('data.restore'); // quyền theo vai trò (B4)
+    if (HAK.Auth && HAK.Auth.requireStepUp) await HAK.Auth.requireStepUp('data.restore'); // quyền theo vai trò + xác nhận lại mật khẩu (B4)
     const keepAuth = accountActive() || !!(opts && opts.keepAuth);
     let mode = opts && opts.mode === 'replace' ? 'replace' : 'merge';
     const ins = (opts && opts.parsed) || (await inspect(file)),
@@ -1019,7 +1019,7 @@
   }
   async function packApply(j) {
     if (HAK.LicenseGate) HAK.LicenseGate.assertWritable(); // giấy phép hết hạn: chặn ghi (D1)
-    if (HAK.Auth && HAK.Auth.authorize) HAK.Auth.authorize('data.restore'); // quyền theo vai trò (B4)
+    if (HAK.Auth && HAK.Auth.requireStepUp) await HAK.Auth.requireStepUp('data.restore'); // quyền theo vai trò + xác nhận lại mật khẩu (B4)
     const why = HAK.License ? HAK.License.restoreGuard((j.config || {}).companies, 'Gói cấu hình') : '';
     if (why) throw new Error(why);
     const r = { tpl: 0, cat: 0, gs: 0 };
