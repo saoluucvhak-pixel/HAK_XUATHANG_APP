@@ -41,7 +41,7 @@ Không đổi HAK4/HAKA4/.haksetup, khóa ghim, Product ID, schema DB, bộ cài
 
 - **D1 — ĐÃ QUYẾT (chặn ghi, vẫn xem/xuất/sao lưu) và ĐÃ TRIỂN KHAI** ở `license-gate.js` (mục 6).
 - **B1 — ĐÃ QUYẾT: giữ một kho, lọc theo công ty** (ngoại lệ có ghi nhận so với V3.3 §02/§05/§06: không registry/dataDir riêng/Launcher/một tiến trình một hồ sơ; TC-01, 15–26, 35–38, 57–68 giữ trạng thái N/A-theo-quyết-định, không phải PASS). Bù bằng guard trong kiến trúc hiện tại (mục 6).
-- **B3** Giao thức recovery có xác thực mục đích (HAK5-lite/capability) — cần phê duyệt riêng, issuer và verifier cùng nâng.
+- **B3** Giao thức recovery có xác thực mục đích — **đề xuất HAKR1 đã được phê duyệt 7/7 (2026-12-01)**: `docs/DE_XUAT_GIAO_THUC_KHOI_PHUC_HAKR1.md` (không đổi V4, không phải HAK5). Pha 0b xong: bản tham chiếu `tools/hakr1-ref.cjs`, vector vàng `tests/fixtures/hakr1-vectors.json`, `tests/hakr1-ref.test.cjs` (11 test), `LICENSE_PROTOCOL_COMPATIBILITY.md`. Pha 1–3 xong (đợt 7, mục 11): TC-49–56 chuyển từ BLOCKED sang kiểm được bằng khóa thử; cờ capability TẮT mặc định.
 - **B4 — ĐÃ QUYẾT và ĐÃ TRIỂN KHAI một phần** (mục 7).
 - Mật khẩu tài khoản: tối thiểu 8 ký tự cho mật khẩu MỚI (đợt 6; mật khẩu cũ vẫn đăng nhập được). scrypt không có trong WebCrypto của trình duyệt nên giữ PBKDF2 210.000 vòng — ngoại lệ ghi nhận, cần thư viện wasm được duyệt nếu muốn đổi. Nâng cấp tương thích ngược được (rehash khi đăng nhập) — làm được sau khi được đồng ý đổi chính sách mật khẩu.
 
@@ -104,3 +104,24 @@ Lockout/clock là mốc **cục bộ trên máy**, người có quyền OS/trìn
 - **Nhật ký giấy phép chỉ phát sau commit**: giao dịch bị hoàn tác không còn để lại dòng `LICENSE_COMPANY_*` sai sự thật; lỗi nhật ký sau commit không làm hỏng giao dịch (`tests/license-journal.test.cjs`, 10).
 - **Tài liệu:** `DATABASE_MIGRATION.md` (chỉ mục di trú / giao dịch / rollback), `HAK_PROGRESS.md` cập nhật checkpoint 3.
 - **Đã chạy thêm:** `npm run quality`, `npm run release`, 55/55 lệnh e2e của workflow CI (trước đó chưa chạy hai lệnh đầu).
+
+## 11. Cập nhật đợt 7 (HAKR1 pha 1–3: issuer, verifier trong app, E2E)
+
+- **App** (`recovery.js`, `auth.js`, `util.js`, `license.js ensureMachine`): yêu cầu `HAKR1` theo phạm vi (công ty: chọn MST có giấy phép + Quản trị đích; bản cài), pending riêng mỗi phạm vi (thay yêu cầu cũ), xác minh 8 bước, xác minh lại ngay trước ghi, **một lần ghi có kiểm tra phiên bản** gồm: mật khẩu mới + `gid` vào sổ tiêu thụ + bỏ pending + đổi `stamp` (thu hồi phiên cũ); xóa khóa đăng nhập của tài khoản đích; nhật ký `RECOVERY_REQUESTED` / `RECOVERY_REJECTED` / `AUTH_RESET`; khóa thử sai riêng cho nhóm `rec`. Chế độ một người: không có khôi phục. Cờ `HAK_RECOVERY_V1` mặc định tắt.
+- **Issuer** (`tools/HAK-CapPhep-MoiApp.html`): mục khôi phục tách biệt, V4 không đổi (`e2e-license-html` vẫn đạt).
+- **Test:** `tests/recovery-parity.test.cjs` (3: bản trong app ≡ bản tham chiếu trên 26 ca), `tools/e2e-recovery.cjs` (IndexedDB + SQLite), `tools/e2e-recovery-html.cjs`.
+
+| TC / LC | Trạng thái | Bằng chứng |
+|---|---|---|
+| TC-49 (admin công ty reset, mật khẩu cũ không cần) | **PASS (khóa thử)** | e2e-recovery bước 1: dữ liệu, vai trò, tài khoản, giấy phép nguyên vẹn; đăng nhập lại bằng mật khẩu mới, cũ bị từ chối |
+| TC-50 (quản trị bản cài, không cấp quyền nghiệp vụ) | **PASS (khóa thử)** | e2e-recovery bước 4: chỉ đổi mật khẩu bản cài; không đụng users / giấy phép |
+| TC-51 (sai product / máy / yêu cầu / tài khoản / phạm vi) | **PASS (khóa thử)** | recovery-parity + e2e-recovery bước 3 |
+| TC-52 (hết hạn, giả mạo, phát lại) | **PASS (khóa thử)** | e2e-recovery bước 1–2, recovery-parity |
+| TC-53 (hủy / crash khi đặt mật khẩu) | **PARTIAL** | Hủy / mật khẩu yếu trước commit giữ nguyên, phản hồi dùng lại được (e2e); crash giữa ghi dựa vào CAS một lần ghi, chưa chạy crash tiến trình thật |
+| TC-54 (reset khi lockout / hết hạn license) | **PARTIAL** | Khôi phục không phụ thuộc giấy phép còn hạn; D1 vẫn chặn ghi nghiệp vụ; chưa có test riêng "hết hạn + khôi phục" |
+| TC-55 (thu hồi phiên đích, giữ tài khoản khác) | **PASS (một phần)** | `stamp` đổi; tài khoản khác không đổi (e2e kiểm số lượng / vai trò) |
+| TC-56 / LC-39 (E2E với công cụ cấp phép chính thức) | **PASS (khóa thử)** | `e2e-recovery-html`: CHÍNH HTML cấp, app xác minh bằng khóa công khai của HTML |
+| LC-18/19/20/21/23/43/44/45/47/48 | **PASS (khóa thử)** | recovery-parity, e2e-recovery(-html): phạm vi, chéo hai chiều, replay, đồng thời, V4 không đổi, đồng hồ bất thường |
+| LC-22 (crash / hủy reset) | PARTIAL | như TC-53 |
+
+**Còn lại:** bật cờ cho bản phát hành (pha 4) cần khóa ghim thật và quyết định phát hành; các sản phẩm khác (repo khác) tự triển khai; crash tiến trình thật / Windows; HAKDocs.

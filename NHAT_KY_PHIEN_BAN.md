@@ -9,6 +9,7 @@
 - **Mã HS đúng 10 chữ số:** giấy phép mới thiếu hoặc sai Mã HS bị từ chối trước khi đụng dữ liệu; nhập / khôi phục cấu hình có Mã HS công ty sai bị từ chối.
 - **Khóa đăng nhập theo từng tài khoản** (khóa tài khoản này không khóa tài khoản khác); **nhập lại mật khẩu** khi khôi phục, nhập gói hoặc đổi thư mục lưu (chế độ tài khoản, 5 phút không hỏi lại); **nạp lại giấy phép** hiện các trường công ty sẽ đổi và phải tích xác nhận; **giấy phép hết hạn giữa phiên** được báo một lần và chặn ghi từ lúc đó.
 - **Mật khẩu mới tối thiểu 8 ký tự** (mật khẩu đang dùng vẫn đăng nhập được). **Dữ liệu khóa đăng nhập hỏng** thì tạm khóa 15 phút thay vì bỏ qua. **Cấu hình Google Sheet** chỉ Quản trị sửa được. Nhật ký "đã đổi theo giấy phép" chỉ ghi sau khi giao dịch hoàn tất.
+- **Khôi phục mật khẩu quản trị bằng CapPhep (HAKR1) — chưa bật mặc định:** Quản trị công ty và Quản trị bản cài có đường khôi phục riêng bằng mã phản hồi do người cấp phép ký, hiệu lực 15 phút, dùng một lần; không dùng được mã kích hoạt. Công cụ HTML cấp phép có thêm mục "Khôi phục mật khẩu quản trị (HAKR1)". Tính năng nằm sau cờ tắt cho tới khi bản phát hành bật.
 - Thêm `HAK_IMPLEMENTATION_MANIFEST.json`, `HAK_CONFORMANCE_REPORT.md`, `HAK_PROGRESS.md` (ma trận đối chiếu chuẩn, blocker, quyết định cần chủ dự án).
 
 ## v2.27.1 — Sửa bộ cài bị treo ở bước dừng HAKDocs

@@ -20,6 +20,7 @@ jobs:
       - run: npm test
       - run: npm run quality
       - run: npm run release
+      - run: node tools/scan-release.cjs dist/app   # gói phát hành không chứa khóa riêng / công cụ đặt lại / khóa thử / cờ bypass; cờ khôi phục HAKR1 tắt
       - uses: actions/upload-artifact@v4
         continue-on-error: true   # hết dung lượng artifact của GitHub không được làm đỏ CI
         with:
@@ -86,6 +87,9 @@ jobs:
       - run: node tools/e2e-sqlite.cjs tools/e2e-license-expiry.cjs
       - run: node tools/e2e-roles.cjs   # vai trò admin/entry/view, step-up, Quản trị bản cài, phiên mất quyền khi vai trò đổi
       - run: node tools/e2e-sqlite.cjs tools/e2e-roles.cjs
+      - run: node tools/e2e-recovery.cjs   # HAKR1: khôi phục mật khẩu quản trị (công ty + bản cài), phát lại, chéo phạm vi, hết hạn, cờ tắt
+      - run: node tools/e2e-sqlite.cjs tools/e2e-recovery.cjs
+      - run: node tools/e2e-recovery-html.cjs   # HAKR1: công cụ HTML cấp phép cấp phản hồi khôi phục, app xác minh bằng khóa công khai của HTML
       - run: npm run e2e:import-warn   # nhập tờ khai / khai bổ sung từ Excel: ô dạng ngoặc "(1.200)" được cảnh báo (quy tắc 28), nhập lại không trùng
       - run: node tools/e2e-sqlite.cjs tools/e2e-import-warn.cjs
       - run: npm run e2e:import-hostile   # bản sao lưu độc (XSS trong meta hồ sơ, chứng từ, đợt Excel; khóa lạ; cấu hình hỏng): không kích hoạt script, không ghi khóa lạ

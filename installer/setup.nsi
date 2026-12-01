@@ -17,6 +17,7 @@ VIAddVersionKey "ProductName" "HAK - Quan ly xuat hang"
 VIAddVersionKey "CompanyName" "HAK Group"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "FileDescription" "HAK Quan ly xuat hang Setup"
+VIAddVersionKey "LegalCopyright" "HAK Group"
 
 ; Cai theo tung nguoi dung (khong can quyen Admin), duong dan CO DINH de
 ; du lieu da luu trong trinh duyet (localStorage gan voi duong dan file)

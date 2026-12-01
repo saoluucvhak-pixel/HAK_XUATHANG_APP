@@ -85,23 +85,53 @@ jobs:
           # KHÔNG đóng mã bảo vệ sinh trong CI vào bộ cài: mỗi máy tự sinh mã riêng ở lần chạy đầu
           Set-Content -Path installer/app/native/hakdocs-token.js -Value "window.HAK_DOCS_TOKEN='';" -Encoding ascii
           Copy-Item installer/icon/app.ico installer/app/app.ico
-          Remove-Item installer/app/MoKhoa_1Lan*.html, installer/app/XoaSach_DuLieu*.html -ErrorAction SilentlyContinue
+          Remove-Item installer/app/MoKhoa_1Lan*.html, installer/app/XoaSach_DuLieu*.html, installer/app/.hakquality.json -ErrorAction SilentlyContinue   # đúng các tệp setup.nsi loại khỏi bộ cài, để quét phản ánh nội dung được phát hành
+          # Quét gói trước khi đóng: không khóa riêng, công cụ đặt lại, khóa thử, cờ bypass; cờ khôi phục HAKR1 phải TẮT
+          node tools/scan-release.cjs installer/app
+          if ($LASTEXITCODE -ne 0) { throw 'Release scan failed' }
           $ver = (Select-String -Path installer/setup.nsi -Pattern '!define VERSION "([^"]+)"').Matches[0].Groups[1].Value
           "VERSION=$ver" | Out-File -FilePath $env:GITHUB_ENV -Append
           $mk = @("${env:ProgramFiles(x86)}\NSIS\makensis.exe", "$env:ProgramFiles\NSIS\makensis.exe", "C:\ProgramData\chocolatey\lib\nsis\tools\makensis.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
           if (-not $mk) { $cmd = Get-Command makensis -ErrorAction SilentlyContinue; if ($cmd) { $mk = $cmd.Source } }
           if (-not $mk) { Get-ChildItem 'C:\Program Files*' -Filter makensis.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 3 | ForEach-Object { Write-Host "found: $($_.FullName)" }; throw 'makensis.exe not found' }
           Write-Host "makensis: $mk"
-          & $mk /DVERSION=$ver installer/setup.nsi
+          & $mk /WX /DVERSION=$ver installer/setup.nsi   # -WX: cảnh báo NSIS cũng là lỗi (chuẩn V3.3 TC-27)
           if ($LASTEXITCODE -ne 0) { throw 'makensis failed' }
           Move-Item installer/HAK_QuanLyXuatHang_Setup.exe "HAK_QuanLyXuatHang_Setup_v$ver.exe"
           Get-FileHash "HAK_QuanLyXuatHang_Setup_v$ver.exe" -Algorithm SHA256 | Format-List
           "SETUP=HAK_QuanLyXuatHang_Setup_v$ver.exe" | Out-File -FilePath $env:GITHUB_ENV -Append
           "SHA256=$((Get-FileHash "HAK_QuanLyXuatHang_Setup_v$ver.exe" -Algorithm SHA256).Hash.ToLower())" | Out-File -FilePath $env:GITHUB_ENV -Append   # ghi vào ghi chú phát hành để đối chiếu toàn vẹn file tải về
+      - name: Fetch previous production installer (for upgrade acceptance)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Bộ cài production liền trước = bản phát hành mới nhất có số phiên bản KHÁC bản đang dựng và có tệp cài đính kèm.
+          $found = $false
+          $rels = gh release list --repo "$env:GITHUB_REPOSITORY" --limit 20 --json tagName,isDraft,isPrerelease | ConvertFrom-Json
+          foreach ($r in $rels) {
+            if ($r.isDraft -or $r.isPrerelease -or $r.tagName -eq "v$env:VERSION") { continue }
+            Remove-Item -Recurse -Force prev -ErrorAction SilentlyContinue
+            gh release download $r.tagName --repo "$env:GITHUB_REPOSITORY" --pattern 'HAK_QuanLyXuatHang_Setup_v*.exe' --dir prev 2>$null
+            $f = Get-ChildItem prev -Filter 'HAK_QuanLyXuatHang_Setup_v*.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($f) {
+              "PREV_SETUP=$($f.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
+              "PREV_VERSION=$($r.tagName.TrimStart('v'))" | Out-File -FilePath $env:GITHUB_ENV -Append
+              Write-Host "Previous production installer: $($r.tagName) -> $($f.Name)"
+              $found = $true
+              break
+            }
+          }
+          if (-not $found) { Write-Host 'No previous production installer found: upgrade-from-production acceptance will be SKIPPED' }
+          $global:LASTEXITCODE = 0
       - name: Accept install, upgrade, failure and uninstall of this setup
         shell: pwsh
         run: |
-          & ./installer/test-setup.ps1 -SetupPath "$env:SETUP" -ExpectedVersion "$env:VERSION"
+          if ($env:PREV_SETUP) {
+            & ./installer/test-setup.ps1 -SetupPath "$env:SETUP" -ExpectedVersion "$env:VERSION" -PreviousSetupPath "$env:PREV_SETUP" -PreviousVersion "$env:PREV_VERSION"
+          } else {
+            & ./installer/test-setup.ps1 -SetupPath "$env:SETUP" -ExpectedVersion "$env:VERSION"
+          }
       - uses: actions/upload-artifact@v4
         continue-on-error: true   # hết dung lượng artifact của GitHub không được chặn việc đăng bản phát hành (file cài đặt vẫn đính kèm ở Release)
         with:

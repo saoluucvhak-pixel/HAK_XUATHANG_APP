@@ -23,7 +23,7 @@ B2 không có Windows/bộ cài liền trước · B3 recovery cần protocol c�
 ## Còn lại (không làm được trong môi trường này hoặc cần quyết định)
 1. Lớp tin cậy HAKDocs (C#): kiểm tra vai trò / giấy phép hết hạn / token theo vai trò (TC-09, TC-61) — cần build và test trên Windows.
 2. Bộ cài: Windows sạch, nâng cấp từ bản production liền trước, NSIS `-WX` (G3, TC-08/27/28/30/64/66/70).
-3. B3: khôi phục mật khẩu bằng CapPhep cho Quản trị công ty và Quản trị bản cài — chờ giao thức có mục đích đã ký được phê duyệt.
+3. B3: khôi phục mật khẩu bằng CapPhep — HAKR1 đã duyệt 7/7 và triển khai pha 0b–3 (issuer HTML, verifier trong app, E2E bằng khóa thử), cờ `HAK_RECOVERY_V1` TẮT mặc định. Còn pha 4: bật theo bản phát hành (cần khóa ghim thật + quyết định phát hành); các sản phẩm khác làm ở repo riêng.
 4. Mật khẩu: scrypt không có trong WebCrypto của trình duyệt — cần thư viện wasm được duyệt, hoặc ghi nhận ngoại lệ (giữ PBKDF2 210.000 vòng).
 5. Một kho / một tiến trình (B1 đã chọn): TC-01, 15–26, 35–38, 57–68 giữ trạng thái ngoại lệ có ghi nhận.
 6. Crash thật ở mức tiến trình / Windows cho journal; journal toàn DB; đóng giao dịch dài (OCR / import) khi giấy phép hết hạn giữa phiên.
