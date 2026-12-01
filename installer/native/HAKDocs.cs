@@ -148,6 +148,16 @@ class HAKDocs {
     if(Convert.ToInt64(db.QueryOwned(new Dictionary<string,object>{{"table","archive_records"},{"count",true},{"where",new Dictionary<string,object>{{"id","rollback"}}}},new List<string>{"A"})["total"])!=0)return false;
    }
    db.TxOwned(new object[]{del("archive_records","A-new")},"A");
+   string backup=Path.Combine(dir,"snapshot.db");
+   File.WriteAllText(backup+".part","unrelated staging");
+   var saved=db.Backup(backup);string dbid=db.Meta("database_id");
+   if((string)saved["databaseId"]!=dbid||File.ReadAllText(backup+".part")!="unrelated staging")return false;
+   byte[] before=File.ReadAllBytes(backup);
+   if(HakDb.InspectSnapshot(backup,dbid)!=dbid||!before.SequenceEqual(File.ReadAllBytes(backup)))return false;
+   try{HakDb.InspectSnapshot(backup,Guid.NewGuid().ToString("D"));return false;}catch(HakDbException){}
+   if(!before.SequenceEqual(File.ReadAllBytes(backup)))return false;
+   try{db.Backup(backup);return false;}catch(HakDbException e){if(e.Code!="bad-request")return false;}
+   if(!before.SequenceEqual(File.ReadAllBytes(backup)))return false;
    return Convert.ToInt64(db.Counts()["archive_records"])==4;
   }}finally{Directory.Delete(dir,true);}
  }
@@ -169,7 +179,7 @@ class HAKDocs {
   try{r=db.Backup(dest);}
   catch(HakDbException e){if(e.Code=="bad-request")throw;throw new HakDbException("io",(e.Message.IndexOf("disk",StringComparison.OrdinalIgnoreCase)>=0||e.Message.IndexOf("full",StringComparison.OrdinalIgnoreCase)>=0)?"Ổ đĩa đầy, không ghi được bản sao lưu. Giải phóng dung lượng hoặc chọn ổ khác.":"Không ghi được bản sao lưu ("+FsReason(e)+").");}
   string integrity="ok";
-  try{using(var chk=HakDb.Open(dest,SchemaSqlText())){var c=chk.Check();if(!(bool)c["ok"])integrity="không đạt";}}catch(Exception e){integrity="không mở được: "+HidePaths(e.Message);}
+  try{HakDb.InspectSnapshot(dest,(string)r["databaseId"]);}catch(Exception e){integrity="không mở được: "+HidePaths(e.Message);}
   if(integrity!="ok"){try{File.Delete(dest);}catch{}throw new HakDbException("io","Bản sao lưu vừa ghi không đạt kiểm tra toàn vẹn ("+integrity+"), đã xóa bản đó. Dữ liệu gốc không bị ảnh hưởng.");}
   var removed=new List<string>();int keep=0;try{keep=Convert.ToInt32(Get(data,"keep",0));}catch{keep=0;}
   if(keep>=1){var mine=new List<FileInfo>();foreach(var f in Directory.GetFiles(root)){var n=Path.GetFileName(f);if(AutoBackupName.IsMatch(n)&&!String.Equals(n,Path.GetFileName(dest),StringComparison.OrdinalIgnoreCase))mine.Add(new FileInfo(f));}

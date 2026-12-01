@@ -15,7 +15,7 @@ class HakDbException : Exception {
 }
 static class Sqlite {
  const string Dll="winsqlite3.dll";
- public const int OK=0,ROW=100,DONE=101,OPEN_READWRITE=2,OPEN_CREATE=4,TRANSIENT=-1;
+ public const int OK=0,ROW=100,DONE=101,OPEN_READONLY=1,OPEN_READWRITE=2,OPEN_CREATE=4,TRANSIENT=-1;
  [DllImport(Dll,CallingConvention=CallingConvention.Cdecl)] public static extern int sqlite3_open_v2(byte[] file,out IntPtr db,int flags,IntPtr vfs);
  [DllImport(Dll,CallingConvention=CallingConvention.Cdecl)] public static extern int sqlite3_close_v2(IntPtr db);
  [DllImport(Dll,CallingConvention=CallingConvention.Cdecl)] public static extern int sqlite3_prepare_v2(IntPtr db,byte[] sql,int n,out IntPtr stmt,IntPtr tail);
@@ -329,15 +329,47 @@ class HakDb : IDisposable {
  public Dictionary<string,object> Check(){lock(gate){
   var ic=Rows("PRAGMA integrity_check",new List<object>()).Select(r=>Convert.ToString(r.Values.First())).ToList();var fk=Rows("PRAGMA foreign_key_check",new List<object>());
   return new Dictionary<string,object>{{"ok",ic.Count==1&&ic[0]=="ok"&&fk.Count==0},{"integrity",ic},{"foreignKeys",fk},{"schema",SchemaVersion()}};}}
- /* Bản sao nhất quán: VACUUM INTO tệp .part rồi đổi tên; đích phải CHƯA tồn tại. */
+ // Read-only preflight for a standalone snapshot; never runs migration or creates
+ // identity metadata. A WAL/journal-bearing input needs a separate recovery path.
+ internal static string InspectSnapshot(string file,string expectedId){
+  Guid parsed;
+  if(!Guid.TryParseExact(expectedId,"D",out parsed))throw new HakDbException("io","Invalid expected database identity.");
+  if(!System.IO.File.Exists(file)||new[]{"-wal","-shm","-journal"}.Any(s=>System.IO.File.Exists(file+s)))
+   throw new HakDbException("io","Missing or non-standalone database snapshot.");
+  using(var h=new HakDb()){
+   h.File=file;
+   if(Sqlite.sqlite3_open_v2(Sqlite.U8(file),out h.db,Sqlite.OPEN_READONLY,IntPtr.Zero)!=Sqlite.OK)
+    throw new HakDbException("io","Cannot open snapshot read-only.");
+   h.Exec("PRAGMA trusted_schema=OFF");h.Exec("PRAGMA query_only=ON");
+   if(h.Meta("schema_version")!=Latest.ToString()||h.Meta("database_id")!=expectedId)
+    throw new HakDbException("io","Snapshot schema or database identity mismatch.");
+   var integrity=h.Rows("PRAGMA integrity_check",new List<object>());
+   if(integrity.Count!=1||Convert.ToString(integrity[0].Values.First())!="ok"||h.Rows("PRAGMA foreign_key_check",new List<object>()).Count!=0)
+    throw new HakDbException("io","Snapshot integrity failed.");
+   return expectedId;
+  }
+ }
+ /* Bản sao nhất quán: VACUUM INTO, kiểm tra chỉ đọc, flush và công bố không ghi đè. */
  public Dictionary<string,object> Backup(string dest){
   if(System.IO.File.Exists(dest))throw new HakDbException("bad-request","Tệp đích đã tồn tại: "+dest);
-  Directory.CreateDirectory(Path.GetDirectoryName(dest));var tmp=dest+".part";
-  lock(gate){try{if(System.IO.File.Exists(tmp))System.IO.File.Delete(tmp);Run("VACUUM INTO ?",new List<object>{tmp});System.IO.File.Move(tmp,dest);}
-   catch(HakDbException){try{System.IO.File.Delete(tmp);}catch{}throw;}
-   catch(Exception e){try{System.IO.File.Delete(tmp);}catch{}throw new HakDbException("io","Sao lưu thất bại: "+e.Message);}}
-  string sha;using(var s=System.IO.File.OpenRead(dest))using(var h=SHA256.Create())sha=BitConverter.ToString(h.ComputeHash(s)).Replace("-","").ToLowerInvariant();
-  return new Dictionary<string,object>{{"path",dest},{"sha256",sha},{"size",new FileInfo(dest).Length},{"schema",SchemaVersion()}};
+  Directory.CreateDirectory(Path.GetDirectoryName(dest));
+  // A private staging directory avoids deleting another operation's .part.
+  var stage=Path.Combine(Path.GetDirectoryName(dest),".hak-backup-"+Guid.NewGuid().ToString("N"));
+  Directory.CreateDirectory(stage);var tmp=Path.Combine(stage,"snapshot.db");
+  lock(gate){try{
+   string id=Meta("database_id");
+   Run("VACUUM INTO ?",new List<object>{tmp});
+   InspectSnapshot(tmp,id);
+   string sha;long size;
+   using(var s=new FileStream(tmp,FileMode.Open,FileAccess.ReadWrite,FileShare.None)){
+    s.Flush(true);size=s.Length;using(var h=SHA256.Create())sha=BitConverter.ToString(h.ComputeHash(s)).Replace("-","").ToLowerInvariant();
+   }
+   System.IO.File.Move(tmp,dest);
+   return new Dictionary<string,object>{{"path",dest},{"sha256",sha},{"size",size},{"schema",SchemaVersion()},{"databaseId",id}};
+  }catch(HakDbException){throw;}
+   catch(Exception e){throw new HakDbException("io","Sao lưu thất bại: "+e.Message);}
+   finally{try{Directory.Delete(stage,true);}catch{}}
+  }
  }
  public void Dispose(){lock(gate){if(db!=IntPtr.Zero){Sqlite.sqlite3_close_v2(db);db=IntPtr.Zero;}}}
 }
