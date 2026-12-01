@@ -420,6 +420,37 @@ class HAKDocs {
   }
   return NativeCan(null,"report.read")?1:0;
  }
+ // Strict company context for future authenticated routes. No inference from counterparties.
+ internal sealed class NativeCompanyContext {
+  readonly HashSet<string> allowed;
+  internal readonly string Active;
+  internal NativeCompanyContext(IEnumerable<string> authorized,string active){
+   if(authorized==null)throw new ArgumentNullException("authorized");
+   allowed=new HashSet<string>(StringComparer.Ordinal);
+   foreach(string id in authorized){
+    if(String.IsNullOrWhiteSpace(id)||id!=id.Trim())throw new ArgumentException("Invalid company identifier.");
+    allowed.Add(id);
+   }
+   if(String.IsNullOrWhiteSpace(active)||!allowed.Contains(active))throw new UnauthorizedAccessException("Company not authorized.");
+   Active=active;
+  }
+  internal bool CanReadOwner(string owner){return !String.IsNullOrWhiteSpace(owner)&&allowed.Contains(owner);}
+  internal bool CanWriteOwner(string owner){return CanReadOwner(owner)&&String.Equals(owner,Active,StringComparison.Ordinal);}
+  internal bool CanChangeOwner(string before,string after){return CanWriteOwner(before)&&String.Equals(before,after,StringComparison.Ordinal);}
+  internal List<string> ReadScope(bool all){return all?allowed.OrderBy(x=>x,StringComparer.Ordinal).ToList():new List<string>{Active};}
+  internal NativeCompanyContext Switch(string active){return new NativeCompanyContext(allowed,active);}
+  internal static bool SelfTest(){
+   var input=new List<string>{"A","B"};var c=new NativeCompanyContext(input,"A");input.Add("C");
+   if(!c.CanReadOwner("B")||c.CanReadOwner("C")||c.CanReadOwner(null)||c.CanReadOwner("")||c.CanReadOwner("a"))return false;
+   if(!c.CanWriteOwner("A")||c.CanWriteOwner("B")||c.CanWriteOwner(null)||c.CanChangeOwner("A","B")||!c.CanChangeOwner("A","A"))return false;
+   if(!c.ReadScope(false).SequenceEqual(new[]{"A"})||!c.ReadScope(true).SequenceEqual(new[]{"A","B"}))return false;
+   c.ReadScope(true).Add("C");if(c.CanReadOwner("C"))return false;
+   var b=c.Switch("B");if(!b.CanWriteOwner("B")||b.CanWriteOwner("A")||!c.CanWriteOwner("A"))return false;
+   try{c.Switch("C");return false;}catch(UnauthorizedAccessException){}
+   try{new NativeCompanyContext(new string[0],"A");return false;}catch(UnauthorizedAccessException){}
+   return true;
+  }
+ }
  static int NativeLoginSelfTest(){
   string dir=Path.Combine(Path.GetTempPath(),"hak-login-test-"+Guid.NewGuid().ToString("N"));string file=Path.Combine(dir,"accounts.bin");
   try{
@@ -488,6 +519,7 @@ class HAKDocs {
   if(args.Length==1&&args[0]=="--selftest-native-login")return NativeLoginSelfTest();
   if(args.Length==1&&args[0]=="--selftest-native-sessions")return NativeSessionRegistry.SelfTest()?0:1;
   if(args.Length==2&&args[0]=="--selftest-native-permissions")return NativePermissionSelfTest(args[1]);
+  if(args.Length==1&&args[0]=="--selftest-company-context")return NativeCompanyContext.SelfTest()?0:1;
   if(args.Length==1&&args[0]=="--setup-login")return InstallLogin.Configure(Root);
   if(args.Length>0&&args[0]=="--status"){Console.WriteLine(Json.Serialize(Status()));return 0;}
   if(args.Length>=3&&args[0]=="--ocr"){var result=Read(ParseFile(args[1]),args.Length>3?Int32.Parse(args[3]):1,args.Length>4?Int32.Parse(args[4]):0,"",args.Length>5?args[5]:"document").GetAwaiter().GetResult();File.WriteAllText(args[2],Json.Serialize(result),new UTF8Encoding(false));return 0;}
