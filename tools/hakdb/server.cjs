@@ -60,7 +60,12 @@ function backupToDir(db, body, clean) {
         : 'Không ghi được bản sao lưu (' + fsReason(e) + ').'
     );
   }
-  const integrity = HakDb.integrityOfFile(dest);
+  let integrity = 'ok';
+  try {
+    HakDb.inspectSnapshot(dest, r.databaseId);
+  } catch (e) {
+    integrity = 'Snapshot identity or integrity verification failed';
+  }
   if (integrity !== 'ok') {
     try {
       fs.rmSync(dest, { force: true });
@@ -76,15 +81,29 @@ function backupToDir(db, body, clean) {
   const keep = Number.isInteger(body.keep) && body.keep >= 1 ? body.keep : 0;
   if (keep) {
     // L-25: xoay vòng theo thời điểm ghi (mới nhất giữ lại), không theo tên; trùng thời điểm thì so tên — giống HAKDocs.cs
+    const verified = (f) => {
+      const file = path.join(root, f);
+      const stat = fs.lstatSync(file);
+      if (!stat.isFile() || stat.isSymbolicLink()) throw new Error('Not a regular snapshot');
+      HakDb.inspectSnapshot(file, r.databaseId);
+      return { f, t: stat.mtimeMs };
+    };
     const mine = fs
       .readdirSync(root)
-      .filter((f) => AUTO_NAME.test(f) && f !== path.basename(dest)) // BK-1: không bao giờ xóa chính bản vừa ghi
-      .map((f) => ({ f, t: fs.statSync(path.join(root, f)).mtimeMs }))
+      .filter((f) => AUTO_NAME.test(f) && f !== path.basename(dest))
+      .flatMap((f) => {
+        try {
+          return [verified(f)];
+        } catch {
+          return []; // preserve unknown, foreign, legacy and corrupt snapshots
+        }
+      })
       .sort((x, y) => y.t - x.t || (x.f < y.f ? 1 : x.f > y.f ? -1 : 0))
       .map((x) => x.f);
     for (const f of mine.slice(Math.max(0, keep - 1))) {
       try {
-        fs.rmSync(path.join(root, f), { force: true });
+        verified(f); // recheck immediately before deletion; not a filesystem lock
+        fs.unlinkSync(path.join(root, f));
         removed.push(f);
       } catch (e) {
         /* không xóa được thì thôi — không làm hỏng việc sao lưu */
