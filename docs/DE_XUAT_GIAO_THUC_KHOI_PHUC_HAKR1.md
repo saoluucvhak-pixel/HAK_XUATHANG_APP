@@ -1,6 +1,6 @@
 # Đề xuất giao thức khôi phục mật khẩu quản trị — HAKR1 (bản đề xuất, CHỜ PHÊ DUYỆT)
 
-Trạng thái: **ĐỀ XUẤT, chưa triển khai.** Theo chuẩn V3.3 mục 08.1/18.3 và License V1.1 mục 08/16, chưa được sửa wire, chính sách tin cậy hay verifier cho tới khi chủ dự án phê duyệt riêng. Tài liệu này không đổi HAK4 / HAKA4 / `.haksetup`, không đổi Ed25519 / X25519 / AES-GCM, Product ID hay khóa công khai ghim, và **không phải HAK5**.
+Trạng thái: **ĐỀ XUẤT, chưa triển khai.** Phê duyệt đã nhận: mục 1 của bảng quyết định (mục 9) — *đồng ý thêm giao thức HAKR1, V4 không đổi* (chủ dự án, 2026-12-01). Các mục 2–7 **chưa được chốt**. Theo chuẩn V3.3 mục 08.1/18.3 và License V1.1 mục 08/16, chưa được sửa wire, chính sách tin cậy hay verifier cho tới khi chủ dự án phê duyệt riêng. Tài liệu này không đổi HAK4 / HAKA4 / `.haksetup`, không đổi Ed25519 / X25519 / AES-GCM, Product ID hay khóa công khai ghim, và **không phải HAK5**.
 
 Mục tiêu: giải bài toán B3 — quên mật khẩu **Quản trị công ty** và **Quản trị bản cài**, bằng một phản hồi khôi phục có **mục đích, phạm vi, tài khoản đích, thời hạn và một-lần-dùng** được người cấp phép **ký**, thay cho việc dùng lại cặp HAKA4 + `.haksetup` kích hoạt (hiện tại, vi phạm LC-43).
 
@@ -99,7 +99,7 @@ App lưu **pending riêng theo phạm vi** (`recovery.pending`: `scope, rid, sha
 
 | # | Quyết định | Đề xuất mặc định |
 |---|---|---|
-| 1 | Thêm giao thức `HAKR1/HAKRA1` (không đổi V4) | Đồng ý |
+| 1 | Thêm giao thức `HAKR1/HAKRA1` (không đổi V4) | **ĐÃ PHÊ DUYỆT** (2026-12-01) |
 | 2 | Khóa ký khôi phục | Dùng lại khóa ghim hiện tại (không thêm gốc tin cậy); khóa riêng tách biệt là phương án mạnh hơn nhưng phải phân phối lại khóa công khai |
 | 3 | TTL | 15 phút, tối đa 60 phút, cấu hình bởi issuer theo policy |
 | 4 | Quản trị bản cài cần phê duyệt hai người | Không bắt buộc (tùy chọn sau) |
@@ -134,6 +134,6 @@ Bộ vector vàng (golden) sinh bằng khóa thử: yêu cầu hợp lệ / ph�
 
 ## 13. Đề xuất bước tiếp theo (sau khi phê duyệt)
 
-1. Chủ dự án chốt mục 9; ký duyệt tài liệu này.
+1. Chủ dự án chốt các mục 2–7 của mục 9 (mục 1 đã duyệt); ký duyệt tài liệu này.
 2. Soạn `LICENSE_PROTOCOL_COMPATIBILITY.md` (ma trận capability từng sản phẩm) và bộ vector vàng bằng khóa thử.
 3. Triển khai issuer (tab Khôi phục) và verifier trong app theo pha mục 10, mỗi pha có test và rollback.
