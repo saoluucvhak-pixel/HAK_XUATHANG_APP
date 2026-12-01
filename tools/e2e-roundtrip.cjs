@@ -3,6 +3,7 @@
  * file hỏng bị từ chối bằng thông báo tiếng Việt và KHÔNG làm đổi dữ liệu hiện có. Chạy trên IndexedDB:  node tools/e2e-roundtrip.cjs
  * và trên SQLite (máy chủ tham chiếu):  node tools/e2e-sqlite.cjs tools/e2e-roundtrip.cjs. Dữ liệu 100% giả lập. */
 const { chromium } = require('playwright');
+const { stepUp } = require('./e2e-stepup.cjs');
 const path = require('node:path');
 const fs = require('node:fs');
 const APP = 'file://' + path.resolve(__dirname, '../app/index.html');
@@ -169,7 +170,7 @@ async function login(p) {
   });
   const wiped = await snap();
   check(wiped.list.length === 0 && wiped.contracts.length === 0, 'đã xóa sạch (0 hồ sơ, 0 hợp đồng)');
-  const restore = (txt, name, mode) =>
+  const restoreRaw = (txt, name, mode) =>
     p.evaluate(
       async ([txt, name, mode]) => {
         try {
@@ -184,6 +185,10 @@ async function login(p) {
       },
       [txt, name, mode]
     );
+  const restore = async (txt, name, mode) => {
+    await stepUp(p);
+    return restoreRaw(txt, name, mode);
+  };
   const r1 = await restore(text, 'sao-luu.json');
   check(r1.ok, 'khôi phục thành công' + (r1.ok ? '' : ': ' + r1.msg));
   await p.reload();
