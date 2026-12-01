@@ -345,6 +345,50 @@ class HAKDocs {
    return ok?principal:null;
   }
  }
+ // Isolated authenticated-session registry. No legacy /db/session route uses this registry yet.
+ internal sealed class NativeSessionRegistry {
+  sealed class Entry {internal NativePrincipal Principal;internal long Expires;}
+  readonly object gate=new object();
+  readonly Dictionary<string,Entry> sessions=new Dictionary<string,Entry>(StringComparer.Ordinal);
+  readonly Stopwatch clock=Stopwatch.StartNew();
+  readonly Func<long> elapsed;
+  const long Lifetime=8L*60*60*1000;
+  internal NativeSessionRegistry(){elapsed=()=>clock.ElapsedMilliseconds;}
+  private NativeSessionRegistry(Func<long> testClock){elapsed=testClock;}
+  void Prune(long now){foreach(var k in sessions.Where(x=>x.Value.Expires<=now).Select(x=>x.Key).ToArray())sessions.Remove(k);}
+  internal string Issue(NativePrincipal principal){
+   if(principal==null)throw new ArgumentNullException("principal");
+   lock(gate){
+    long now=elapsed();Prune(now);
+    if(sessions.Count>=256)throw new InvalidOperationException("Native session capacity exceeded.");
+    string id;do{id=NewDbSessionId();}while(sessions.ContainsKey(id));
+    sessions.Add(id,new Entry{Principal=principal,Expires=now+Lifetime});return id;
+   }
+  }
+  internal NativePrincipal Resolve(string id){
+   if(String.IsNullOrEmpty(id))return null;
+   lock(gate){Prune(elapsed());Entry e;return sessions.TryGetValue(id,out e)?e.Principal:null;}
+  }
+  internal void Close(string id){if(id!=null)lock(gate)sessions.Remove(id);}
+  internal void RevokeAccount(string accountId){
+   lock(gate){foreach(var k in sessions.Where(x=>x.Value.Principal.Id==accountId).Select(x=>x.Key).ToArray())sessions.Remove(k);}
+  }
+  internal static bool SelfTest(){
+   long now=0;var s=new NativeSessionRegistry(()=>now);
+   var a=new NativePrincipal(new NativeAccount{Id="a",Username="admin",Role="admin"});
+   var b=new NativePrincipal(new NativeAccount{Id="b",Username="viewer",Role="view"});
+   string x=s.Issue(a),y=s.Issue(b),z=s.Issue(a);
+   if(x==y||x==z||!System.Text.RegularExpressions.Regex.IsMatch(x,@"^[0-9a-f]{64}\z"))return false;
+   if(s.Resolve(x)!=a||s.Resolve(y)!=b||s.Resolve("invalid")!=null)return false;
+   s.Close(x);if(s.Resolve(x)!=null||s.Resolve(z)!=a)return false;
+   s.RevokeAccount("a");if(s.Resolve(z)!=null||s.Resolve(y)!=b)return false;
+   now=Lifetime-1;if(s.Resolve(y)!=b)return false;
+   now=Lifetime;if(s.Resolve(y)!=null)return false;
+   for(int i=0;i<256;i++)s.Issue(b);
+   try{s.Issue(b);return false;}catch(InvalidOperationException){}
+   s.RevokeAccount("b");return s.Resolve(s.Issue(a))==a;
+  }
+ }
  static int NativeLoginSelfTest(){
   string dir=Path.Combine(Path.GetTempPath(),"hak-login-test-"+Guid.NewGuid().ToString("N"));string file=Path.Combine(dir,"accounts.bin");
   try{
@@ -411,6 +455,7 @@ class HAKDocs {
   if(args.Length==1&&args[0]=="--selftest-native-accounts")return NativeAccountsSelfTest();
   if(args.Length==1&&args[0]=="--selftest-credential-store")return CredentialStoreSelfTest();
   if(args.Length==1&&args[0]=="--selftest-native-login")return NativeLoginSelfTest();
+  if(args.Length==1&&args[0]=="--selftest-native-sessions")return NativeSessionRegistry.SelfTest()?0:1;
   if(args.Length==1&&args[0]=="--setup-login")return InstallLogin.Configure(Root);
   if(args.Length>0&&args[0]=="--status"){Console.WriteLine(Json.Serialize(Status()));return 0;}
   if(args.Length>=3&&args[0]=="--ocr"){var result=Read(ParseFile(args[1]),args.Length>3?Int32.Parse(args[3]):1,args.Length>4?Int32.Parse(args[4]):0,"",args.Length>5?args[5]:"document").GetAwaiter().GetResult();File.WriteAllText(args[2],Json.Serialize(result),new UTF8Encoding(false));return 0;}
