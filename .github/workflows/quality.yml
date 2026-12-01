@@ -151,6 +151,8 @@ jobs:
           if ($accounts.ExitCode -ne 0) { throw 'Native account validation self-test failed' }
           $store = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--selftest-credential-store' -Wait -PassThru
           if ($store.ExitCode -ne 0) { throw 'Native credential store self-test failed' }
+          $login = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--selftest-native-login' -Wait -PassThru
+          if ($login.ExitCode -ne 0) { throw 'Native login integration self-test failed' }
           # Thư mục dữ liệu thử CÓ DẤU TIẾNG VIỆT và khoảng trắng (đường dẫn UTF-8 phải mở được).
           $env:HAK_DATA_DIR = Join-Path $env:RUNNER_TEMP 'dữ liệu HAK ƯT'
           $p = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--serve' -PassThru -WindowStyle Hidden
