@@ -66,15 +66,32 @@
     ['NhaMay', 'factory'],
     ['MaHS', 'maHs'],
   ];
+  /** Mã HS của công ty: chuỗi ĐÚNG 10 chữ số (giữ số 0 đầu; không nhận kiểu số). Trả { value } hoặc { error }. Bỏ khoảng trắng và dấu chấm. */
+  const MAHS_RE = /^\d{10}$/;
+  function checkMaHs(raw) {
+    if (raw === undefined || raw === null || raw === '') return { value: '' };
+    if (typeof raw !== 'string') return { error: 'Mã HS phải là chuỗi 10 chữ số (không phải kiểu số, để không mất số 0 đầu).' };
+    const v = raw.replace(/[\s.]/g, '');
+    return MAHS_RE.test(v) ? { value: v } : { error: 'Mã HS phải gồm đúng 10 chữ số (ví dụ 4401220090).' };
+  }
   const licensedFields = (p) => {
     const out = {};
     for (const [from, to] of FIELD_MAP) {
       const raw = String(p[from] == null ? '' : p[from]).trim();
-      const v = to === 'tax' ? normTax(raw) : to === 'maHs' ? raw.replace(/[\s.]/g, '') : raw;
+      let v = to === 'tax' ? normTax(raw) : raw;
+      // Mã HS sai định dạng (giấy phép cũ đã lưu): không sao chép vào công ty và không khóa; giấy phép mới sai định dạng bị từ chối khi nạp.
+      if (to === 'maHs') v = typeof p[from] === 'string' ? checkMaHs(p[from]).value || '' : '';
       if (v) out[to] = v;
     }
     return out;
   };
+  /** Giấy phép MỚI của ứng dụng Xuất hàng bắt buộc có Mã HS đúng 10 chữ số (chuẩn V3.3 mục 07). Trả thông báo lỗi hoặc ''. */
+  function grantCompanyProblem(company) {
+    const c = checkMaHs(company && company.MaHS);
+    if (c.error) return 'Giấy phép không hợp lệ: ' + c.error + ' Nhờ HAK cấp lại bằng công cụ cấp phép bản mới.';
+    if (!c.value) return 'Giấy phép thiếu Mã HS (bắt buộc, đúng 10 chữ số). Nhờ HAK cấp lại bằng công cụ cấp phép bản mới.';
+    return '';
+  }
   /** Danh sách trường của công ty (theo MST) đang bị khóa theo giấy phép của công ty đó ([] nếu công ty chưa có giấy phép). */
   const lockedKeys = (tax) => {
     const l = tax ? getLicense(tax) : null;
@@ -201,9 +218,10 @@
       priv: { x: p.x, d: p.d },
     });
   }
-  async function consume(extra) {
+  async function consume(extra, opts) {
     const st = { ...state(), ...(extra || {}) };
     delete st.pending;
+    if (opts && opts.commit) delete st.journal; // commit giao dịch: ghi giấy phép mới và xóa journal trong CÙNG một lần ghi
     await put(st);
   }
   /** Đối chiếu khi khôi phục mật khẩu: MST giấy phép phải thuộc một trong các công ty đã kích hoạt (hoặc có trong dữ liệu máy nếu chưa kích hoạt). */
@@ -327,6 +345,153 @@
     '. Dữ liệu hiện tại thuộc công ty cũ; cài mới cho công ty trong giấy phép sẽ tách dữ liệu cũ (không xóa: hồ sơ cũ vẫn còn nhưng không hiện, cấu hình công ty cũ được giữ một bản sao). Tiếp tục?';
 
   /** Màn hình nạp giấy phép. opts: { mode: 'new'|'update'|'renew'|'add', tax (renew: MST công ty cần nạp lại), banner, onCancel }. Trả Promise, xong khi kích hoạt thành công. */
+  /* ---------------- Giao dịch nạp / gia hạn giấy phép có journal (TC-07/14/46/58-60, chuẩn V3.3 mục 18.2) ----------------
+   * journal nằm TRONG trạng thái giấy phép của máy (cùng một khóa với danh sách giấy phép) nên ghi / xóa journal và commit giấy phép là
+   * MỘT lần ghi: còn journal = chưa commit. Trước khi sửa cấu hình công ty, ghi journal bền kèm ảnh chụp danh sách công ty (và bản sao công
+   * ty cũ). Lỗi hoặc crash trước commit → khôi phục ảnh chụp, giữ giấy phép cũ và yêu cầu đang chờ. Khôi phục idempotent; journal hỏng /
+   * quá lớn → từ chối mở (RECOVERY_REQUIRED), không đoán, giữ nguyên bằng chứng. Không rollback mốc đồng hồ (nằm ngoài journal). */
+  const JOURNAL_MAX = 1000000;
+  let txBusy = false;
+  const journalBad = (j) =>
+    !j ||
+    typeof j !== 'object' ||
+    j.v !== 1 ||
+    typeof j.id !== 'string' ||
+    typeof j.prevCompanies !== 'string' ||
+    j.prevCompanies.length > JOURNAL_MAX ||
+    (j.prevPrevConfig !== null && (typeof j.prevPrevConfig !== 'string' || j.prevPrevConfig.length > JOURNAL_MAX));
+  async function journalBegin(mode, tax) {
+    const st = state();
+    if (st.journal) {
+      const e = new Error('Có giao dịch giấy phép chưa hoàn tất. Mở lại app để phục hồi trước khi thử lại.');
+      e.code = 'RECOVERY_REQUIRED';
+      throw e;
+    }
+    const prevCompanies = JSON.stringify(companies());
+    if (prevCompanies.length > JOURNAL_MAX) throw new Error('Danh sách công ty quá lớn để lập giao dịch an toàn.');
+    const prev = HAK.Store.get(PREV_CONFIG_KEY, null);
+    const j = {
+      v: 1,
+      id: 'j' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
+      op: 'LICENSE_' + String(mode).toUpperCase(),
+      tax,
+      phase: 'PREPARED',
+      at: Date.now(),
+      prevCompanies,
+      prevPrevConfig: prev ? JSON.stringify(prev) : null,
+    };
+    await put({ ...st, journal: j }); // bền trước mọi thay đổi; không ghi được thì không thực hiện
+    return j.id;
+  }
+  /** Khôi phục ảnh chụp công ty trong journal rồi xóa journal. Trả { ok, rolled, reason? }. Idempotent. */
+  async function journalRollback() {
+    const st = state();
+    const j = st.journal;
+    if (!j) return { ok: true, rolled: false };
+    let prev;
+    try {
+      if (journalBad(j)) throw new Error('journal');
+      prev = JSON.parse(j.prevCompanies);
+      if (!Array.isArray(prev) || !prev.every((c) => c && typeof c === 'object')) throw new Error('journal');
+    } catch (e) {
+      return {
+        ok: false,
+        rolled: false,
+        code: 'RECOVERY_REQUIRED',
+        reason:
+          'Giao dịch giấy phép dở dang nhưng nhật ký giao dịch không đọc được. App giữ nguyên dữ liệu; cần khôi phục thủ công từ bản sao lưu.',
+      };
+    }
+    const cfg = HAK.Config;
+    cfg.data.companies = prev;
+    if (!cfg.save())
+      return {
+        ok: false,
+        rolled: false,
+        code: 'DATA_LOCKED',
+        reason: 'Không khôi phục được danh sách công ty (cấu hình đang được cửa sổ khác thay đổi). Tải lại rồi thử lại.',
+      };
+    HAK.Store.set(PREV_CONFIG_KEY, j.prevPrevConfig ? JSON.parse(j.prevPrevConfig) : null);
+    try {
+      if (HAK.Catalog && HAK.Catalog.syncCompanies) HAK.Catalog.syncCompanies();
+    } catch (e) {
+      /* bỏ qua */
+    }
+    const rest = { ...state() };
+    delete rest.journal;
+    await put(rest);
+    if (HAK.Audit && HAK.Audit.log)
+      HAK.Audit.log({
+        action: 'LICENSE_TX_ROLLED_BACK',
+        entity: 'license',
+        id: j.tax || null,
+        actor: 'Giấy phép HAK',
+        after: j.op + ' ' + j.id,
+      }).catch(() => {});
+    return { ok: true, rolled: true };
+  }
+  /** Thực hiện nạp giấy phép đã xác minh: journal → đổi cấu hình công ty → commit (ghi giấy phép + xóa journal). Lỗi → khôi phục. */
+  async function commitGrant({ mode, grant, adopt, have, tax }) {
+    if (txBusy) {
+      const e = new Error('Đang xử lý một giao dịch giấy phép khác.');
+      e.code = 'TASK_BUSY';
+      throw e;
+    }
+    const problem = grantCompanyProblem(grant.company); // kiểm trước khi mở journal / đụng dữ liệu
+    if (problem) {
+      const e = new Error(problem);
+      e.code = 'LOCKED_FIELD_WRITE';
+      throw e;
+    }
+    txBusy = true;
+    try {
+      await journalBegin(mode, tax);
+      try {
+        const oldCompanies = describeStored();
+        const applied = applyCompany(grant.company, mode === 'new' || mode === 'add' ? mode : 'update', { adopt });
+        const applyKind =
+          mode === 'new' ? 'LICENSE_COMPANY_REPLACED' : mode === 'add' ? 'LICENSE_COMPANY_ADDED' : 'LICENSE_COMPANY_UPDATED';
+        const company = companies().find((c) => normTax(c.tax) === tax);
+        const noticeText =
+          mode === 'add'
+            ? announce(applyKind, company, [
+                { label: 'Giấy phép công ty', old: '', next: grant.company.TenCty + ' (MST ' + tax + ')' },
+                ...applied.changes,
+              ])
+            : mode === 'new' && !oldCompanies.includes(tax)
+              ? announce(applyKind, company, [{ label: 'Công ty', old: oldCompanies, next: grant.company.TenCty + ' (MST ' + tax + ')' }])
+              : announce(applyKind, company, applied.changes);
+        const prevChange = (have[tax] || {}).lastChange;
+        await consume(
+          {
+            required: true,
+            licenses: {
+              ...(mode === 'new' ? {} : have),
+              [tax]: {
+                tax,
+                name: grant.company.TenCty,
+                company: grant.company,
+                issuedAt: grant.issuedAt,
+                expiresAt: grant.expiresAt,
+                at: Date.now(),
+                ...(noticeText ? { lastChange: { at: Date.now(), text: noticeText } } : prevChange ? { lastChange: prevChange } : {}),
+              },
+            },
+          },
+          { commit: true }
+        );
+      } catch (x) {
+        const rb = await journalRollback();
+        if (!rb.ok) throw new Error(x.message + ' ' + rb.reason);
+        throw x;
+      }
+    } finally {
+      txBusy = false;
+    }
+  }
+  /** Khởi động: phục hồi giao dịch dang dở (chưa commit → quay về ảnh chụp). { ok, rolled, reason? } */
+  const recoverJournal = () => journalRollback();
+
   /** Ô xác thực lại (B4): thêm giấy phép công ty cần mật khẩu Quản trị bản cài (nếu có) hoặc mật khẩu tài khoản; nạp lại cần mật khẩu tài khoản. */
   const stepPerm = (mode) => (mode === 'add' ? 'company.add' : mode === 'renew' ? 'license.update' : null);
   function stepField(mode) {
@@ -475,38 +640,7 @@
             }
             if (mode === 'new' && !storedTaxes().includes(tax) && (await hasOldData()))
               confirm(replaceWarning(tax, r.grant.company.TenCty));
-            const oldCompanies = describeStored();
-            const applied = applyCompany(r.grant.company, mode === 'new' || mode === 'add' ? mode : 'update', { adopt });
-            const applyKind =
-              mode === 'new' ? 'LICENSE_COMPANY_REPLACED' : mode === 'add' ? 'LICENSE_COMPANY_ADDED' : 'LICENSE_COMPANY_UPDATED';
-            const company = companies().find((c) => normTax(c.tax) === tax);
-            const noticeText =
-              mode === 'add'
-                ? announce(applyKind, company, [
-                    { label: 'Giấy phép công ty', old: '', next: r.grant.company.TenCty + ' (MST ' + tax + ')' },
-                    ...applied.changes,
-                  ])
-                : mode === 'new' && !oldCompanies.includes(tax)
-                  ? announce(applyKind, company, [
-                      { label: 'Công ty', old: oldCompanies, next: r.grant.company.TenCty + ' (MST ' + tax + ')' },
-                    ])
-                  : announce(applyKind, company, applied.changes);
-            const prevChange = (have[tax] || {}).lastChange;
-            await consume({
-              required: true,
-              licenses: {
-                ...(mode === 'new' ? {} : have),
-                [tax]: {
-                  tax,
-                  name: r.grant.company.TenCty,
-                  company: r.grant.company,
-                  issuedAt: r.grant.issuedAt,
-                  expiresAt: r.grant.expiresAt,
-                  at: Date.now(),
-                  ...(noticeText ? { lastChange: { at: Date.now(), text: noticeText } } : prevChange ? { lastChange: prevChange } : {}),
-                },
-              },
-            });
+            await commitGrant({ mode, grant: r.grant, adopt, have, tax });
             hide();
             resolve(true);
           } catch (x) {
@@ -593,6 +727,14 @@
 
   /** Cổng giấy phép chạy trước đăng nhập. Không bật thì trả ngay; bật mà chưa hợp lệ thì chặn cho đến khi nạp đúng giấy phép. */
   async function require() {
+    // Phục hồi giao dịch giấy phép dở dang (crash / đóng app giữa chừng) TRƯỚC mọi kiểm tra; không phục hồi được thì chặn, giữ bằng chứng.
+    if (state().journal && HAK.Config && HAK.Config.data) {
+      const rec = await recoverJournal();
+      if (!rec.ok) {
+        show('<h5 class="mb-2">Cần khôi phục dữ liệu</h5><p role="alert">' + esc(rec.reason) + '</p>');
+        return new Promise(() => {});
+      }
+    }
     if (!required()) return;
     let st = state();
     const seed = root.HAK_INSTALL_MODE;
@@ -700,6 +842,10 @@
     get: getLicense,
     state,
     clockCheck,
+    commitGrant,
+    checkMaHs,
+    grantCompanyProblem,
+    recoverJournal,
     beginRequest,
     openGrant,
     consume,

@@ -201,6 +201,11 @@
         if (!isPlainObj(c) || !asId(c.id) || typeof c.name !== 'string' || !c.name.trim()) {
           throw new Error('Công ty thứ ' + (i + 1) + ' không hợp lệ (thiếu mã hoặc tên).');
         }
+        // Mã HS công ty: để trống hoặc đúng 10 chữ số (chuỗi, giữ số 0 đầu); sai thì từ chối trước khi ghi.
+        if (c.maHs !== undefined && c.maHs !== null && c.maHs !== '') {
+          if (typeof c.maHs !== 'string' || !/^\d{10}$/.test(c.maHs.replace(/[\s.]/g, '')))
+            throw new Error('Công ty thứ ' + (i + 1) + ': Mã HS phải gồm đúng 10 chữ số.');
+        }
         return Object.assign({}, c, { id: asId(c.id), name: c.name.trim() });
       });
     }

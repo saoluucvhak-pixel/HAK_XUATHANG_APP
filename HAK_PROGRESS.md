@@ -22,9 +22,9 @@ B2 không có Windows/bộ cài liền trước · B3 recovery cần protocol c�
 
 ## Bước tiếp theo có thể làm ngay (độc lập với blocker)
 1. Chạy `npm run quality`, `npm run release`, toàn bộ `e2e:*` và full CI GitHub trên SHA ổn định (cần quyền chạy workflow/PR).
-2. Kiểm MaHS đúng 10 số ở mọi điểm ghi (config, import, `customs*.js`, `bkls*.js`) — hiện chỉ công cụ cấp phép bắt buộc.
+2. ~~Kiểm MaHS~~ ĐÃ LÀM (đợt 4): giấy phép mới, nhập/khôi phục cấu hình, form công ty.
 3. Danh mục endpoint HAKDocs (HakDb.cs, HAKDocs.cs) ↔ quyền, test default-deny khi gọi thẳng HTTP localhost (TC-09/61).
-4. Journal cho nạp/gia hạn giấy phép (pending riêng, diff trường khóa, crash injection TC-14/46).
+4. ~~Journal nạp/gia hạn giấy phép~~ ĐÃ LÀM (đợt 4). Còn: diff trường khóa trước commit, journal cho registry/DB (cần B1), crash thật trên Windows.
 5. Sau khi chủ dự án chốt B1/B4/D1: registry → auth/Install Admin → clock/expiry policy → migration → Launcher.
 
 CI run ID / artifact: chưa có (chưa push workflow chạy trên SHA cuối khi viết tệp này).

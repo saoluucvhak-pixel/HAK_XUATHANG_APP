@@ -20,6 +20,10 @@ App dùng chung công cụ HTML "Quản trị giấy phép HAK" (bản đã vá 
 - Sửa trường bị khóa phải xin HAK cấp lại mã `HAKA4` và file `.haksetup` rồi nạp lại (Cài đặt → Tài khoản → Giấy phép HAK → Nạp giấy phép mới, cùng mã số thuế). Trong form Sửa công ty các ô khóa chỉ đọc; app cũng đưa các ô này về đúng giấy phép mỗi lần mở.
 - Không thêm, không xóa công ty được cấp phép trong app. App chỉ làm việc với công ty của giấy phép; công ty khác trong dữ liệu không hiện.
 
+## Mã HS và giao dịch nạp giấy phép
+- Giấy phép mới bắt buộc có **Mã HS đúng 10 chữ số** (chuỗi, giữ số 0 đầu). Thiếu hoặc sai thì app từ chối ngay, không đổi dữ liệu; xin HAK cấp lại bằng công cụ cấp phép bản mới. Nhập / khôi phục cấu hình có Mã HS công ty sai cũng bị từ chối.
+- Mỗi lần nạp / gia hạn / thêm công ty là một giao dịch có nhật ký: lỗi hoặc tắt app giữa chừng thì danh sách công ty và giấy phép quay về như trước, yêu cầu đang chờ giữ nguyên để thử lại. Mở lại app tự phục hồi; nếu nhật ký giao dịch hỏng, app không mở, hiện hướng dẫn khôi phục từ bản sao lưu và không sửa dữ liệu.
+
 ## Bộ cài: Cài mới hay Cập nhật
 Bộ cài ghi `js/install-mode.js`:
 - **Cài mới** (máy chưa có bản cài, hoặc chọn "Không" khi bộ cài hỏi trên máy đã có bản cài): giấy phép cũ bị bỏ; lần mở app đầu tiên yêu cầu nạp giấy phép, rồi công ty trong app đúng như giấy phép. Máy đã có dữ liệu công ty khác phải tích xác nhận trước khi thay.
