@@ -155,6 +155,13 @@ jobs:
           if ($login.ExitCode -ne 0) { throw 'Native login integration self-test failed' }
           $sessions = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--selftest-native-sessions' -Wait -PassThru
           if ($sessions.ExitCode -ne 0) { throw 'Native authenticated session self-test failed' }
+          # Compare native account-mode permission matrix against the existing JS policy.
+          $permFixture = Join-Path $env:RUNNER_TEMP 'hak-native-permissions.json'
+          node -e "const p=require('./app/js/permissions.js'),fs=require('node:fs'),rows=[];for(const role of ['admin','entry','view','unknown',null])for(const permission of [...Object.keys(p.MATRIX),'unknown',null])rows.push({role,permission,allowed:p.can(role,permission),stepUp:p.needsStepUp(permission)});fs.writeFileSync(process.argv[1],JSON.stringify(rows))" $permFixture
+          if ($LASTEXITCODE -ne 0) { throw 'Permission fixture generation failed' }
+          $perms = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList @('--selftest-native-permissions', ('"' + $permFixture + '"')) -Wait -PassThru
+          Remove-Item $permFixture -Force
+          if ($perms.ExitCode -ne 0) { throw 'Native permission matrix differs from JS policy' }
           # Thư mục dữ liệu thử CÓ DẤU TIẾNG VIỆT và khoảng trắng (đường dẫn UTF-8 phải mở được).
           $env:HAK_DATA_DIR = Join-Path $env:RUNNER_TEMP 'dữ liệu HAK ƯT'
           $p = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--serve' -PassThru -WindowStyle Hidden
