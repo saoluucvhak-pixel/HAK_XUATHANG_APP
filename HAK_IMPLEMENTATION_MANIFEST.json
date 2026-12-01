@@ -117,8 +117,8 @@
       "v2.x IndexedDB→SQLite (migrate.js, e2e-migrate)"
     ],
     "previousProductionInstaller": null,
-    "journal": null,
-    "rollback": null
+    "journal": "Giấy phép: journal trong hak.license.v1 (license.js commitGrant/recoverJournal), phục hồi khi khởi động; chưa có journal cho registry/DB (B1)",
+    "rollback": "Khôi phục ảnh chụp danh sách công ty + bản sao cũ; giữ giấy phép cũ và yêu cầu chờ"
   },
   "build": {
     "commands": {
@@ -156,7 +156,8 @@
       "npm test 750/750 (thêm tests/auth-lockout.test.cjs, tests/license-clock.test.cjs)",
       "smoke, e2e:license-reset/multi/company, roundtrip, roundtrip-cross, persist-keys(+sqlite), month-backup, login-modes: đạt trên môi trường Linux/Chromium",
       "npm test 756/756; e2e-license-expiry (IDB+SQLite) đạt",
-      "npm test 765/765; e2e-roles (IDB+SQLite), login-modes (đổi kỳ vọng archivedUsers) đạt"
+      "npm test 765/765; e2e-roles (IDB+SQLite), login-modes (đổi kỳ vọng archivedUsers) đạt",
+      "npm test 780/780 (license-journal 9, license-mahs 6); e2e-license-* đạt"
     ],
     "ciRuns": [],
     "artifacts": []

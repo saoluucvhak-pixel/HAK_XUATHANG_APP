@@ -70,3 +70,20 @@ Lockout/clock là mốc **cục bộ trên máy**, người có quyền OS/trìn
 | TC-55 | PARTIAL | Đổi vai trò/vô hiệu/đặt lại → `stamp` đổi → phiên cũ mất quyền (e2e). Tài khoản khác không đổi |
 
 **Chưa làm / giới hạn:** step-up chưa gắn cho đổi thư mục/restore/đóng năm (đã có kiểm tra vai trò Quản trị, chưa hỏi lại mật khẩu); mật khẩu vẫn PBKDF2 210.000 vòng, tối thiểu 6 ký tự (chuẩn: scrypt, 8); lockout dùng chung một bộ đếm cho cả máy (chưa theo tài khoản); `entry` vẫn đổi được cấu hình công ty không khóa (Config chưa gắn quyền); quyền chỉ ở lớp ứng dụng.
+
+## 8. Cập nhật đợt 4 (journal nạp / gia hạn giấy phép, kiểm Mã HS)
+
+**Journal giao dịch giấy phép** (`license.js`: `commitGrant`, `journalBegin`, `journalRollback`, `recoverJournal`). Journal nằm trong trạng thái giấy phép của máy (cùng một khóa) nên commit giấy phép và xóa journal là **một lần ghi**: còn journal = chưa commit. Trước khi đổi cấu hình công ty, ghi journal bền kèm ảnh chụp danh sách công ty và bản sao công ty cũ. Lỗi hoặc crash trước commit → khôi phục ảnh chụp, giữ giấy phép cũ và yêu cầu đang chờ (thử lại được). Journal hỏng / quá 1 MB / sai phiên bản → chặn mở với `RECOVERY_REQUIRED`, giữ bằng chứng, không đụng dữ liệu. Hai giao dịch đồng thời: một chạy, một `TASK_BUSY`. Còn journal thì không mở giao dịch mới. Khôi phục idempotent. Test: `tests/license-journal.test.cjs` (9, fault injection từng pha: ghi journal, lưu cấu hình, ghi commit, crash giữa chừng, crash sau commit, journal hỏng, đồng thời, "Cài mới").
+
+**Mã HS** (Xuất hàng, đúng 10 chữ số, chuỗi, giữ số 0 đầu): giấy phép **mới** thiếu hoặc sai Mã HS bị từ chối trước khi mở journal / đụng dữ liệu (`LOCKED_FIELD_WRITE`); nhập / khôi phục cấu hình có Mã HS công ty sai bị từ chối trước khi ghi (`util.js`); giấy phép cũ đã lưu có Mã HS sai không bị sao chép / khóa vào công ty; form Cài đặt công ty đã kiểm sẵn. Test: `tests/license-mahs.test.cjs` (6), `e2e-license-company` (thiếu / sai Mã HS). Đã sửa fixture e2e-license-multi / company (thêm `MaHS` cho công ty thử) và kỳ vọng khóa trường (thêm `maHs`) vì giấy phép mới nay bắt buộc có Mã HS; bất biến cũ (chỉ khóa trường có giá trị trong giấy phép) vẫn kiểm.
+
+| TC | Trạng thái | Ghi chú |
+|---|---|---|
+| TC-07, TC-14, TC-46 | **PARTIAL → đạt phần nạp / gia hạn** (unit fault injection) | Lỗi / hủy giữ license và công ty cũ. Chưa có crash injection ở mức tiến trình thật / Windows, chưa journal cho metadata DB (chưa có databaseId, B1) |
+| TC-58 | PARTIAL | Pha license + cấu hình có journal; registry / settings riêng chưa có (B1) |
+| TC-59 | PARTIAL | Không có "migration license legacy" riêng; di trú `active → licenses` chưa qua journal |
+| TC-60 | **PASS (unit)** | Hai submit đồng thời: chỉ một giao dịch (`TASK_BUSY`); chưa kiểm hủy giữa xác minh bằng UI |
+| TC-68 | PARTIAL | Journal hỏng / quá giới hạn fail closed; chưa có allowlist đường dẫn (không có file journal) |
+| TC-40, TC-41 | PARTIAL | Mã HS: kiểm ở nạp giấy phép + nhập / khôi phục cấu hình + form; chưa kiểm ở lớp HAKDocs |
+
+**Chưa làm:** hợp nhất `announce` (nhật ký `LICENSE_COMPANY_*` và toast được ghi **trước** commit; nếu rollback thì có nhật ký `LICENSE_TX_ROLLED_BACK` kèm theo, chưa gộp); Mã HS từng BKLS (nhập tay theo chứng từ) không bị chặn để không đổi nghiệp vụ; Mã HS ở tờ khai / chứng từ không có nguồn từ công ty.

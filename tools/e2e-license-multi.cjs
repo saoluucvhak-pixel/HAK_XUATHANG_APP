@@ -8,7 +8,13 @@ const { generateIssuer, issue } = require('./license-issuer-sim.cjs');
 
 const url = process.env.HAK_APP_URL || pathToFileURL(path.resolve(__dirname, '../app/index.html')).href;
 const issuer = generateIssuer();
-const HAK_CO = { TenCty: 'Công ty TNHH Hoàng Anh Khôi', DiaChi: 'Địa chỉ mới theo giấy phép', MST: '0401447476', SDT: '0911000111' };
+const HAK_CO = {
+  TenCty: 'Công ty TNHH Hoàng Anh Khôi',
+  DiaChi: 'Địa chỉ mới theo giấy phép',
+  MST: '0401447476',
+  SDT: '0911000111',
+  MaHS: '4401220090',
+};
 const DH_CO = {
   TenCty: 'Công ty TNHH SX-TM-DV Đại Hiệp',
   DiaChi: 'Địa chỉ Đại Hiệp mới',
@@ -17,7 +23,13 @@ const DH_CO = {
   NhaMay: 'Nhà máy Đại Hiệp (theo giấy phép)',
   MaHS: '4403120090',
 };
-const NEW_CO = { TenCty: 'Công ty TNHH Công Ty Mới', DiaChi: '9 Đường Mới, Đà Nẵng', MST: '3300123456', SDT: '0905123456' };
+const NEW_CO = {
+  TenCty: 'Công ty TNHH Công Ty Mới',
+  DiaChi: '9 Đường Mới, Đà Nẵng',
+  MST: '3300123456',
+  SDT: '0905123456',
+  MaHS: '4401220090',
+};
 
 const state = (page) => page.evaluate(() => HAK.License.state());
 const licOf = async (page, tax) => ((await state(page)).licenses || {})[tax];
@@ -95,7 +107,7 @@ const companiesOf = (page) =>
     }))
   );
 
-const BRANCH = { TenCty: 'Chi nhánh Quế Sơn', DiaChi: 'Quế Sơn, Quảng Nam', MST: '0401447476-001', SDT: '0235111222' };
+const BRANCH = { TenCty: 'Chi nhánh Quế Sơn', DiaChi: 'Quế Sơn, Quảng Nam', MST: '0401447476-001', SDT: '0235111222', MaHS: '4401220090' };
 
 const cards = (page) => page.locator('#licenseCard .li-renew').count();
 async function openCard(page) {

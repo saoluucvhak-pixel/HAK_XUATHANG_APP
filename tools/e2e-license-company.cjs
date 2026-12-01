@@ -7,7 +7,13 @@ const { generateIssuer, issue } = require('./license-issuer-sim.cjs');
 
 const url = process.env.HAK_APP_URL || pathToFileURL(path.resolve(__dirname, '../app/index.html')).href;
 const issuer = generateIssuer();
-const HAK_CO = { TenCty: 'Công ty TNHH Hoàng Anh Khôi', DiaChi: 'Địa chỉ mới theo giấy phép', MST: '0401447476', SDT: '0911000111' };
+const HAK_CO = {
+  TenCty: 'Công ty TNHH Hoàng Anh Khôi',
+  DiaChi: 'Địa chỉ mới theo giấy phép',
+  MST: '0401447476',
+  SDT: '0911000111',
+  MaHS: '4401220090',
+};
 const DH_CO = {
   TenCty: 'Công ty TNHH SX-TM-DV Đại Hiệp',
   DiaChi: 'Địa chỉ Đại Hiệp mới',
@@ -16,7 +22,13 @@ const DH_CO = {
   NhaMay: 'Nhà máy Đại Hiệp (theo giấy phép)',
   MaHS: '4403120090',
 };
-const NEW_CO = { TenCty: 'Công ty TNHH Công Ty Mới', DiaChi: '9 Đường Mới, Đà Nẵng', MST: '3300123456', SDT: '0905123456' };
+const NEW_CO = {
+  TenCty: 'Công ty TNHH Công Ty Mới',
+  DiaChi: '9 Đường Mới, Đà Nẵng',
+  MST: '3300123456',
+  SDT: '0905123456',
+  MaHS: '4401220090',
+};
 
 const state = (page) => page.evaluate(() => HAK.License.state());
 const licOf = async (page, tax) => ((await state(page)).licenses || {})[tax];
@@ -117,6 +129,12 @@ async function main() {
       await page.getByText('Chọn file .haksetup').waitFor();
       await submitGrant(page, wire, { TenCty: 'Thiếu MST', MST: '' });
       await page.getByText('không có thông tin công ty hợp lệ').waitFor();
+      // Mã HS (Xuất hàng): thiếu hoặc không đúng 10 chữ số thì từ chối, không đổi dữ liệu (yêu cầu chờ giữ nguyên để thử lại).
+      await submitGrant(page, wire, { ...NEW_CO, MaHS: undefined });
+      await page.getByText('Giấy phép thiếu Mã HS').waitFor();
+      await submitGrant(page, wire, { ...NEW_CO, MaHS: '44012' });
+      await page.getByText('Mã HS phải gồm đúng 10 chữ số').waitFor();
+      assert.equal(await page.evaluate(() => (HAK.License.state().journal ? 'journal' : 'sạch')), 'sạch');
       await submitGrant(page, wire, NEW_CO);
       await pickSingle(page);
       await enterApp(page);
@@ -156,7 +174,11 @@ async function main() {
       assert.equal(guard.values.rep, 'Người mới', 'trường ngoài giấy phép vẫn sửa được');
       assert.equal(guard.values.email, 'a@b.vn', 'trường ngoài giấy phép vẫn sửa được');
       assert.equal(guard.values.factory, 'Nhà máy sửa tay', 'HTML để trống nhà máy → không khóa, sửa tay được');
-      assert.deepEqual(guard.locked.sort(), ['address', 'name', 'phone', 'tax'], 'chỉ khóa các trường trùng và có giá trị trong giấy phép');
+      assert.deepEqual(
+        guard.locked.sort(),
+        ['address', 'maHs', 'name', 'phone', 'tax'],
+        'chỉ khóa các trường trùng và có giá trị trong giấy phép'
+      );
       assert.equal(guard.canDelete, false);
       await page.evaluate(() => {
         location.hash = '#/xuatkhau';
@@ -358,6 +380,7 @@ async function main() {
         MST: '0401447476001',
         DiaChi: 'Đông Phú, Quế Sơn',
         SDT: '0911749449',
+        MaHS: '4401220090',
       });
       await pickOrEnter(page);
       assert.equal((await licOf(page, '0401447476-001')).tax, '0401447476-001');
