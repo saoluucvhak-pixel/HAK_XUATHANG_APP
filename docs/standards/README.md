@@ -1,3 +1,10 @@
+# HAK_XUATHANG_APP — Bộ bàn giao hợp nhất V3.3 (02/12/2026)
+
+Đọc đầu tiên [Prompt hợp nhất](HAK_AGENT_MASTER_PROMPT_CONSOLIDATED.md), [Execution Master](11_ACCEPTANCE_EXECUTION/HAK_EXECUTION_MASTER_V3.3_CONSOLIDATED.md), [O04](11_ACCEPTANCE_EXECUTION/HAK_O04_RECOVERY_IMPLEMENTATION_DIRECTIVE.md). Issue [#94](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/issues/94). Master gốc, Recovery DRAFT, RC1 giữ để truy vết. Phụ lục 02_XUATHANG, checkpoint lịch sử phải refresh. Không checkout nhánh tài liệu thay code. Giữ B1/D1/B4, C# HAKDocs/HTML Chromium/SQLite-IndexedDB, không ép Electron. Xác minh 20 bảng và 12 bảng owner chưa rõ theo checkpoint; 8 OWN tiêu chí bổ sung. Giữ PBKDF2 210000 và HAK V4.
+
+---
+## README lịch sử
+
 # Bàn giao nghiệm thu HAK_XUATHANG_APP — Issue #94
 
 Nguồn chung: 6 file Master, 4 file Recovery DRAFT và HTML RC1 sao nguyên bản từ FSC commit 203ea17ff50e43312d45e9d649f4e8a1c0915dd8, Git blob SHA trùng. 4 file phụ lục XH lấy từ bản tài liệu đã cung cấp, kiểm đọc lại nội dung. Các checkpoint trong phụ lục là lịch sử, không phải HEAD hiện tại. Không dùng phụ lục FSC cho XH.
