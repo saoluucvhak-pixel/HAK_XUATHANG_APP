@@ -39,6 +39,12 @@ async function seed(page) {
   }, MST);
 }
 const company = (page) => page.evaluate(() => HAK.Auth.company());
+async function waitCompanyReady(page, expected) {
+  await page.waitForFunction((id) => window.HAK && HAK.Auth && HAK.Tasks && HAK.Auth.company() === id, expected, {
+    timeout: 20000,
+  });
+  await page.locator('#btnCompany').waitFor();
+}
 async function openSwitch(page) {
   await page.click('#btnCompany');
   await page.locator('#auCos [data-co="cb"]').waitFor();
@@ -55,7 +61,7 @@ async function openSwitch(page) {
     await page.locator('#authGate').waitFor({ state: 'hidden' });
     await seed(page);
     await page.reload();
-    await page.locator('#btnCompany').waitFor();
+    await waitCompanyReady(page, 'hak');
     assert.equal(await company(page), 'hak');
     await page.evaluate(() => (HAK.Tasks.timeoutMs = 300));
 
@@ -89,8 +95,7 @@ async function openSwitch(page) {
     await page.locator('#hakTaskDlg [data-v=wait]').click();
     assert.equal(await company(page), 'hak', 'chưa xong thì chưa chuyển');
     await page.evaluate(() => window.__res());
-    await page.waitForFunction(() => HAK.Auth && HAK.Auth.company() === 'cb', null, { timeout: 20000 });
-    await page.locator('#btnCompany').waitFor();
+    await waitCompanyReady(page, 'cb');
     assert.equal(await company(page), 'cb');
     await page.evaluate(() => (HAK.Tasks.timeoutMs = 300));
 
@@ -113,7 +118,7 @@ async function openSwitch(page) {
     assert.equal(await page.locator('.modal.show #fakeIn').inputValue(), 'b', 'biểu mẫu còn nguyên');
     await page.click('#auCos [data-co="hak"]');
     await page.locator('#hakTaskDlg [data-v=discard]').click();
-    await page.waitForFunction(() => HAK.Auth && HAK.Auth.company() === 'hak', null, { timeout: 20000 });
+    await waitCompanyReady(page, 'hak');
     assert.equal(await company(page), 'hak');
     assert.deepEqual(errors, [], errors.join('; '));
     await context.close();
