@@ -1,6 +1,6 @@
 # Đề xuất giao thức khôi phục mật khẩu quản trị — HAKR1 (bản đề xuất, CHỜ PHÊ DUYỆT)
 
-Trạng thái: **ĐỀ XUẤT, chưa triển khai.** Phê duyệt đã nhận: mục 1 của bảng quyết định (mục 9) — *đồng ý thêm giao thức HAKR1, V4 không đổi* (chủ dự án, 2026-12-01). Mục 2 (dùng lại khóa ghim hiện tại, không thêm gốc tin cậy) và mục 3 (hạn phản hồi **15 phút**) đã được chủ dự án phê duyệt ngày 2026-12-01. Các mục 4–7 **chưa được chốt**. Theo chuẩn V3.3 mục 08.1/18.3 và License V1.1 mục 08/16, chưa được sửa wire, chính sách tin cậy hay verifier cho tới khi chủ dự án phê duyệt riêng. Tài liệu này không đổi HAK4 / HAKA4 / `.haksetup`, không đổi Ed25519 / X25519 / AES-GCM, Product ID hay khóa công khai ghim, và **không phải HAK5**.
+Trạng thái: **ĐỀ XUẤT, chưa triển khai.** Phê duyệt đã nhận: mục 1 của bảng quyết định (mục 9) — *đồng ý thêm giao thức HAKR1, V4 không đổi* (chủ dự án, 2026-12-01). Mục 2 (dùng lại khóa ghim hiện tại, không thêm gốc tin cậy) và mục 3 (hạn phản hồi **15 phút**) đã được chủ dự án phê duyệt ngày 2026-12-01. Mục 4 (Quản trị bản cài **không** bắt buộc hai người phê duyệt) đã được duyệt ngày 2026-12-01. Các mục 5–7 **chưa được chốt**. Theo chuẩn V3.3 mục 08.1/18.3 và License V1.1 mục 08/16, chưa được sửa wire, chính sách tin cậy hay verifier cho tới khi chủ dự án phê duyệt riêng. Tài liệu này không đổi HAK4 / HAKA4 / `.haksetup`, không đổi Ed25519 / X25519 / AES-GCM, Product ID hay khóa công khai ghim, và **không phải HAK5**.
 
 Mục tiêu: giải bài toán B3 — quên mật khẩu **Quản trị công ty** và **Quản trị bản cài**, bằng một phản hồi khôi phục có **mục đích, phạm vi, tài khoản đích, thời hạn và một-lần-dùng** được người cấp phép **ký**, thay cho việc dùng lại cặp HAKA4 + `.haksetup` kích hoạt (hiện tại, vi phạm LC-43).
 
@@ -102,7 +102,7 @@ App lưu **pending riêng theo phạm vi** (`recovery.pending`: `scope, rid, sha
 | 1 | Thêm giao thức `HAKR1/HAKRA1` (không đổi V4) | **ĐÃ PHÊ DUYỆT** (2026-12-01) |
 | 2 | Khóa ký khôi phục | **ĐÃ PHÊ DUYỆT** (2026-12-01): dùng lại khóa ghim hiện tại, không thêm gốc tin cậy; `kid` để xoay khóa sau này. (Khóa riêng tách biệt không áp dụng) |
 | 3 | TTL | **ĐÃ PHÊ DUYỆT** (2026-12-01): **15 phút**. Verifier từ chối phản hồi có `exp - iat` > 900 giây; mức tối đa 60 phút **không** được duyệt |
-| 4 | Quản trị bản cài cần phê duyệt hai người | Không bắt buộc (tùy chọn sau) |
+| 4 | Quản trị bản cài cần phê duyệt hai người | **ĐÃ PHÊ DUYỆT** (2026-12-01): **không bắt buộc**; quy trình một người cấp, một lần xác minh qua kênh độc lập như Quản trị công ty |
 | 5 | Định danh tài khoản đích | `acct` là id nội bộ (không lộ tên đăng nhập) |
 | 6 | Chế độ "một người" (không tài khoản) | Không áp dụng khôi phục; dùng xác thực hệ điều hành (chưa hỗ trợ) |
 | 7 | Phạm vi quyền sau khôi phục | Chỉ đặt mật khẩu mới; giấy phép hết hạn vẫn bị chặn ghi (D1), không gộp với gia hạn |
@@ -134,6 +134,6 @@ Bộ vector vàng (golden) sinh bằng khóa thử: yêu cầu hợp lệ / ph�
 
 ## 13. Đề xuất bước tiếp theo (sau khi phê duyệt)
 
-1. Chủ dự án chốt các mục 4–7 của mục 9 (mục 1–3 đã duyệt); ký duyệt tài liệu này.
+1. Chủ dự án chốt các mục 5–7 của mục 9 (mục 1–4 đã duyệt); ký duyệt tài liệu này.
 2. Soạn `LICENSE_PROTOCOL_COMPATIBILITY.md` (ma trận capability từng sản phẩm) và bộ vector vàng bằng khóa thử.
 3. Triển khai issuer (tab Khôi phục) và verifier trong app theo pha mục 10, mỗi pha có test và rollback.
