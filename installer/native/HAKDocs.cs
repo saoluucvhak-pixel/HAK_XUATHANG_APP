@@ -218,7 +218,30 @@ class HAKDocs {
  static void DrainBody(Stream s,Dictionary<string,string> h){int n;if(h.ContainsKey("Content-Length")&&Int32.TryParse(h["Content-Length"],out n)&&n>0){var buf=new byte[65536];long left=Math.Min((long)n,64L*1024*1024);try{while(left>0){int r=s.Read(buf,0,(int)Math.Min((long)buf.Length,left));if(r<=0)break;left-=r;}}catch{}}}
  static async Task Reply(Stream s,int code,object data,bool cors){byte[] bytes;try{bytes=Encoding.UTF8.GetBytes(Json.Serialize(data));}catch(InvalidOperationException){code=500;bytes=Encoding.UTF8.GetBytes("{\"error\":{\"code\":\"too-large\",\"message\":\"Kết quả vượt 45 MB. Hãy truy vấn theo từng phần (limit / offset).\"}}");}var head="HTTP/1.1 "+code+" "+(code==200?"OK":"Error")+"\r\nContent-Type: application/json; charset=utf-8\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Length: "+bytes.Length+"\r\n"+(cors?"Access-Control-Allow-Origin: null\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type, X-HAK-Client, X-HAK-Token, X-HAK-Session\r\nAccess-Control-Allow-Private-Network: true\r\n":"")+"\r\n";var h=Encoding.ASCII.GetBytes(head);await s.WriteAsync(h,0,h.Length);await s.WriteAsync(bytes,0,bytes.Length);}
  static void Serve(){EnsureToken();using(var single=new Mutex(false,"Local\\HAK.WindowsOCR.31879")){if(!single.WaitOne(0))return;try{var listener=new TcpListener(IPAddress.Loopback,Port);listener.Start(512);DateTime last=DateTime.UtcNow;while(DateTime.UtcNow-last<TimeSpan.FromHours(24)){if(!listener.Server.Poll(200000,System.Net.Sockets.SelectMode.SelectRead))continue;var c=listener.AcceptTcpClient();last=DateTime.UtcNow;Task.Run(async()=>{try{await Handle(c);}catch{c.Close();}});}listener.Stop();}finally{single.ReleaseMutex();}}}
+ internal static string PasswordHex(byte[] bytes){return BitConverter.ToString(bytes).Replace("-","").ToLowerInvariant();}
+ internal static bool VerifyPasswordRecord(string secret,string salt,string hash,string alg,int iterations){
+  if(secret==null||String.IsNullOrEmpty(salt)||salt.Length>256||secret.Length>4096||hash==null||!System.Text.RegularExpressions.Regex.IsMatch(hash,@"^[0-9a-f]{64}\z"))return false;
+  string actual;
+  if(alg=="p2"){
+   if(iterations!=210000)return false;
+   using(var kdf=new System.Security.Cryptography.Rfc2898DeriveBytes(secret,Encoding.UTF8.GetBytes(salt),iterations,System.Security.Cryptography.HashAlgorithmName.SHA256))actual=PasswordHex(kdf.GetBytes(32));
+  }else if(String.IsNullOrEmpty(alg)){
+   if(iterations!=0)return false;
+   using(var sha=System.Security.Cryptography.SHA256.Create()){
+    actual=PasswordHex(sha.ComputeHash(Encoding.UTF8.GetBytes(salt+":"+secret)));
+    for(int i=0;i<2000;i++)actual=PasswordHex(sha.ComputeHash(Encoding.UTF8.GetBytes(actual+salt)));
+   }
+  }else return false;
+  int diff=0;for(int i=0;i<64;i++)diff|=actual[i]^hash[i];return diff==0;
+ }
+ static int PasswordSelfTest(string fixture){
+  var cases=Json.Deserialize<Dictionary<string,object>[]>(File.ReadAllText(fixture,Encoding.UTF8));
+  if(cases==null||cases.Length==0)return 1;
+  foreach(var c in cases){bool actual=VerifyPasswordRecord((string)c["secret"],(string)c["salt"],(string)c["hash"],(string)c["alg"],Convert.ToInt32(c["iter"]));if(actual!=(bool)c["expected"])return 1;}
+  return 0;
+ }
  [STAThread]static int Main(string[] args){try{
+  if(args.Length==2&&args[0]=="--selftest-password")return PasswordSelfTest(args[1]);
   if(args.Length==1&&args[0]=="--setup-login")return InstallLogin.Configure(Root);
   if(args.Length>0&&args[0]=="--status"){Console.WriteLine(Json.Serialize(Status()));return 0;}
   if(args.Length>=3&&args[0]=="--ocr"){var result=Read(ParseFile(args[1]),args.Length>3?Int32.Parse(args[3]):1,args.Length>4?Int32.Parse(args[4]):0,"",args.Length>5?args[5]:"document").GetAwaiter().GetResult();File.WriteAllText(args[2],Json.Serialize(result),new UTF8Encoding(false));return 0;}
