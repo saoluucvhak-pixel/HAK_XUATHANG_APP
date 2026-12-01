@@ -97,14 +97,20 @@
     "goldenFixtures": []
   },
   "auth": {
-    "installAdmin": null,
+    "installAdmin": "Có (đợt 3): mật khẩu riêng hak.auth.v1.install, dùng cho company.add; chưa có recovery bằng CapPhep (BLOCKED B3)",
     "roles": [
-      "một tài khoản quản trị (mode account) hoặc single"
+      "admin",
+      "entry",
+      "view",
+      "single"
     ],
     "kdf": "PBKDF2-SHA256 210.000 vòng (chuẩn yêu cầu scrypt - GAP)",
     "lockout": "MỚI: bền ở hak.auth.lockout.v1, 5 lần sai→khóa 30s tăng dần tối đa 15 phút",
-    "stepUp": "có xác thực lại mật khẩu cho tắt đăng nhập/đổi mật khẩu; chưa theo thao tác",
-    "endpointPermissions": []
+    "stepUp": "mật khẩu cho users.manage, company.add (Quản trị bản cài nếu có), license.update, auth.mode",
+    "endpointPermissions": [
+      "app/js/permissions.js MATRIX; permission-gate.js; HAK.Auth.authorize ở catalog/gsync/backup",
+      "HAKDocs HTTP: CHƯA có kiểm tra vai trò (GAP)"
+    ]
   },
   "migration": {
     "supportedSources": [
@@ -149,7 +155,8 @@
     "tests": [
       "npm test 750/750 (thêm tests/auth-lockout.test.cjs, tests/license-clock.test.cjs)",
       "smoke, e2e:license-reset/multi/company, roundtrip, roundtrip-cross, persist-keys(+sqlite), month-backup, login-modes: đạt trên môi trường Linux/Chromium",
-      "npm test 756/756; e2e-license-expiry (IDB+SQLite) đạt"
+      "npm test 756/756; e2e-license-expiry (IDB+SQLite) đạt",
+      "npm test 765/765; e2e-roles (IDB+SQLite), login-modes (đổi kỳ vọng archivedUsers) đạt"
     ],
     "ciRuns": [],
     "artifacts": []
@@ -157,15 +164,15 @@
   "progress": {
     "blockers": [
       "B2 Không có môi trường Windows sạch / bộ cài production liền trước: G3, TC-27/28/30/64/66/70 BLOCKED",
-      "B3 Recovery cần capability đã ký mục đích: V4 chưa có (LC-43..45) - cần giao thức mở rộng được phê duyệt",
-      "B4 Không có Install Admin/3 vai trò: cần đặc tả quyền và migration tài khoản được chấp thuận"
+      "B3 Recovery cần capability đã ký mục đích: V4 chưa có (LC-43..45) - cần giao thức mở rộng được phê duyệt"
     ],
     "decisions": [
       "Giữ nguyên HAK4/HAKA4; chỉ thêm metadata cục bộ của máy (không vào payload)",
       "Khóa đăng nhập và mốc đồng hồ nằm ở khóa của máy, loại khỏi sao lưu và không bị khôi phục ghi đè",
       "Không đổi hành vi hết hạn (cảnh báo) khi chưa có quyết định",
       "B1 (chủ dự án): giữ một kho, lọc theo công ty - ngoại lệ so với V3.3",
-      "D1 (chủ dự án): chặn ghi khi hết hạn, vẫn xem/xuất/sao lưu"
+      "D1 (chủ dự án): chặn ghi khi hết hạn, vẫn xem/xuất/sao lưu",
+      "B4 (chủ dự án): làm Install Admin + 3 vai trò; triển khai ở lớp ứng dụng"
     ],
     "nextAction": "Chủ dự án quyết định B1 (mô hình hồ sơ cô lập) và B4; sau đó triển khai theo lớp registry→auth→license→migration. Việc độc lập có thể làm tiếp: journal giao dịch gia hạn, mở rộng kiểm tra MaHS 10 số ở trusted layer, scrypt cho tài khoản mới."
   },

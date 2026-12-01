@@ -42,7 +42,7 @@ Không đổi HAK4/HAKA4/.haksetup, khóa ghim, Product ID, schema DB, bộ cài
 - **D1 — ĐÃ QUYẾT (chặn ghi, vẫn xem/xuất/sao lưu) và ĐÃ TRIỂN KHAI** ở `license-gate.js` (mục 6).
 - **B1 — ĐÃ QUYẾT: giữ một kho, lọc theo công ty** (ngoại lệ có ghi nhận so với V3.3 §02/§05/§06: không registry/dataDir riêng/Launcher/một tiến trình một hồ sơ; TC-01, 15–26, 35–38, 57–68 giữ trạng thái N/A-theo-quyết-định, không phải PASS). Bù bằng guard trong kiến trúc hiện tại (mục 6).
 - **B3** Giao thức recovery có xác thực mục đích (HAK5-lite/capability) — cần phê duyệt riêng, issuer và verifier cùng nâng.
-- **B4** Install Admin + vai trò admin/entry/view và migration tài khoản (hiện một quản trị).
+- **B4 — ĐÃ QUYẾT và ĐÃ TRIỂN KHAI một phần** (mục 7).
 - Mật khẩu tài khoản: chuẩn yêu cầu scrypt, tối thiểu 8 ký tự; hiện PBKDF2 210.000 vòng, tối thiểu 6 ký tự. Nâng cấp tương thích ngược được (rehash khi đăng nhập) — làm được sau khi được đồng ý đổi chính sách mật khẩu.
 
 ## 5. Rủi ro còn mở
@@ -54,3 +54,19 @@ Lockout/clock là mốc **cục bộ trên máy**, người có quyền OS/trìn
 **D1 — hết hạn chặn ghi.** `app/js/license-gate.js` bọc các hàm ghi công khai (Archive, Batches, Issued, Catalog, Customs, Yearbook, YearClose, GSync, Backup.restore/pack/undo, Vehicles) và có kiểm tra ở điểm ghi nội bộ (`catalog.js persist`, `gsync.js push/pushSheets`, `backup.js restoreFile/packApply/undoRestore`). Phạm vi theo công ty đang làm việc; hạn tính theo mốc đồng hồ; không chặn xem/in/xuất/sao lưu/gia hạn/khôi phục mật khẩu. Test: `tests/license-gate.test.cjs` (6), `tools/e2e-license-expiry.cjs` (IndexedDB và SQLite). TC-04, TC-47 (một phần): **PARTIAL** — lớp chặn ở ứng dụng, chưa ở HAKDocs; chưa đóng giao dịch đang chạy giữa phiên (TC-47) và chưa phủ mọi đường ghi (cấu hình công ty, một số store nội bộ của Yearbook/Archive gọi trực tiếp).
 
 **B1 — một kho.** Không đổi dữ liệu. Phần còn làm được trong kiến trúc này: kiểm MST ở mọi điểm ghi, audit từ chối, test cô lập A/B/C trên cùng kho.
+
+## 7. Cập nhật đợt 3 (B4: vai trò, Quản trị bản cài)
+
+**Đã làm:** `permissions.js` (ma trận mục 08, mặc định từ chối, `lastAdminProblem`), `permission-gate.js` + điểm kiểm tra nội bộ (catalog persist, gsync push, backup restore/pack/undo/saveAll), `auth.js` (`role/can/authorize`, `manageUsers` với step-up và Quản trị chính bất khả xâm phạm, `stepUp`, `setInstallAdmin`, màn "Tài khoản và vai trò", màn Quản trị bản cài), lược đồ `hak.auth.v1` nhiều tài khoản + `install` + `archivedUsers` (`util.js`), step-up ở thêm/nạp lại giấy phép (`license.js`). Test: `permissions` (5), `auth-schema-roles` (4), `e2e-roles` (IndexedDB + SQLite). Đổi kỳ vọng có chủ đích ở `e2e-login-modes`: về chế độ một người nay giữ tài khoản cũ ở `archivedUsers` (chuẩn yêu cầu giữ); bất biến "không còn tài khoản hoạt động" vẫn kiểm.
+
+| TC | Trạng thái | Ghi chú |
+|---|---|---|
+| TC-09 | PARTIAL | Default-deny ở lớp ứng dụng (e2e-roles). Chưa có ở HAKDocs (HTTP localhost) — người gọi thẳng API vẫn qua được; cần danh mục endpoint + token theo vai trò |
+| TC-10 | **PASS (lớp ứng dụng)** | `lastAdminProblem` + Quản trị chính bất khả xâm phạm + schema từ chối nạp thiếu Quản trị (`tests/permissions`, `auth-schema-roles`) |
+| TC-31 | PARTIAL | Launcher chưa có (B1); thao tác giấy phép cần step-up + vai trò |
+| TC-32 | PARTIAL | Step-up cho users.manage/company.add/license.update/auth.mode (mật khẩu); đổi mode chưa step-up OS cho chế độ một người (BLOCKED: xác thực OS) |
+| TC-44, TC-67 | PARTIAL | Quản trị bản cài tách mật khẩu, không đọc dữ liệu qua nó; chưa có "gỡ/đăng ký lại hồ sơ" (B1) |
+| TC-33, 50–56 | BLOCKED (B3) | Quên mật khẩu Quản trị bản cài không khôi phục được bằng CapPhep |
+| TC-55 | PARTIAL | Đổi vai trò/vô hiệu/đặt lại → `stamp` đổi → phiên cũ mất quyền (e2e). Tài khoản khác không đổi |
+
+**Chưa làm / giới hạn:** step-up chưa gắn cho đổi thư mục/restore/đóng năm (đã có kiểm tra vai trò Quản trị, chưa hỏi lại mật khẩu); mật khẩu vẫn PBKDF2 210.000 vòng, tối thiểu 6 ký tự (chuẩn: scrypt, 8); lockout dùng chung một bộ đếm cho cả máy (chưa theo tài khoản); `entry` vẫn đổi được cấu hình công ty không khóa (Config chưa gắn quyền); quyền chỉ ở lớp ứng dụng.

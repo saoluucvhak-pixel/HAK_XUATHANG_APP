@@ -327,6 +327,17 @@
     '. Dữ liệu hiện tại thuộc công ty cũ; cài mới cho công ty trong giấy phép sẽ tách dữ liệu cũ (không xóa: hồ sơ cũ vẫn còn nhưng không hiện, cấu hình công ty cũ được giữ một bản sao). Tiếp tục?';
 
   /** Màn hình nạp giấy phép. opts: { mode: 'new'|'update'|'renew'|'add', tax (renew: MST công ty cần nạp lại), banner, onCancel }. Trả Promise, xong khi kích hoạt thành công. */
+  /** Ô xác thực lại (B4): thêm giấy phép công ty cần mật khẩu Quản trị bản cài (nếu có) hoặc mật khẩu tài khoản; nạp lại cần mật khẩu tài khoản. */
+  const stepPerm = (mode) => (mode === 'add' ? 'company.add' : mode === 'renew' ? 'license.update' : null);
+  function stepField(mode) {
+    const perm = stepPerm(mode),
+      info = perm && HAK.Auth && HAK.Auth.stepUpInfo ? HAK.Auth.stepUpInfo(perm) : { kind: null };
+    return info.kind
+      ? '<div class="mb-2"><label class="form-label" for="liStep">' +
+          esc(info.label) +
+          '</label><input class="form-control" id="liStep" type="password" autocomplete="off"></div>'
+      : '';
+  }
   function screenActivate(opts) {
     return new Promise((resolve) => {
       (async () => {
@@ -357,6 +368,7 @@
             '<div class="mb-2"><button class="btn btn-sm btn-outline-secondary" id="liCopy" type="button">📋 Sao chép mã yêu cầu</button> <span class="small muted" id="liCopyMsg" role="status"></span></div>' +
             '<form id="liForm">' +
             '<div class="mb-2"><label class="form-label" for="liCode">Mã cấp phép của HAK (HAKA4…)</label><input class="form-control" id="liCode" autocomplete="off"></div>' +
+            stepField(mode) +
             '<div class="mb-2"><label class="form-label" for="liSetup">File .haksetup do HAK cấp</label><input class="form-control" id="liSetup" type="file" accept=".haksetup,.json,application/json"></div>' +
             '<div class="form-check mb-2" id="liConfirmBox" hidden><input class="form-check-input" type="checkbox" id="liConfirm"><label class="form-check-label small" for="liConfirm" id="liConfirmText"></label></div>' +
             '<div class="text-danger small mb-2" id="liErr" role="status"></div>' +
@@ -383,6 +395,11 @@
           button.disabled = true;
           err('');
           try {
+            const perm = stepPerm(mode);
+            if (perm && HAK.Auth && HAK.Auth.stepUp) {
+              const stepEl = document.getElementById('liStep');
+              await HAK.Auth.stepUp(perm, stepEl ? stepEl.value : '');
+            }
             const file = document.getElementById('liSetup').files[0];
             if (file && file.size > 32768) throw new Error('File .haksetup quá lớn.');
             const r = await openGrant({ code: document.getElementById('liCode').value, setup: file ? await file.text() : null });

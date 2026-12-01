@@ -109,7 +109,15 @@ async function main() {
       await page.fill('#auCurrent', password);
       await submit(page);
       await page.locator('#acEnable').waitFor();
-      assert.deepEqual(await state(page), single);
+      // Chuẩn V3.3: về chế độ một người thì tài khoản cũ được GIỮ ở trạng thái không hoạt động (archivedUsers), không còn đăng nhập được.
+      const back = await state(page);
+      const { archivedUsers, ...backRest } = back;
+      assert.deepEqual(backRest, single);
+      assert.deepEqual(
+        archivedUsers.map((u) => u.username),
+        [name]
+      );
+      assert.ok(!JSON.stringify(archivedUsers).includes(password), 'chỉ lưu băm, không lưu mật khẩu');
       const reopened = await context.newPage();
       await reopened.goto(url);
       await reopened.locator('#btnCompany').waitFor();

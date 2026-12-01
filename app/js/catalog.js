@@ -83,6 +83,7 @@
   const save = () => true;
   async function persist() {
     if (HAK.LicenseGate) HAK.LicenseGate.assertWritable(); // giấy phép công ty hết hạn: chặn ghi danh mục (điểm ghi duy nhất của UI)
+    if (HAK.Auth && HAK.Auth.authorize) HAK.Auth.authorize('biz.write'); // quyền theo vai trò (B4)
     const backupKey = KEY + '.before-parent-child';
     await HAK.DB.open();
     if (migrationBackup) {
