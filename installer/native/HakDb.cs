@@ -331,6 +331,60 @@ class HakDb : IDisposable {
   return new Dictionary<string,object>{{"ok",ic.Count==1&&ic[0]=="ok"&&fk.Count==0},{"integrity",ic},{"foreignKeys",fk},{"schema",SchemaVersion()}};}}
  // Read-only preflight for a standalone snapshot; never runs migration or creates
  // identity metadata. A WAL/journal-bearing input needs a separate recovery path.
+ // Pure manifest validation, shared-store B1: owner set is supplied by the
+ // authenticated registry, not inferred from archive rows or counterparties.
+ internal sealed class BackupIdentity {
+  public string productId {get;set;}
+  public string databaseId {get;set;}
+  public Dictionary<string,string> owners {get;set;}
+ }
+ internal sealed class BackupManifestV2 {
+  public int backupFormatVersion {get;set;}
+  public string backupType {get;set;}
+  public BackupIdentity identity {get;set;}
+  public int schemaVersion {get;set;}
+  public string createdAt {get;set;}
+  public string file {get;set;}
+  public long size {get;set;}
+  public string sha256 {get;set;}
+ }
+ static bool ValidBackupIdentity(BackupIdentity i){
+  Guid id;
+  if(i==null||i.productId!="com.hakgroup.xuathang"||!Guid.TryParseExact(i.databaseId,"D",out id)||i.owners==null||i.owners.Count<1||i.owners.Count>10000)return false;
+  var taxes=new HashSet<string>(StringComparer.Ordinal);
+  foreach(var p in i.owners)
+   if(String.IsNullOrWhiteSpace(p.Key)||p.Key!=p.Key.Trim()||p.Key.Length>128||p.Value==null||
+      !System.Text.RegularExpressions.Regex.IsMatch(p.Value,@"^[0-9]{10}(-[0-9]{3})?\z")||!taxes.Add(p.Value))return false;
+  return true;
+ }
+ internal static BackupManifestV2 BuildManifestV2(string snapshot,BackupIdentity trusted){
+  if(!ValidBackupIdentity(trusted))throw new HakDbException("scope","Missing verified backup owner binding.");
+  InspectSnapshot(snapshot,trusted.databaseId);
+  using(var s=System.IO.File.OpenRead(snapshot))using(var hash=SHA256.Create()){
+   return new BackupManifestV2{backupFormatVersion=2,backupType="shared-sqlite",identity=new BackupIdentity{
+    productId=trusted.productId,databaseId=trusted.databaseId,owners=new Dictionary<string,string>(trusted.owners,StringComparer.Ordinal)},
+    schemaVersion=Latest,createdAt=DateTime.UtcNow.ToString("o"),file=Path.GetFileName(snapshot),
+    size=s.Length,sha256=BitConverter.ToString(hash.ComputeHash(s)).Replace("-","").ToLowerInvariant()};
+  }
+ }
+ // This is a preflight, not authorization to restore. A caller must independently
+ // authenticate admin and validate source provenance against a trusted registry.
+ internal static bool ValidateManifestV2(string snapshot,BackupManifestV2 m,BackupIdentity target){
+  DateTimeOffset created;
+  if(m==null||m.backupFormatVersion!=2||m.backupType!="shared-sqlite"||m.schemaVersion!=Latest||
+     !ValidBackupIdentity(m.identity)||!ValidBackupIdentity(target)||m.identity.productId!=target.productId||
+     m.identity.owners.Count!=target.owners.Count||m.identity.owners.Any(p=>!target.owners.ContainsKey(p.Key)||target.owners[p.Key]!=p.Value)||
+     m.file!=Path.GetFileName(snapshot)||m.size<=0||m.sha256==null||!System.Text.RegularExpressions.Regex.IsMatch(m.sha256,@"^[0-9a-f]{64}\z")||
+     !DateTimeOffset.TryParseExact(m.createdAt,"o",System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.None,out created))
+   throw new HakDbException("scope","Backup manifest or owner binding mismatch.");
+  using(var s=System.IO.File.OpenRead(snapshot))using(var hash=SHA256.Create()){
+   if(s.Length!=m.size||BitConverter.ToString(hash.ComputeHash(s)).Replace("-","").ToLowerInvariant()!=m.sha256)
+    throw new HakDbException("io","Backup hash or size mismatch.");
+  }
+  InspectSnapshot(snapshot,m.identity.databaseId);
+  // False means a separate authenticated, explicit replacement approval is required.
+  return String.Equals(m.identity.databaseId,target.databaseId,StringComparison.Ordinal);
+ }
  internal static string InspectSnapshot(string file,string expectedId){
   Guid parsed;
   if(!Guid.TryParseExact(expectedId,"D",out parsed))throw new HakDbException("io","Invalid expected database identity.");

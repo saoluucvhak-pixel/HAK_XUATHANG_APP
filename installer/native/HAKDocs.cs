@@ -158,6 +158,19 @@ class HAKDocs {
    if(!before.SequenceEqual(File.ReadAllBytes(backup)))return false;
    try{db.Backup(backup);return false;}catch(HakDbException e){if(e.Code!="bad-request")return false;}
    if(!before.SequenceEqual(File.ReadAllBytes(backup)))return false;
+   var identity=new HakDb.BackupIdentity{productId="com.hakgroup.xuathang",databaseId=dbid,owners=new Dictionary<string,string>{{"A","0000000001"},{"B","0000000002"}}};
+   var manifest=HakDb.BuildManifestV2(backup,identity);
+   if(!HakDb.ValidateManifestV2(backup,manifest,identity))return false;
+   identity.databaseId=Guid.NewGuid().ToString("D");
+   if(HakDb.ValidateManifestV2(backup,manifest,identity))return false;
+   identity.owners["A"]="0000000003";
+   try{HakDb.ValidateManifestV2(backup,manifest,identity);return false;}catch(HakDbException e){if(e.Code!="scope")return false;}
+   identity.owners["A"]="0000000001";identity.productId="other.product";
+   try{HakDb.ValidateManifestV2(backup,manifest,identity);return false;}catch(HakDbException e){if(e.Code!="scope")return false;}
+   identity.productId="com.hakgroup.xuathang";
+   manifest.sha256=new string('0',64);
+   try{HakDb.ValidateManifestV2(backup,manifest,identity);return false;}catch(HakDbException e){if(e.Code!="io")return false;}
+   if(!before.SequenceEqual(File.ReadAllBytes(backup)))return false;
    return Convert.ToInt64(db.Counts()["archive_records"])==4;
   }}finally{Directory.Delete(dir,true);}
  }
