@@ -82,8 +82,8 @@
     "capabilities": {
       "activation": "có (V4)",
       "renewal": "có (nạp lại cùng MST) - chưa journal/diff pending theo V3.3",
-      "recoveryCompany": "BLOCKED - V4 không xác thực mục đích; hiện dùng HAKA4+.haksetup cùng cặp yêu cầu (LC-43 chưa đạt)",
-      "recoveryInstall": "BLOCKED - app chưa có Install Admin"
+      "recoveryCompany": "HAKR1 (đã duyệt 7/7): verifier trong app + issuer HTML + E2E khóa thử; cờ HAK_RECOVERY_V1 tắt mặc định",
+      "recoveryInstall": "HAKR1 phạm vi install: như trên"
     },
     "lockedFields": [
       "TenCty",
@@ -159,7 +159,8 @@
       "npm test 765/765; e2e-roles (IDB+SQLite), login-modes (đổi kỳ vọng archivedUsers) đạt",
       "npm test 780/780 (license-journal 9, license-mahs 6); e2e-license-* đạt",
       "npm test 784/784; 19 bài e2e (IDB+SQLite) đạt sau khi thêm step-up chạy ngầm (tools/e2e-stepup.cjs)",
-      "npm run quality gate không lỗi; npm run release OK; 55/55 lệnh e2e của workflow CI chạy cục bộ đạt"
+      "npm run quality gate không lỗi; npm run release OK; 55/55 lệnh e2e của workflow CI chạy cục bộ đạt",
+      "recovery-parity (3), e2e-recovery (IDB+SQLite), e2e-recovery-html đạt"
     ],
     "ciRuns": [
       "PR #75/#76/#77/#78/#79: test (Node 18/20/22), smoke, accept-windows success trên SHA trước khi gộp"
@@ -168,8 +169,7 @@
   },
   "progress": {
     "blockers": [
-      "B2 Không có môi trường Windows sạch / bộ cài production liền trước: G3, TC-27/28/30/64/66/70 BLOCKED",
-      "B3 Recovery cần capability đã ký mục đích: V4 chưa có (LC-43..45) - cần giao thức mở rộng được phê duyệt"
+      "B2 Không có môi trường Windows sạch / bộ cài production liền trước: G3, TC-27/28/30/64/66/70 BLOCKED"
     ],
     "decisions": [
       "Giữ nguyên HAK4/HAKA4; chỉ thêm metadata cục bộ của máy (không vào payload)",

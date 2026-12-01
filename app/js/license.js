@@ -218,6 +218,14 @@
     await put({ ...st, machine, pending: { wire, at: Date.now(), x: kp.x, d: kp.d } });
     return wire;
   }
+  /** Mã máy dùng chung cho HAK4 và HAKR1 (cùng binding máy). Tạo và lưu nếu chưa có. */
+  async function ensureMachine() {
+    const st = state();
+    if (st.machine) return st.machine;
+    const machine = A().newMachine();
+    await put({ ...st, machine });
+    return machine;
+  }
   async function openGrant(o) {
     const st = state();
     const p = st.pending;
@@ -874,6 +882,7 @@
     get: getLicense,
     state,
     clockCheck,
+    ensureMachine,
     commitGrant,
     previewCompanyChanges,
     checkMaHs,

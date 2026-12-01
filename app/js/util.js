@@ -118,6 +118,29 @@
         )
       )
         invalid();
+      // Khôi phục HAKR1: yêu cầu đang chờ theo phạm vi + sổ gid đã tiêu thụ (cùng bản ghi với mật khẩu để ghi nguyên tử).
+      if (raw.recovery !== undefined) {
+        const r = raw.recovery;
+        const okPending = (x) =>
+          isPlainObj(x) &&
+          typeof x.rid === 'string' &&
+          typeof x.wire === 'string' &&
+          x.wire.startsWith('HAKR1.') &&
+          x.wire.length <= 1024 &&
+          Number.isFinite(x.at) &&
+          (x.state === 'pending' || x.state === 'consumed') &&
+          typeof x.acct === 'string' &&
+          (x.mst === undefined || typeof x.mst === 'string');
+        if (
+          !isPlainObj(r) ||
+          !isPlainObj(r.pending) ||
+          Object.keys(r.pending).some((k) => (k !== 'company' && k !== 'install') || !okPending(r.pending[k])) ||
+          !Array.isArray(r.consumed) ||
+          r.consumed.length > 50 ||
+          r.consumed.some((g) => typeof g !== 'string' || !g || g.length > 64)
+        )
+          invalid();
+      }
       // Quản trị bản cài (B4): thông tin xác thực riêng, tùy chọn, cùng dạng với mật khẩu tài khoản.
       if (raw.install !== undefined && !(validVerifier(raw.install) && validId(raw.install.stamp))) invalid();
       if (raw.mode === 'single' && raw.users.length === 0 && raw.rec === undefined) {

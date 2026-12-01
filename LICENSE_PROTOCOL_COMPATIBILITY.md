@@ -31,7 +31,7 @@ Kiểm chứng: `tests/auth-license.test.cjs`, `tools/e2e-license-*.cjs`, `tools
 ## Ma trận capability theo sản phẩm
 | Sản phẩm | Product ID | activation | renew | recovery_company | recovery_install | Trạng thái HAKR1 |
 |---|---|---|---|---|---|---|
-| Xuất hàng (repo này) | com.hakgroup.xuathang | V4 có | V4 có | **chưa** (pha 2) | **chưa** (pha 2) | bản tham chiếu + vector đã có; verifier trong app chưa làm |
+| Xuất hàng (repo này) | com.hakgroup.xuathang | V4 có | V4 có | **có, sau cờ TẮT** | **có, sau cờ TẮT** | verifier + màn khôi phục trong app, issuer HTML có mục cấp; E2E bằng khóa thử đạt; chưa bật cho bản phát hành |
 | Kho dăm keo | com.hakgroup.khodamkeo | — | — | — | — | chưa khảo sát (repo khác, không sửa) |
 | Lương Offline | com.hakgroup.luong | — | — | — | — | chưa khảo sát |
 | Vận chuyển nội bộ | com.hakgroup.vcnb | — | — | — | — | chưa khảo sát |

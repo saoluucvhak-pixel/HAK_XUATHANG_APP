@@ -624,10 +624,13 @@
         (old && old.v === 2 && old.mode === 'account'
           ? '<button class="btn btn-link" id="auLicense" type="button">Khôi phục bằng giấy phép HAK</button>'
           : '') +
+        (recoveryAvailable() ? '<button class="btn btn-link" id="auRec1" type="button">Khôi phục bằng CapPhep (mã HAKRA1)</button>' : '') +
         '<button class="btn btn-link w-100" id="auBack" type="button">Quay lại đăng nhập</button>'
     );
     const license = $('#auLicense');
     if (license) license.addEventListener('click', screenLicense);
+    const rec1 = $('#auRec1');
+    if (rec1) rec1.addEventListener('click', () => screenRec1('company'));
     const options = { auCodeMode: 'code', auMaster: 'master', auTool: 'group' };
     for (const [id, option] of Object.entries(options)) {
       const button = $('#' + id);
@@ -1090,6 +1093,186 @@
     return users;
   }
 
+  /* ---------------- Khôi phục mật khẩu quản trị bằng CapPhep: HAKR1 / HAKRA1 (đã duyệt 7/7; mặc định TẮT sau cờ capability) ---------------- */
+  const R1 = () => HAK.Recovery;
+  const recState = () => {
+    const d = rawData();
+    return (d && d.recovery) || { pending: {}, consumed: [] };
+  };
+  const pinnedPub = () => {
+    const x = root.HAK_RECOVERY_PUB && root.HAK_RECOVERY_PUB.x;
+    return x ? R1().unb64u(x, 32) : null;
+  };
+  /** Chế độ một người không có khôi phục (quyết định mục 6); cần cờ capability và khóa ghim. */
+  const recoveryAvailable = () => {
+    const d = rawData();
+    return !!(R1() && R1().enabled() && d && d.v === 2 && d.mode === 'account' && root.HAK_RECOVERY_PUB && HAK.License && HAK.AuthLicense);
+  };
+  const recAdmins = () => userList().filter((u) => P().roleOf(u) === 'admin' && !u.disabled);
+  const nowVerified = () =>
+    HAK.License && HAK.License.clockCheck ? HAK.License.clockCheck() : { now: Math.floor(Date.now() / 1000), anomaly: false };
+  /** Tạo yêu cầu HAKR1 cho phạm vi 'company' (cần mst + acct = id Quản trị) hoặc 'install'. Thay yêu cầu chờ cũ của phạm vi đó. */
+  async function recoveryRequest(scope, opt = {}) {
+    if (!recoveryAvailable()) throw new Error('Khôi phục bằng CapPhep chưa được bật.');
+    const expected = rawData();
+    let acct, mst;
+    if (scope === 'company') {
+      const target = (expected.users || []).find((u) => u.id === opt.acct && P().roleOf(u) === 'admin' && !u.disabled);
+      if (!target) throw new Error('Chọn một tài khoản Quản trị đang hoạt động.');
+      mst = HAK.License.normTax(opt.mst);
+      if (!HAK.License.get(mst)) throw new Error('Mã số thuế phải thuộc một công ty đã có giấy phép trên máy.');
+      acct = target.id;
+    } else if (scope === 'install') {
+      if (!expected.install) throw new Error('Chưa thiết lập Quản trị bản cài.');
+      acct = 'i' + expected.install.stamp;
+    } else throw new Error('Phạm vi không hợp lệ.');
+    const machine = await HAK.License.ensureMachine();
+    const wire = R1().makeRequest({
+      scope,
+      product: HAK.AuthLicense.PRODUCT,
+      machine,
+      rid: R1().randomB64u(16),
+      nonce: R1().randomB64u(16),
+      mst,
+      acct,
+      ts: nowVerified().now,
+    });
+    const cur = recState();
+    const next = {
+      ...expected,
+      recovery: {
+        pending: {
+          ...cur.pending,
+          [scope]: { rid: R1().parseRequest(wire).body.rid, wire, at: Date.now(), state: 'pending', acct, ...(mst ? { mst } : {}) },
+        },
+        consumed: cur.consumed,
+      },
+    };
+    await save(expected, next);
+    await audit('RECOVERY_REQUESTED', null, 'scope=' + scope + (mst ? '; mst=' + mst : ''));
+    return wire;
+  }
+  /** Xác minh phản hồi theo mục 6 của đặc tả; sai thì đếm vào khóa 'rec' và ghi RECOVERY_REJECTED. Trả { grant, pending }. */
+  async function recoveryVerify(scope, grantWire) {
+    if (!recoveryAvailable()) throw new Error('Khôi phục bằng CapPhep chưa được bật.');
+    checkAttempts('rec');
+    const st = recState();
+    const p = st.pending[scope];
+    const clk = nowVerified();
+    try {
+      const r = await R1().verifyGrant(String(grantWire || '').trim(), {
+        pinnedPub: pinnedPub(),
+        product: HAK.AuthLicense.PRODUCT,
+        machine: await HAK.License.ensureMachine(),
+        pending: p ? { scope, wire: p.wire, state: p.state } : null,
+        screenScope: scope,
+        mst: p && p.mst,
+        acct: p && p.acct,
+        now: clk.now,
+        clockAnomaly: clk.anomaly,
+        consumed: new Set(st.consumed),
+      });
+      return { grant: r.grant, pending: p };
+    } catch (e) {
+      if (e && e.code && String(e.code).startsWith('RECOVERY_')) {
+        await audit('RECOVERY_REJECTED', null, 'scope=' + scope + '; code=' + e.code);
+        rejected(R1().message(e), 'rec');
+      }
+      throw e;
+    }
+  }
+  /** Xác minh lại rồi đặt mật khẩu mới: ghi mật khẩu + tiêu thụ gid + bỏ pending + đổi stamp trong MỘT lần ghi có kiểm tra phiên bản. */
+  async function recoveryCommit(scope, grantWire, newPw) {
+    const problem = pwProblem(newPw);
+    if (problem) throw new Error(problem);
+    const { grant, pending } = await recoveryVerify(scope, grantWire); // xác minh lại ngay trước ghi (đóng khe TOCTOU)
+    const expected = rawData();
+    const cur = recState();
+    const rec = { pending: { ...cur.pending }, consumed: [...cur.consumed, grant.gid].slice(-50) };
+    delete rec.pending[scope];
+    let next, lockWho;
+    if (scope === 'company') {
+      const target = (expected.users || []).find((u) => u.id === pending.acct && P().roleOf(u) === 'admin' && !u.disabled);
+      if (!target) throw new Error('Tài khoản đích không còn hợp lệ. Hãy tạo yêu cầu mới.');
+      const updated = { ...target, stamp: newStamp() };
+      await setPassword(updated, newPw);
+      next = { ...expected, users: expected.users.map((u) => (u.id === target.id ? updated : u)), recovery: rec };
+      lockWho = lockOf(target.username);
+    } else {
+      if (!expected.install) throw new Error('Chưa thiết lập Quản trị bản cài.');
+      const updated = { stamp: newStamp() };
+      await setPassword(updated, newPw);
+      next = { ...expected, install: updated, recovery: rec };
+      lockWho = 'install';
+    }
+    await save(expected, next); // commit duy nhất
+    clearAttempts(lockWho);
+    clearAttempts('rec');
+    await audit('AUTH_RESET', null, 'scope=' + scope + '; via=HAKR1');
+    return true;
+  }
+  function screenRec1(scope) {
+    scope = scope || 'company';
+    const st = recState(),
+      p = st.pending[scope] && st.pending[scope].state === 'pending' ? st.pending[scope] : null;
+    const lic = HAK.License.list(),
+      admins = recAdmins();
+    const body = p
+      ? '<p class="small">Gửi mã yêu cầu cho người cấp phép HAK, nhận lại mã phản hồi (hiệu lực 15 phút) rồi nhập bên dưới.</p>' +
+        '<textarea class="form-control mono mb-1" id="auR1Req" rows="4" readonly aria-label="Mã yêu cầu khôi phục">' +
+        esc(p.wire) +
+        '</textarea>' +
+        '<div class="d-flex gap-2 mb-2"><button class="btn btn-outline-primary btn-sm" type="button" id="auR1Copy">📋 Sao chép</button><button class="btn btn-outline-secondary btn-sm" type="button" id="auR1New">Tạo yêu cầu mới</button></div>' +
+        '<form id="authForm">' +
+        field('auCode', 'Mã phản hồi (HAKRA1…)') +
+        field('auPw', 'Mật khẩu mới (ít nhất 8 ký tự)', 'password') +
+        field('auPw2', 'Nhập lại mật khẩu mới', 'password') +
+        '<div class="auth-err text-danger small mb-2" role="status"></div><button class="btn btn-primary w-100" type="submit">Đặt mật khẩu mới</button></form>'
+      : '<form id="authForm">' +
+        (scope === 'company'
+          ? '<div class="mb-2"><label class="form-label" for="auR1Mst">Công ty (mã số thuế)</label><select class="form-select" id="auR1Mst">' +
+            lic.map((l) => '<option value="' + esc(l.tax) + '">' + esc(l.name) + ' — ' + esc(l.tax) + '</option>').join('') +
+            '</select></div><div class="mb-2"><label class="form-label" for="auR1Acct">Tài khoản Quản trị cần khôi phục</label><select class="form-select" id="auR1Acct">' +
+            admins.map((u) => '<option value="' + esc(u.id) + '">' + esc(u.name) + ' (' + esc(u.username) + ')</option>').join('') +
+            '</select></div>'
+          : '<p class="small">Khôi phục mật khẩu Quản trị bản cài (không mở dữ liệu công ty).</p>') +
+        '<div class="auth-err text-danger small mb-2" role="status"></div><button class="btn btn-primary w-100" type="submit">Tạo mã yêu cầu</button></form>';
+    showGate(
+      '<h5 class="mb-2">Khôi phục bằng CapPhep</h5><div class="btn-group w-100 mb-2" role="group"><button class="btn btn-sm ' +
+        (scope === 'company' ? 'btn-primary' : 'btn-outline-primary') +
+        '" type="button" id="auR1Company">Quản trị công ty</button><button class="btn btn-sm ' +
+        (scope === 'install' ? 'btn-primary' : 'btn-outline-primary') +
+        '" type="button" id="auR1Install">Quản trị bản cài</button></div>' +
+        body +
+        '<button class="btn btn-link w-100" id="auBack" type="button">Quay lại đăng nhập</button>'
+    );
+    $('#auR1Company').addEventListener('click', () => screenRec1('company'));
+    $('#auR1Install').addEventListener('click', () => screenRec1('install'));
+    $('#auBack').addEventListener('click', screenLogin);
+    const form = $('#authForm');
+    if (p) {
+      $('#auR1Copy').addEventListener('click', () => HAK.License.copyText($('#auR1Req'), { textContent: '' }));
+      $('#auR1New').addEventListener('click', async () => {
+        try {
+          await recoveryRequest(scope, { mst: p.mst, acct: p.acct });
+          screenRec1(scope);
+        } catch (e) {
+          err(e.message);
+        }
+      });
+      formHandler(form, async () => {
+        const pw = newPassword(form);
+        await recoveryCommit(scope, $('#auCode').value, pw);
+        screenLogin();
+        HAK.UI.toast('Đã đặt mật khẩu mới. Hãy đăng nhập.', 'success');
+      });
+    } else
+      formHandler(form, async () => {
+        await recoveryRequest(scope, { mst: $('#auR1Mst') && $('#auR1Mst').value, acct: $('#auR1Acct') && $('#auR1Acct').value });
+        screenRec1(scope);
+      });
+  }
+
   function screenUsers(message) {
     const d = rawData(),
       users = userList();
@@ -1195,9 +1378,13 @@
         field('auPw', 'Mật khẩu Quản trị bản cài mới (ít nhất 8 ký tự)', 'password') +
         field('auPw2', 'Nhập lại mật khẩu mới', 'password') +
         '<div class="auth-err text-danger small mb-2" role="status"></div><button class="btn btn-primary w-100" type="submit">Lưu</button></form>' +
+        (has && recoveryAvailable()
+          ? '<button class="btn btn-link w-100" type="button" id="auInstRec">Quên mật khẩu Quản trị bản cài (CapPhep)</button>'
+          : '') +
         '<button class="btn btn-outline-secondary w-100 mt-2" type="button" id="auCancel">Hủy</button>'
     );
     $('#auCancel').addEventListener('click', hideGate);
+    if ($('#auInstRec')) $('#auInstRec').addEventListener('click', () => screenRec1('install'));
     formHandler($('#authForm'), async () => {
       const pw = newPassword($('#authForm'));
       await setInstallAdmin($('#auStep').value, pw, has ? $('#auCurrent').value : undefined);
@@ -1379,6 +1566,11 @@
     role,
     can,
     authorize,
+    recoveryAvailable,
+    recoveryRequest,
+    recoveryVerify,
+    recoveryCommit,
+    screenRecovery1: screenRec1,
     stepUp,
     requireStepUp,
     stepUpInfo,

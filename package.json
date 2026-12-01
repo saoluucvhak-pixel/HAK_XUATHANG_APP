@@ -36,6 +36,8 @@
     "e2e:license-multi": "node tools/e2e-license-multi.cjs",
     "e2e:license-expiry": "node tools/e2e-license-expiry.cjs",
     "e2e:roles": "node tools/e2e-roles.cjs",
+    "e2e:recovery": "node tools/e2e-recovery.cjs",
+    "e2e:recovery-html": "node tools/e2e-recovery-html.cjs",
     "e2e:report-tick": "node tools/e2e-report-tick.cjs",
     "e2e:contract-status-scope": "node tools/e2e-contract-status-scope.cjs",
     "e2e:backup-ui-sqlite": "node tools/e2e-sqlite.cjs tools/e2e-backup-ui.cjs",

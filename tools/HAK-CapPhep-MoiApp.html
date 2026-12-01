@@ -117,6 +117,26 @@
     </div>
     <p id="issueStatus" class="status" role="status"></p>
   </section>
+  <section aria-labelledby="recovery-title">
+    <h2 id="recovery-title">Khôi phục mật khẩu quản trị (HAKR1)</h2>
+    <details id="recoveryDetails">
+      <summary>Tạo phản hồi khôi phục — chỉ dùng khi ứng dụng đã bật khôi phục HAKR1</summary>
+      <p class="status">Quy trình: xác minh người yêu cầu qua kênh độc lập (gọi lại số đã đăng ký, đối chiếu người được ủy quyền) → dán mã yêu cầu HAKR1 → đối chiếu thông tin hiển thị → nhập lại mật khẩu mở khóa → tạo phản hồi (hiệu lực 15 phút, dùng một lần). Không dùng mã kích hoạt HAKA4 để khôi phục.</p>
+      <form id="recoveryForm">
+        <label>Mã yêu cầu khôi phục từ máy cần khôi phục <input id="recRequest" type="text" spellcheck="false" autocomplete="off" placeholder="HAKR1.…" maxlength="1024"></label>
+        <p id="recSummary" class="status" hidden></p>
+        <label><input id="recVerified" type="checkbox"> Tôi đã xác minh người yêu cầu qua kênh độc lập</label>
+        <label>Lý do / ghi chú (không ghi mật khẩu) <input id="recReason" maxlength="200" autocomplete="off"></label>
+        <label>Nhập lại mật khẩu mở khóa HAK <input id="recPassword" type="password" autocomplete="off"></label>
+        <button type="submit">Tạo phản hồi khôi phục</button>
+      </form>
+      <div id="recReplyPanel" hidden>
+        <label>Mã phản hồi khôi phục <input id="recReply" readonly></label>
+        <button class="secondary" id="recCopy" type="button">Sao chép mã phản hồi</button>
+      </div>
+      <p id="recStatus" class="status" role="status"></p>
+    </details>
+  </section>
 </main>
 <script>
 'use strict';
@@ -556,6 +576,119 @@ $('copyReply').addEventListener('click', async () => {
     reply.select();
     report($('issueStatus'), 'Bấm Ctrl+C để sao chép mã trả lời.');
   }
+});
+
+/* ---- Khôi phục mật khẩu quản trị HAKR1 / HAKRA1 (đặc tả docs/DE_XUAT_GIAO_THUC_KHOI_PHUC_HAKR1.md, đã duyệt) ---- */
+const recoveryDomain = 'hak-recovery-v1\n';
+const recoveryLedgerKey = 'hak-recovery-ledger-v1';
+const recoveryTtl = 900;
+function recCanon(object) {
+  const keys = Object.keys(object).sort((a, b) => {
+    const x = encoder.encode(a), y = encoder.encode(b);
+    for (let i = 0; i < Math.min(x.length, y.length); i++) if (x[i] !== y[i]) return x[i] - y[i];
+    return x.length - y.length;
+  });
+  return '{' + keys.map((k) => {
+    const v = object[k];
+    if (typeof v === 'string' && v === v.normalize('NFC')) return JSON.stringify(k) + ':' + JSON.stringify(v);
+    if (Number.isSafeInteger(v) && v >= 0) return JSON.stringify(k) + ':' + String(v);
+    throw new Error('Mã yêu cầu khôi phục không hợp lệ.');
+  }).join(',') + '}';
+}
+function parseRecoveryRequest(wire) {
+  const bad = () => new Error('Mã yêu cầu khôi phục HAKR1 không hợp lệ. Mã kích hoạt HAK4 / HAKA4 không dùng để khôi phục.');
+  if (!wire.startsWith('HAKR1.') || wire.length > 1024) throw bad();
+  let text, body;
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(fromBase64Url(wire.slice(6)));
+    body = JSON.parse(text);
+    if (recCanon(body) !== text) throw bad();
+  } catch { throw bad(); }
+  const allowed = ['v', 'purpose', 'scope', 'product', 'machine', 'rid', 'nonce', 'mst', 'acct', 'ts'];
+  if (Object.keys(body).some((k) => !allowed.includes(k)) || body.v !== 1 || body.purpose !== 'recovery' ||
+      (body.scope !== 'company' && body.scope !== 'install') || !/^com\.hakgroup\.[a-z0-9][a-z0-9.-]{0,63}$/.test(body.product) ||
+      !/^[A-Za-z0-9_-]{4,64}$/.test(body.acct) || !Number.isSafeInteger(body.ts)) throw bad();
+  try { fromBase64Url(body.machine, 16); fromBase64Url(body.rid, 16); fromBase64Url(body.nonce, 16); } catch { throw bad(); }
+  if (body.scope === 'company' ? !/^(\d{10}|\d{10}-\d{3})$/.test(body.mst || '') : body.mst !== undefined) throw bad();
+  return body;
+}
+async function sha256Bytes(data) { return new Uint8Array(await crypto.subtle.digest('SHA-256', typeof data === 'string' ? encoder.encode(data) : data)); }
+function readRecoveryLedger() {
+  try { const v = JSON.parse(localStorage.getItem(recoveryLedgerKey) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; }
+}
+function writeRecoveryLedger(entries) {
+  localStorage.setItem(recoveryLedgerKey, JSON.stringify(entries.slice(-500)));
+}
+$('recRequest').addEventListener('input', async () => {
+  const summary = $('recSummary');
+  const wire = $('recRequest').value.replace(/\s+/g, '');
+  summary.hidden = true;
+  if (!wire) return;
+  try {
+    const r = parseRecoveryRequest(wire);
+    const machine = toBase64Url((await sha256Bytes(fromBase64Url(r.machine))).slice(0, 6));
+    summary.textContent = (r.scope === 'company' ? 'Quản trị CÔNG TY · MST ' + r.mst : 'Quản trị BẢN CÀI') + ' · ' + r.product +
+      ' · tài khoản đích ' + r.acct + ' · vân tay máy ' + machine + ' · tạo lúc ' + new Date(r.ts * 1000).toLocaleString('vi-VN');
+    summary.className = 'status';
+  } catch (error) { summary.textContent = error.message; summary.className = 'status error'; }
+  summary.hidden = false;
+});
+$('recoveryForm').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const status = $('recStatus');
+  const buttons = [...event.currentTarget.querySelectorAll('button[type="submit"]')];
+  buttons.forEach((button) => { button.disabled = true; });
+  $('recReplyPanel').hidden = true;
+  $('recReply').value = '';
+  try {
+    if (!crypto.subtle) throw new Error('Mở công cụ bằng Chrome hoặc Edge đã cập nhật.');
+    const wire = $('recRequest').value.replace(/\s+/g, '');
+    const request = parseRecoveryRequest(wire);
+    if (!$('recVerified').checked) throw new Error('Tích xác nhận đã xác minh người yêu cầu qua kênh độc lập trước khi cấp.');
+    const reason = $('recReason').value.trim();
+    if (!reason) throw new Error('Nhập lý do / ghi chú (ví dụ: gọi lại số đã đăng ký, người được ủy quyền).');
+    const vault = readVault();
+    if (!vault) throw new Error('Tạo khóa chung HAK hoặc nạp bản sao trước khi cấp.');
+    const password = $('recPassword').value;
+    if (!password) throw new Error('Nhập lại mật khẩu mở khóa HAK để cấp khôi phục.');
+    const key = await decryptVault(vault, password); // xác thực lại mỗi lần, không dùng khóa đã mở sẵn trong phiên
+    $('recPassword').value = '';
+    const ledger = readRecoveryLedger();
+    const now = Math.floor(Date.now() / 1000);
+    const prior = ledger.find((entry) => entry.rid === request.rid);
+    if (prior && prior.expiresAt <= now) throw new Error('Yêu cầu này đã được cấp và phản hồi đã hết hạn. Người dùng cần tạo yêu cầu khôi phục mới.');
+    const issuedAt = prior ? prior.issuedAt : now;
+    const expiresAt = prior ? prior.expiresAt : now + recoveryTtl;
+    const gid = prior ? prior.gid : toBase64Url(crypto.getRandomValues(new Uint8Array(16)));
+    const rawPublic = fromBase64Url(vault.publicKey.x, 32);
+    const body = { v: 1, purpose: 'recovery', scope: request.scope, product: request.product, machine: request.machine, acct: request.acct,
+      reqHash: toBase64Url(await sha256Bytes(wire)), gid, iat: issuedAt, exp: expiresAt, kid: toBase64Url((await sha256Bytes(rawPublic)).slice(0, 16)) };
+    if (request.mst !== undefined) body.mst = request.mst;
+    const bodyBytes = encoder.encode(recCanon(body));
+    const message = new Uint8Array(encoder.encode(recoveryDomain).length + bodyBytes.length);
+    message.set(encoder.encode(recoveryDomain));
+    message.set(bodyBytes, encoder.encode(recoveryDomain).length);
+    const signature = await crypto.subtle.sign('Ed25519', key, message);
+    $('recReply').value = 'HAKRA1.' + toBase64Url(bodyBytes) + '.' + toBase64Url(signature);
+    $('recReplyPanel').hidden = false;
+    if (!prior) {
+      // Sổ phát hành RECOVERY: không lưu mã phản hồi, mật khẩu hay khóa; chỉ định danh yêu cầu để phát hiện cấp trùng.
+      ledger.push({ type: 'RECOVERY', rid: request.rid, gid, scope: request.scope, product: request.product, mst: request.mst || null,
+        acctRef: toBase64Url((await sha256Bytes(request.acct)).slice(0, 6)), issuedAt, expiresAt, reason });
+      writeRecoveryLedger(ledger);
+    }
+    report(status, (prior ? 'Xuất lại cùng phản hồi (đã cấp trước đó). ' : 'Đã cấp phản hồi khôi phục. ') + 'Hiệu lực 15 phút kể từ ' +
+      new Date(issuedAt * 1000).toLocaleTimeString('vi-VN') + '; chỉ dùng một lần. Gửi mã cho người yêu cầu.');
+  } catch (error) {
+    report(status, error.message, true);
+  } finally {
+    buttons.forEach((button) => { button.disabled = false; });
+  }
+});
+$('recCopy').addEventListener('click', async () => {
+  const reply = $('recReply');
+  try { await navigator.clipboard.writeText(reply.value); report($('recStatus'), 'Đã sao chép mã phản hồi.'); }
+  catch { reply.focus(); reply.select(); report($('recStatus'), 'Bấm Ctrl+C để sao chép mã phản hồi.'); }
 });
 </script>
 </body>
