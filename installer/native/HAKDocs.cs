@@ -320,6 +320,55 @@ class HAKDocs {
    }finally{if(File.Exists(temp))File.Delete(temp);}
   }finally{Array.Clear(raw,0,raw.Length);}
  }
+ // Login identity and role come exclusively from a validated native credential snapshot.
+ internal sealed class NativePrincipal {
+  internal readonly string Id,Username,Role;
+  internal NativePrincipal(NativeAccount a){Id=a.Id;Username=a.Username;Role=a.Role;}
+ }
+ internal sealed class NativeLoginCore {
+  readonly string file;
+  readonly LoginThrottle throttle=new LoginThrottle();
+  internal NativeLoginCore(string credentialFile){file=credentialFile;}
+  internal NativePrincipal Login(string username,string secret,out bool blocked){
+   NativePrincipal principal=null;
+   bool ok=throttle.Attempt(()=>{
+    var snapshot=ReadCredentialStore(file);
+    var name=(username??"").Trim().ToLowerInvariant();
+    var account=snapshot.Users.FirstOrDefault(u=>u.Username==name);
+    if(account==null||account.Disabled){
+     VerifyPasswordRecord(secret,"hak-dummy-salt-v1",new string('0',64),"p2",210000);
+     return false;
+    }
+    if(!VerifyPasswordRecord(secret,account.Salt,account.Hash,account.Alg,account.Iter))return false;
+    principal=new NativePrincipal(account);return true;
+   },out blocked);
+   return ok?principal:null;
+  }
+ }
+ static int NativeLoginSelfTest(){
+  string dir=Path.Combine(Path.GetTempPath(),"hak-login-test-"+Guid.NewGuid().ToString("N"));string file=Path.Combine(dir,"accounts.bin");
+  try{
+   const string secret="synthetic-test-only",salt="abcdefghijklmnop";
+   string hash;
+   using(var kdf=new System.Security.Cryptography.Rfc2898DeriveBytes(secret,Encoding.UTF8.GetBytes(salt),210000,System.Security.Cryptography.HashAlgorithmName.SHA256))hash=PasswordHex(kdf.GetBytes(32));
+   var a=new NativeAccount{Id="a",Username="admin",Role="admin",Salt=salt,Hash=hash,Alg="p2",Iter=210000};
+   var b=new NativeAccount{Id="b",Username="viewer",Role="view",Salt=salt,Hash=hash,Alg="p2",Iter=210000};
+   var d=new NativeAccount{Id="c",Username="disabled",Role="entry",Salt=salt,Hash=hash,Alg="p2",Iter=210000,Disabled=true};
+   CreateCredentialStore(file,new CredentialSnapshot{Version=1,PrimaryId="a",Users=new List<NativeAccount>{a,b,d}});
+   var login=new NativeLoginCore(file);bool blocked;
+   var p=login.Login(" VIEWER ",secret,out blocked);
+   if(p==null||blocked||p.Id!="b"||p.Role!="view")return 1;
+   if(login.Login("disabled",secret,out blocked)!=null||blocked)return 1;
+   if(login.Login("unknown",secret,out blocked)!=null||blocked)return 1;
+   if(login.Login("admin","wrong",out blocked)!=null||blocked)return 1;
+   p=login.Login("admin",secret,out blocked);if(p==null||p.Role!="admin"||blocked)return 1;
+   for(int i=0;i<5;i++)if(login.Login("admin","wrong",out blocked)!=null||blocked)return 1;
+   if(login.Login("admin",secret,out blocked)!=null||!blocked)return 1;
+   File.Delete(file);
+   try{new NativeLoginCore(file).Login("admin",secret,out blocked);return 1;}catch(InvalidDataException){}
+   return 0;
+  }finally{if(Directory.Exists(dir))Directory.Delete(dir,true);}
+ }
  static int CredentialStoreSelfTest(){
   string dir=Path.Combine(Path.GetTempPath(),"hak-credential-test-"+Guid.NewGuid().ToString("N"));string file=Path.Combine(dir,"accounts.bin");
   try{
@@ -361,6 +410,7 @@ class HAKDocs {
   if(args.Length==1&&args[0]=="--selftest-login-throttle")return LoginThrottle.SelfTest()?0:1;
   if(args.Length==1&&args[0]=="--selftest-native-accounts")return NativeAccountsSelfTest();
   if(args.Length==1&&args[0]=="--selftest-credential-store")return CredentialStoreSelfTest();
+  if(args.Length==1&&args[0]=="--selftest-native-login")return NativeLoginSelfTest();
   if(args.Length==1&&args[0]=="--setup-login")return InstallLogin.Configure(Root);
   if(args.Length>0&&args[0]=="--status"){Console.WriteLine(Json.Serialize(Status()));return 0;}
   if(args.Length>=3&&args[0]=="--ocr"){var result=Read(ParseFile(args[1]),args.Length>3?Int32.Parse(args[3]):1,args.Length>4?Int32.Parse(args[4]):0,"",args.Length>5?args[5]:"document").GetAwaiter().GetResult();File.WriteAllText(args[2],Json.Serialize(result),new UTF8Encoding(false));return 0;}
