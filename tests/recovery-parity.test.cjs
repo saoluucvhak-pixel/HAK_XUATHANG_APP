@@ -5,6 +5,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 global.window = global;
+if (!global.crypto) global.crypto = require('node:crypto').webcrypto; // Node 18 chưa có crypto toàn cục (trình duyệt và Node ≥ 19 có)
 global.HAK = {};
 const A = require('../app/js/recovery.js');
 const R = require('../tools/hakr1-ref.cjs');

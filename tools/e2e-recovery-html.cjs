@@ -7,6 +7,7 @@ const { chromium } = require('playwright');
 const R = require('./hakr1-ref.cjs');
 const { fix } = require('./hakr1-make-vectors.cjs');
 global.window = global;
+if (!global.crypto) global.crypto = require('node:crypto').webcrypto;
 global.HAK = {};
 const A = require('../app/js/recovery.js');
 
