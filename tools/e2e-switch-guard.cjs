@@ -40,11 +40,7 @@ async function seed(page) {
 }
 const company = (page) => page.evaluate(() => HAK.Auth.company());
 async function waitCompanyReady(page, expected) {
-  await page.waitForFunction(
-    (id) => Boolean(window.HAK && HAK.Auth && HAK.Tasks && HAK.Auth.company() === id),
-    expected,
-    { timeout: 20000 }
-  );
+  await page.waitForFunction((id) => Boolean(window.HAK && HAK.Auth && HAK.Tasks && HAK.Auth.company() === id), expected, { timeout: 20000 });
   await page.locator('#btnCompany').waitFor();
 }
 async function openSwitch(page) {
