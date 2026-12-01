@@ -1,0 +1,19 @@
+# Bàn giao nghiệm thu HAK_XUATHANG_APP — Issue #94
+
+Nguồn chung: 6 file Master, 4 file Recovery DRAFT và HTML RC1 sao nguyên bản từ FSC commit 203ea17ff50e43312d45e9d649f4e8a1c0915dd8, Git blob SHA trùng. 4 file phụ lục XH lấy từ bản tài liệu đã cung cấp, kiểm đọc lại nội dung. Các checkpoint trong phụ lục là lịch sử, không phải HEAD hiện tại. Không dùng phụ lục FSC cho XH.
+
+Đọc đầy đủ 01_MASTER, 02_XUATHANG, 04_RECOVERY_DRAFT, 10_LICENSE_CENTER và [Issue #94](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/issues/94). Inventory evidence/SOURCE_TREE_SNAPSHOTS.json là cây Git tracked paths kèm blob SHA tại main và PR #91–93, không phải rà soát từng file, không phải bằng chứng test. Refresh inventory ở HEAD nghiệm thu, phân loại source/generated/vendor/binary. Không dùng nhánh tài liệu này thay thế nhánh code.
+
+## Hồ sơ bắt buộc
+Duy trì HAK_PROGRESS.md, HAK_IMPLEMENTATION_MANIFEST.json, HAK_CONFORMANCE_REPORT.md, HAK_ACCEPTANCE_MATRIX.md hoặc HAK_CONFORMANCE_MATRIX.json/MD tương đương; migration/rollback, security, nghiệp vụ, Windows installer, hướng dẫn và CHANGELOG (NHAT_KY_PHIEN_BAN.md nếu tương đương). Không tạo hồ sơ trùng chức năng. Hoàn thiện inventory toàn cây, rà soát code, đối chiếu từng PR (base/head/merge SHA, diff, dependency, CI), ma trận tiêu chuẩn và bằng chứng, tương thích RC1, gap list, báo cáo nghiệm thu và điều kiện phát hành.
+
+## Gate nghiệm thu
+- G0: baseline, phạm vi/quyền, inventory, mapping TC72/LC48/XH15 và RC60 dự thảo, cập nhật checkpoint cũ. 195 lượt đối chiếu, không phải 195 PASS.
+- G1: native trusted session/authorization/owner binding, lockout bền, context, license/clock, DB/backup/restore/migration, negative test, fault injection, dependency audit. Không tin renderer; không gán owner từ MST đối tác.
+- G2: E2E app thật đa công ty A→B→C→A theo ngoại lệ B1 đã duyệt, role, switch, expiry, renew, backup/restore, dữ liệu, chứng từ, kỳ chốt, mẫu in. RC1 ↔ verifier XH bằng test key: kích hoạt, gia hạn, sai product/máy/MST/key/signature, hết hạn; không thay khóa thật. Kiểm vault cũ, sổ phát hành, xử lý lỗi. Recovery production BLOCKED.
+- G3: Windows sạch, production liền trước (v2.27.1 tại checkpoint) → candidate, cài mới/cài lại/upgrade/rollback, bảo toàn dữ liệu/giấy phép, QA/production separation và scan artifact, không auto publish trái quyền.
+- G4: full CI đúng HEAD, không P0/P1 áp dụng chưa đạt, tài liệu và rollback đầy đủ. PASS có SHA, lệnh, fixture, môi trường, expected/actual, log/run/job/artifact; N/A giải trình, DEFERRED cần phê duyệt và không bỏ P0/P1. CI xanh không thay thế nghiệm thu. B1 không được coi là đạt cô lập vật lý V3.3.
+- G5: Staff triển khai, KCS kiểm độc lập, CEO phê duyệt đúng SHA; chỉ merge khi G0–G4 đạt và có quyền, kiểm lại main sau merge. Release/tag/sign/publish có quyền riêng.
+
+## Ràng buộc ưu tiên
+Giữ B1/D1/B4 theo quyết định hiện hữu, kiến trúc hybrid HTML/JS + HAKDocs C# + SQLite/IndexedDB/NSIS, Product ID/public key/HAK V4/công thức XH/phiên bản. Không bật HAKR1 production, đặc tả chính thức chưa có. Không đưa khóa thật, mật khẩu, vault, dữ liệu thật, token lên repo. Không tự tăng version, không merge/tag/release khi chưa đủ điều kiện và phê duyệt. Cập nhật các PR Staff/KCS hiện hữu, không mở PR thay họ. Khi thiếu chứng cứ ghi PARTIAL/BLOCKED/NOT_RUN, không xác nhận DONE. Nhánh này chỉ bàn giao tài liệu, không phải bản ứng dụng release-ready.
