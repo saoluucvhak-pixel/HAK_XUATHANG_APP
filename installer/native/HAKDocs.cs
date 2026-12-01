@@ -389,7 +389,7 @@ class HAKDocs {
  }
  // Isolated authenticated-session registry. No legacy /db/session route uses this registry yet.
  internal sealed class NativeSessionRegistry {
-  sealed class Entry {internal NativePrincipal Principal;internal long Expires;}
+  sealed class Entry {internal NativePrincipal Principal;internal NativeCompanyContext Context;internal long Expires;}
   readonly object gate=new object();
   readonly Dictionary<string,Entry> sessions=new Dictionary<string,Entry>(StringComparer.Ordinal);
   readonly Stopwatch clock=Stopwatch.StartNew();
@@ -398,18 +398,51 @@ class HAKDocs {
   internal NativeSessionRegistry(){elapsed=()=>clock.ElapsedMilliseconds;}
   private NativeSessionRegistry(Func<long> testClock){elapsed=testClock;}
   void Prune(long now){foreach(var k in sessions.Where(x=>x.Value.Expires<=now).Select(x=>x.Key).ToArray())sessions.Remove(k);}
-  internal string Issue(NativePrincipal principal){
+  internal string Issue(NativePrincipal principal){return IssueCore(principal,null);}
+  internal string IssueOwned(NativePrincipal principal,NativeCompanyContext trustedContext){
+   if(trustedContext==null)throw new ArgumentNullException("trustedContext");
+   return IssueCore(principal,trustedContext);
+  }
+  string IssueCore(NativePrincipal principal,NativeCompanyContext context){
    if(principal==null)throw new ArgumentNullException("principal");
    lock(gate){
     long now=elapsed();Prune(now);
     if(sessions.Count>=256)throw new InvalidOperationException("Native session capacity exceeded.");
     string id;do{id=NewDbSessionId();}while(sessions.ContainsKey(id));
-    sessions.Add(id,new Entry{Principal=principal,Expires=now+Lifetime});return id;
+    sessions.Add(id,new Entry{Principal=principal,Context=context,Expires=now+Lifetime});return id;
    }
   }
   internal NativePrincipal Resolve(string id){
    if(String.IsNullOrEmpty(id))return null;
    lock(gate){Prune(elapsed());Entry e;return sessions.TryGetValue(id,out e)?e.Principal:null;}
+  }
+  // Hold the same gate across synchronous DB work so revoke/switch and writes
+  // cannot interleave. Context is assigned by trusted native code, never HTTP.
+  internal T ExecuteOwned<T>(string id,string permission,Func<NativeCompanyContext,T> action){
+   lock(gate){
+    Prune(elapsed());Entry e;
+    if(String.IsNullOrEmpty(id)||!sessions.TryGetValue(id,out e)||e.Context==null||
+       !NativeCan(e.Principal,permission)||NativeNeedsStepUp(permission))
+     throw new UnauthorizedAccessException("Native session or permission denied.");
+    return action(e.Context);
+   }
+  }
+  internal Dictionary<string,object> QueryOwned(string id,HakDb db,Dictionary<string,object> q){
+   return ExecuteOwned(id,"report.read",context=>db.QueryOwned(q,context.ReadScope(false)));
+  }
+  internal List<Dictionary<string,object>> TxOwned(string id,HakDb db,object ops){
+   return ExecuteOwned(id,"biz.write",context=>db.TxOwned(ops,context.Active));
+  }
+  internal string SwitchOwned(string id,string active){
+   lock(gate){
+    Prune(elapsed());Entry e;
+    if(String.IsNullOrEmpty(id)||!sessions.TryGetValue(id,out e)||e.Context==null)
+     throw new UnauthorizedAccessException("Native session required.");
+    var next=e.Context.Switch(active);
+    string token;do{token=NewDbSessionId();}while(sessions.ContainsKey(token));
+    sessions.Add(token,new Entry{Principal=e.Principal,Context=next,Expires=e.Expires});
+    sessions.Remove(id);return token;
+   }
   }
   internal void Close(string id){if(id!=null)lock(gate)sessions.Remove(id);}
   internal void RevokeAccount(string accountId){
@@ -428,7 +461,18 @@ class HAKDocs {
    now=Lifetime;if(s.Resolve(y)!=null)return false;
    for(int i=0;i<256;i++)s.Issue(b);
    try{s.Issue(b);return false;}catch(InvalidOperationException){}
-   s.RevokeAccount("b");return s.Resolve(s.Issue(a))==a;
+   s.RevokeAccount("b");if(s.Resolve(s.Issue(a))!=a)return false;
+   var context=new NativeCompanyContext(new[]{"A","B"},"A");
+   string admin=s.IssueOwned(a,context),viewer=s.IssueOwned(b,context);
+   if(s.ExecuteOwned(admin,"biz.write",v=>v.Active)!="A")return false;
+   try{s.ExecuteOwned(viewer,"biz.write",v=>v.Active);return false;}catch(UnauthorizedAccessException){}
+   try{s.ExecuteOwned(admin,"data.restore",v=>v.Active);return false;}catch(UnauthorizedAccessException){}
+   try{s.SwitchOwned(admin,"C");return false;}catch(UnauthorizedAccessException){}
+   string next=s.SwitchOwned(admin,"B");
+   if(s.Resolve(admin)!=null||s.ExecuteOwned(next,"report.read",v=>v.Active)!="B")return false;
+   s.RevokeAccount("a");
+   try{s.ExecuteOwned(next,"report.read",v=>v.Active);return false;}catch(UnauthorizedAccessException){}
+   return s.ExecuteOwned(viewer,"report.read",v=>v.Active)=="A";
   }
  }
  // Mirror permissions.js V3.3/B4. Unknown roles and permissions deny by default.
