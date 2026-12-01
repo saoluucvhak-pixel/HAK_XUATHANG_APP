@@ -48,7 +48,7 @@ class HakDb : IDisposable {
  Dictionary<string,Tbl> tables=new Dictionary<string,Tbl>();
  static readonly System.Text.RegularExpressions.Regex Ident=new System.Text.RegularExpressions.Regex("^[a-z_][a-z0-9_]*$");
  public static string LibVersion(){return Sqlite.Str(Sqlite.sqlite3_libversion());}
- public static HakDb Open(string file,string schemaSql){var h=new HakDb();h.File=file;try{Directory.CreateDirectory(Path.GetDirectoryName(file));h.OpenDb();h.Migrate(schemaSql);h.LoadMeta();}catch{h.Dispose();throw;}return h;}/* đóng kết nối khi mở/di trú lỗi (tránh rò tay cầm: Windows không xóa được tệp đang mở) */
+ public static HakDb Open(string file,string schemaSql){var h=new HakDb();h.File=file;try{Directory.CreateDirectory(Path.GetDirectoryName(file));h.OpenDb();h.Migrate(schemaSql);h.LoadMeta();h.EnsureIdentity();}catch{h.Dispose();throw;}return h;}/* đóng kết nối khi mở/di trú lỗi (tránh rò tay cầm: Windows không xóa được tệp đang mở) */
  void OpenDb(){
   if(!System.IO.File.Exists(File)&&(System.IO.File.Exists(File+"-wal")||System.IO.File.Exists(File+"-shm")||System.IO.File.Exists(File+"-journal")))throw new HakDbException("io","Thiếu tệp DB chính nhưng còn nhật ký SQLite; cần khôi phục dữ liệu, không tạo DB mới.");
   if(Sqlite.sqlite3_open_v2(Sqlite.U8(File),out db,Sqlite.OPEN_READWRITE|Sqlite.OPEN_CREATE,IntPtr.Zero)!=Sqlite.OK)throw new HakDbException("io","Không mở được cơ sở dữ liệu: "+Err());
@@ -149,6 +149,7 @@ class HakDb : IDisposable {
  }
  Tbl Tb(string name){Tbl t;if(String.IsNullOrEmpty(name)||name=="meta"||!tables.TryGetValue(name,out t))throw new HakDbException("bad-request","Bảng không được phép: "+name);return t;}
  void ChkCol(Tbl t,string c,string table){if(!Ident.IsMatch(c)||!t.Cols.Contains(c))throw new HakDbException("bad-request","Cột không có trong "+table+": "+c);}
+ void EnsureIdentity(){lock(gate){Run("INSERT OR IGNORE INTO meta(key,value) VALUES('database_id',?)",new List<object>{Guid.NewGuid().ToString("D")});}}
  public string Meta(string key){lock(gate){var r=Rows("SELECT value FROM meta WHERE key=?",new List<object>{key});return r.Count>0?(string)r[0]["value"]:null;}}
  public void SetMeta(string key,string value){lock(gate){Run("INSERT INTO meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",new List<object>{key,value});}}
  /* Kích hoạt SQLite làm nguồn chính: chỉ khi toàn vẹn đạt, chưa kích hoạt và số bản ghi từng bảng khớp expected. */
