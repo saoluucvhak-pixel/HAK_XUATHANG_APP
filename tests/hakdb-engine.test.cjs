@@ -49,6 +49,33 @@ test('không tạo DB mới khi thiếu DB chính nhưng còn nhật ký SQLite'
     }
   }
 });
+test('database_id ổn định qua lần mở lại, khác nhau giữa các DB và được giữ trong bản sao lưu', () => {
+  const d = tmp();
+  const other = tmp();
+  let db;
+  let copy;
+  let second;
+  try {
+    db = open(d);
+    const id = db.meta('database_id');
+    assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    db.close();
+    db = open(d);
+    assert.equal(db.meta('database_id'), id);
+    second = open(other);
+    assert.notEqual(second.meta('database_id'), id);
+    const backup = path.join(d, 'copy.db');
+    db.backup(backup);
+    copy = HakDb.open(backup);
+    assert.equal(copy.meta('database_id'), id);
+  } finally {
+    if (copy) copy.close();
+    if (second) second.close();
+    if (db) db.close();
+    fs.rmSync(d, { recursive: true, force: true });
+    fs.rmSync(other, { recursive: true, force: true });
+  }
+});
 test('từ chối cơ sở dữ liệu thuộc phiên bản mới hơn', () => {
   const d = tmp();
   const db = open(d);
