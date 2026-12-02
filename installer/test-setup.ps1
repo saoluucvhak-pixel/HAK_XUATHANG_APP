@@ -149,7 +149,7 @@ try {
       $before=Invoke-FixtureDb $beforeHeaders 'query' $query
       if(@($before.rows).Count -ne 1 -or $before.rows[0].val -cne $fixtureValue){throw 'Could not seed real production SQLite fixture'}
       $bindingPath=Join-Path $fixtureDir 'hak.db.identity'
-      $identity=Get-Content -LiteralPath $bindingPath -Raw
+      $identity=if(Test-Path -LiteralPath $bindingPath){Get-Content -LiteralPath $bindingPath -Raw}
       Run-Setup
       if(!$beforeHelper.WaitForExit(5000)){throw 'Upgrade left the previous installation helper running'}
       Verify-Install
@@ -157,10 +157,13 @@ try {
       $afterHeaders=Connect-FixtureHelper $afterHelper $fixtureDir
       $after=Invoke-FixtureDb $afterHeaders 'query' $query
       if(@($after.rows).Count -ne 1 -or $after.rows[0].val -cne $fixtureValue){throw 'Upgrade did not preserve the real SQLite record'}
-      if((Get-Content -LiteralPath $bindingPath -Raw) -cne $identity){throw 'Upgrade changed the SQLite database identity'}
+      $afterIdentity=(Get-Content -LiteralPath $bindingPath -Raw).Trim()
+      $parsedIdentity=[guid]::Empty
+      if(![guid]::TryParseExact($afterIdentity,'D',[ref]$parsedIdentity)){throw 'Upgrade did not create a valid SQLite database identity'}
+      if($identity -and $afterIdentity -cne $identity.Trim()){throw 'Upgrade changed an existing SQLite database identity'}
       $integrity=Invoke-FixtureDb $afterHeaders 'check' @{}
       if(!$integrity.ok){throw 'SQLite integrity failed after production upgrade'}
-      'PASS production upgrade shuts down installed HAKDocs and preserves real SQLite record, database identity and integrity'
+      'PASS production upgrade shuts down installed HAKDocs and preserves real SQLite record and integrity, and verifies database identity'
     } finally {
       foreach($helper in @($beforeHelper,$afterHelper)){
         if($null -ne $helper){
