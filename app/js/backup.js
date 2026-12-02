@@ -717,6 +717,7 @@
    * opts.parsed: kết quả inspect() để khỏi đọc lại file. Trả { …, report } hoặc ném lỗi có .report.
    */
   async function restoreFile(file, opts) {
+    if (HAK.LicenseGate) HAK.LicenseGate.assertWritable();
     const context = () => JSON.stringify([HAK.Auth?.current?.()?.id || null, HAK.Auth?.company?.() || null]);
     const startedIn = context();
     const checkRestorePermission = async () => {
@@ -725,7 +726,7 @@
       if (context() !== startedIn) throw Error('Tài khoản hoặc công ty đã thay đổi. Chưa thể khôi phục.');
       if (HAK.LicenseGate) HAK.LicenseGate.assertWritable();
     };
-    await checkRestorePermission();
+    if (HAK.Auth?.requireStepUp) await HAK.Auth.requireStepUp('data.restore');
     const keepAuth = accountActive() || !!(opts && opts.keepAuth);
     let mode = opts && opts.mode === 'replace' ? 'replace' : 'merge';
     const ins = (opts && opts.parsed) || (await inspect(file)),
