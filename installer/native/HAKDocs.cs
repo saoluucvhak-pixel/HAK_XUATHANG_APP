@@ -217,6 +217,19 @@ class HAKDocs {
    var removed=(List<string>)rotated["removed"];
    if(removed.Count!=1||removed[0]!=Path.GetFileName(old))return false;
    for(int i=0;i<preserve.Length;i++)if(!File.Exists(preserve[i])||!bytes[i].SequenceEqual(File.ReadAllBytes(preserve[i])))return false;
+   string target=Path.Combine(retention,"hak.db");
+   db.Backup(target);
+   File.WriteAllText(target+".identity",dbid);
+   string source=(string)rotated["path"];
+   var targetBytes=File.ReadAllBytes(target);
+   if(PreflightSqliteRestore(retention,source)!=dbid)return false;
+   foreach(var invalid in new[]{target,foreign,legacy,altered,copied,interrupted,"relative.db"}){
+    try{PreflightSqliteRestore(retention,invalid);return false;}
+    catch(IOException){}catch(CryptographicException){}catch(HakDbException){}
+   }
+   File.WriteAllText(target+".identity",Guid.NewGuid().ToString("D"));
+   try{PreflightSqliteRestore(retention,source);return false;}catch(HakDbException){}
+   if(!targetBytes.SequenceEqual(File.ReadAllBytes(target)))return false;
    return Convert.ToInt64(db.Counts()["archive_records"])==4;
   }}finally{Directory.Delete(dir,true);}
  }
@@ -264,12 +277,40 @@ class HAKDocs {
   if(!proof.Exists||proof.Length<1||proof.Length>65536||(proof.Attributes&FileAttributes.ReparsePoint)!=0||
      (File.GetAttributes(snapshot)&FileAttributes.ReparsePoint)!=0)
    throw new InvalidDataException("Missing or invalid backup retention proof.");
-  HakDb.InspectSnapshot(snapshot,databaseId);
   var recorded=Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(proof.FullName),RotationProofEntropy,DataProtectionScope.CurrentUser));
   using(var input=File.OpenRead(snapshot))using(var hash=SHA256.Create()){
    string digest=BitConverter.ToString(hash.ComputeHash(input)).Replace("-","").ToLowerInvariant();
    if(!String.Equals(recorded,RotationProofText(snapshot,databaseId,input.Length,digest),StringComparison.Ordinal))
     throw new InvalidDataException("Backup retention proof does not match snapshot.");
+  }
+  HakDb.InspectSnapshot(snapshot,databaseId);
+ }
+ // Validation only: never initializes the live store or changes the database.
+ static string PreflightSqliteRestore(string dataDir,string snapshot){
+  if(String.IsNullOrWhiteSpace(snapshot)||!System.Text.RegularExpressions.Regex.IsMatch(snapshot,@"^[a-zA-Z]:[\/]|^\\(?![?.]\)[^\]+\[^\]+"))
+   throw new HakDbException("bad-request","Cần đường dẫn đầy đủ đến bản sao SQLite.");
+  var source=Path.GetFullPath(snapshot);
+  var target=Path.GetFullPath(Path.Combine(dataDir,"hak.db"));
+  if(String.Equals(source,target,StringComparison.OrdinalIgnoreCase))
+   throw new HakDbException("bad-request","Hãy chọn bản sao SQLite ở ngoài đường dẫn cơ sở dữ liệu đang dùng.");
+  var binding=new FileInfo(target+".identity");
+  if(!binding.Exists||binding.Length<36||binding.Length>64||(binding.Attributes&FileAttributes.ReparsePoint)!=0||
+     (File.GetAttributes(target)&FileAttributes.ReparsePoint)!=0)
+   throw new HakDbException("scope","Thiếu hoặc sai định danh cơ sở dữ liệu đích.");
+  var id=File.ReadAllText(binding.FullName,Encoding.UTF8).Trim();
+  HakDb.InspectSnapshot(target,id);
+  CheckRotationProof(source,id);
+  return id;
+ }
+ static int RunSqliteRestorePreflight(string snapshot){
+  if(InstallAdminAuth.RunInteractive(DataDir,false)!=0)return 2;
+  try{
+   PreflightSqliteRestore(DataDir,snapshot);
+   Console.WriteLine("Đã xác minh bản sao SQLite và cơ sở dữ liệu đích. Dữ liệu chưa thay đổi.");
+   return 0;
+  }catch(Exception){
+   Console.Error.WriteLine("Không xác minh được bản sao hoặc cơ sở dữ liệu đích. Hãy đóng app và chọn bản sao do bản cài này quản lý.");
+   return 1;
   }
  }
  static Dictionary<string,object> BackupToDir(HakDb db,Dictionary<string,object> data,string dir){
@@ -824,6 +865,7 @@ class HAKDocs {
   if(args.Length==1&&args[0]=="--selftest-install-admin")return InstallAdminAuth.SelfTest()?0:1;
   if(args.Length==1&&args[0]=="--setup-install-admin")return InstallAdminAuth.RunInteractive(DataDir,true);
   if(args.Length==1&&args[0]=="--verify-install-admin")return InstallAdminAuth.RunInteractive(DataDir,false);
+  if(args.Length==2&&args[0]=="--preflight-sqlite-restore")return RunSqliteRestorePreflight(args[1]);
   if(args.Length==1&&args[0]=="--setup-login")return InstallLogin.Configure(Root);
   if(args.Length>0&&args[0]=="--status"){Console.WriteLine(Json.Serialize(Status()));return 0;}
   if(args.Length>=3&&args[0]=="--ocr"){var result=Read(ParseFile(args[1]),args.Length>3?Int32.Parse(args[3]):1,args.Length>4?Int32.Parse(args[4]):0,"",args.Length>5?args[5]:"document").GetAwaiter().GetResult();File.WriteAllText(args[2],Json.Serialize(result),new UTF8Encoding(false));return 0;}

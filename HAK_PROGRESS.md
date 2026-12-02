@@ -53,6 +53,12 @@
 - Google Sheets kiểm lại ngữ cảnh và quyền ghi trước từng yêu cầu, dừng ghi log vào phiên cũ. Bộ cài QA lưu BUILD_INFO và SHA256SUMS sau nghiệm thu, gồm SHA candidate và bản nâng cấp nguồn.
 - Ma trận ghi PARTIAL cho các ca XH đã có bằng chứng một phần. Chưa thấy ID và expected gốc của 8 tiêu chí OWN trong hồ sơ e595820. Chưa nâng phiên bản, ký, gộp main hoặc phát hành.
 
+## Kiểm tra phục hồi SQLite bằng Install Admin
+
+- `HAKDocs.exe --preflight-sqlite-restore "<đường dẫn đầy đủ>"` yêu cầu xác thực lại SID đã đăng ký qua Windows, rồi kiểm tra chỉ đọc. Chọn bản SQLite do luồng sao lưu vào thư mục của HAKDocs tạo và có xác nhận DPAPI. Đóng ứng dụng trước khi kiểm để DB đích không còn WAL/journal đang hoạt động.
+- Kiểm file định danh của đích khớp databaseId trong DB, nguồn khớp cùng databaseId, đường dẫn và checksum trong xác nhận, schema và integrity. Từ chối bản legacy thiếu xác nhận, bản đổi đường dẫn, bản có journal, sai databaseId hoặc đường dẫn trỏ tới chính DB đích.
+- Bước này cung cấp kết quả kiểm tra trước phục hồi, không cấp quyền HTTP và không thay thế DB. Binding owner, Manifest V2 native ở endpoint, khóa xuyên tiến trình, staging và rollback khi cutover vẫn mở.
+
 ## Baseline (trước khi sửa, SHA 3c58a63, Node 22.23.5, Linux)
 `npm run check` OK · `format:check` OK · `lint` OK · `npm test` **741/741** · smoke OK · e2e license-reset OK. Không có lỗi sẵn có phát hiện. Chưa chạy: `quality`, `release`, toàn bộ `e2e:*` còn lại, CI GitHub, mọi thứ cần Windows.
 
