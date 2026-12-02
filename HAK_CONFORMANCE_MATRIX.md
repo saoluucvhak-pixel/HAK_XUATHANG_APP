@@ -6,11 +6,11 @@ Sinh tự động từ `HAK_CONFORMANCE_MATRIX.json` bằng `node tools/gen-conf
 
 - TC-01–TC-72 — PASS: 24 · PARTIAL: 40 · DEFERRED: 7 · N/A: 1
 - LC-01–LC-48 — PASS: 23 · PARTIAL: 8 · IMPLEMENTED: 6 · DEFERRED: 2 · NOT_STARTED: 9
-- XH-01–XH-15 — NOT_RUN: 15
+- XH-01–XH-15 — PARTIAL: 13 · NOT_RUN: 2
 - RC-01–RC-60 (draft) — NOT_RUN: 60
-- Tất cả — PASS: 47 · PARTIAL: 48 · IMPLEMENTED: 6 · DEFERRED: 9 · NOT_STARTED: 9 · NOT_RUN: 75 · N/A: 1
+- Tất cả — PASS: 47 · PARTIAL: 61 · IMPLEMENTED: 6 · DEFERRED: 9 · NOT_STARTED: 9 · NOT_RUN: 62 · N/A: 1
 
-Trạng thái: PASS: 47 · PARTIAL: 48 (tổng cộng 195 mã)
+Trạng thái: PASS: 47 · PARTIAL: 61 (tổng cộng 195 mã)
 
 **DEFERRED** = ngoại lệ đã được chủ dự án phê duyệt (B1: một kho) hoặc P2 chưa được duyệt. **NOT_STARTED** = chưa làm, kể cả phạm vi License Center (công cụ cấp phép đầy đủ) chưa được giao.
 
@@ -19,11 +19,11 @@ Trạng thái: PASS: 47 · PARTIAL: 48 (tổng cộng 195 mã)
 | Mã | Kiểm thử | Trạng thái | Bằng chứng | Ghi chú |
 |---|---|---|---|---|
 | TC-01 | 3 công ty, mở tuần tự: DB, auth, backup, audit, cache riêng | DEFERRED | `tools/e2e-company-scope.cjs` | Ngoại lệ B1 đã được chủ dự án phê duyệt (2026-12-01): giữ một kho, lọc theo công ty; có lọc phạm vi nhưng không cô lập kho |
-| TC-02 | HAKA4 của A nạp vào B: từ chối, license cũ nguyên vẹn | PASS | `tools/e2e-license-company.cjs`, `tools/e2e-license-multi.cjs` |  |
+| TC-02 | HAKA4 của A nạp vào B: từ chối, license cũ nguyên vẹn | PASS | `tools/e2e-license-company.cjs`, `tools/e2e-license-multi.cjs` | Đã kiểm lại e2e-license-multi sau sửa 4b9c069. CI run 46877429430 và 46879249791 đạt; chờ xác nhận đúng SHA cuối. |
 | TC-03 | MST 13 số và 10-3 trùng: DUPLICATE_MST; input sai bị từ chối | PARTIAL | `tests/license-fields.test.cjs`, `tools/e2e-license-company.cjs` | Chuẩn hóa MST đạt; chưa có mã lỗi DUPLICATE_MST riêng |
 | TC-04 | License A hết hạn: A khóa nghiệp vụ, B/C bình thường | PASS | `tools/e2e-license-expiry.cjs`, `tests/license-gate.test.cjs` | Ở 8cdf219: kiểm thử E2E hết hạn/gia hạn và unit đồng hồ giả lập kiểm tra các mốc 30/15/7/3/1; chặn ghi ở lớp ứng dụng (D1). |
 | TC-05 | Lùi clock A rồi mở B; migration clock | PARTIAL | `tests/license-clock.test.cjs` | Mốc đồng hồ không hạ; chưa có clock toàn app tách riêng và quy trình mất mốc |
-| TC-06 | Gia hạn khác MST/product: từ chối trước khi ghi | PASS | `tools/e2e-license-company.cjs`, `tools/e2e-license-multi.cjs` |  |
+| TC-06 | Gia hạn khác MST/product: từ chối trước khi ghi | PASS | `tools/e2e-license-company.cjs`, `tools/e2e-license-multi.cjs` | Đã kiểm lại e2e-license-multi sau sửa 4b9c069. CI run 46877429430 và 46879249791 đạt; chờ xác nhận đúng SHA cuối. |
 | TC-07 | Hủy/lỗi gia hạn: giữ license và dữ liệu cũ | PASS | `tests/license-journal.test.cjs`, `tools/e2e-license-crash.cjs` |  |
 | TC-08 | Update/repair thông thường: giữ ID/license | PASS | `installer/test-setup.ps1`, `.github/workflows/build-setup.yml`, `tools/e2e-license-company.cjs` | Cài đè và nâng cấp trên runner Windows (workflow_dispatch run 46595313070) |
 | TC-09 | IPC/native gọi thẳng bằng entry/view: default deny và audit | PARTIAL | `tools/e2e-roles.cjs`, `tests/hakdb-server.test.cjs` | Ứng dụng: default deny + audit. HAKDocs: bắt buộc token, Origin, phiên và phạm vi công ty; CHƯA kiểm vai trò ở HAKDocs |
@@ -111,7 +111,7 @@ Trạng thái: PASS: 47 · PARTIAL: 48 (tổng cộng 195 mã)
 | LC-14 | Gia hạn cùng MST giữ dữ liệu; khác MST bị chặn | PASS | `tools/e2e-license-company.cjs` | Phía app |
 | LC-15 | Hủy/lỗi update giữ license cũ | PASS | `tests/license-journal.test.cjs`, `tools/e2e-license-crash.cjs` | Phía app |
 | LC-16 | Upgrade thông thường theo policy giữ license | PASS | `tools/e2e-license-company.cjs` | Phía app |
-| LC-17 | Cấp lại từng hồ sơ; lỗi một không chặn hồ sơ khác | PASS | `tools/e2e-license-multi.cjs` | Phía app |
+| LC-17 | Cấp lại từng hồ sơ; lỗi một không chặn hồ sơ khác | PASS | `tools/e2e-license-multi.cjs` | Phía app Đã kiểm lại e2e-license-multi sau sửa 4b9c069. CI run 46877429430 và 46879249791 đạt; chờ xác nhận đúng SHA cuối. |
 | LC-18 | Reset admin công ty thành công, không đổi license | PASS | `tools/e2e-recovery.cjs`, `tests/recovery-parity.test.cjs` |  |
 | LC-19 | Reset admin bản cài không mở dữ liệu công ty | PASS | `tools/e2e-recovery.cjs`, `tests/recovery-parity.test.cjs` |  |
 | LC-20 | Reset sai scope/MST/account/product/binding/request: từ chối | PASS | `tools/e2e-recovery.cjs`, `tests/recovery-parity.test.cjs` |  |
@@ -129,7 +129,7 @@ Trạng thái: PASS: 47 · PARTIAL: 48 (tổng cộng 195 mã)
 | LC-32 | Backup/restore danh mục không đổi key | NOT_STARTED | — | Chưa có gói sao lưu danh mục mã hóa |
 | LC-33 | Log/export không lộ private material; CSV an toàn | PARTIAL | `tools/e2e-recovery-html.cjs` | Sổ khôi phục không lưu mã / mật khẩu; chưa có export CSV |
 | LC-34 | UI không thực thi nội dung nhập, không tải script mạng | IMPLEMENTED | `tools/HAK-CapPhep-MoiApp.html` | Một tệp HTML offline; chưa có test |
-| LC-35 | Hết hạn một công ty không ảnh hưởng công ty khác | PASS | `tools/e2e-license-multi.cjs`, `tools/e2e-license-expiry.cjs` |  |
+| LC-35 | Hết hạn một công ty không ảnh hưởng công ty khác | PASS | `tools/e2e-license-multi.cjs`, `tools/e2e-license-expiry.cjs` | Đã kiểm lại e2e-license-multi sau sửa 4b9c069. CI run 46877429430 và 46879249791 đạt; chờ xác nhận đúng SHA cuối. |
 | LC-36 | Clock rollback/restore không hạ mốc đã xác minh | PARTIAL | `tests/license-clock.test.cjs` | Phía app |
 | LC-37 | Thu hồi offline hiển thị đúng giới hạn | DEFERRED | — | P2, chưa được phê duyệt |
 | LC-38 | Revision/key rotation được verifier thực thi | DEFERRED | — | P2, chưa được phê duyệt; HAKR1 có kid để chuẩn bị |
@@ -148,19 +148,19 @@ Trạng thái: PASS: 47 · PARTIAL: 48 (tổng cộng 195 mã)
 
 | Mã | Kiểm thử | Trạng thái | Bằng chứng | Ghi chú |
 |---|---|---|---|---|
-| XH-01 | Nhập lại phiếu cân Excel, khác sheet/header/đơn vị và mã trùng — Kết quả mong đợi: Không nhân đôi; cảnh báo xung đột; giữ dữ liệu gốc và số 0 đầu | NOT_RUN | — | Tiêu chí từ HAK_XUATHANG_APP_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
-| XH-02 | Quy đổi kg/MT/BDMT, trống/0/âm, làm tròn — Kết quả mong đợi: Khớp công thức hiện hành và tổng kiểm soát; không tự đổi đơn vị | NOT_RUN | — | Tiêu chí từ HAK_XUATHANG_APP_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
-| XH-03 | Hợp đồng cha–con, phụ lục, chứng thư; sửa một chi tiết — Kết quả mong đợi: Chỉ thay đúng chi tiết; liên kết/revision và lượng hiện hành đúng | NOT_RUN | — | Tiêu chí từ HAK_XUATHANG_APP_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
-| XH-04 | Nhập trùng tờ khai/giấy nộp tiền, khai bổ sung/hoàn thuế — Kết quả mong đợi: Không cộng đôi khoản đã nộp; giữ nghi trùng và cảnh báo theo policy | NOT_RUN | — | Tiêu chí từ HAK_XUATHANG_APP_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
-| XH-05 | Báo cáo lọc kỳ/công ty/kho/hình thức — Kết quả mong đợi: Tổng khớp chi tiết, phân bổ và số thuế; không lẫn scope | NOT_RUN | — | Tiêu chí từ HAK_XUATHANG_APP_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
-| XH-06 | Word/Excel/PDF trên cùng fixture — Kết quả mong đợi: Đọc lại số liệu, đơn vị, pháp nhân, cột và mẫu; đối chiếu cả bố cục | NOT_RUN | — | Tiêu chí từ HAK_XUATHANG_APP_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
-| XH-07 | Chốt năm/kỳ, đổi danh mục/license, nhập bổ sung — Kết quả mong đợi: Không sửa ngầm chứng từ lịch sử; mở lại chỉ đúng quyền | NOT_RUN | — | Tiêu chí từ HAK_XUATHANG_APP_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
-| XH-08 | Đồng bộ Google Sheets nhiều công ty và gián đoạn — Kết quả mong đợi: Không gửi sai sheet/scope; không log token; retry không nhân đôi | NOT_RUN | — | Tiêu chí từ HAK_XUATHANG_APP_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
-| XH-09 | Mẫu nhập Excel A/B, thay sheet/header, mapping/default — Kết quả mong đợi: Đúng context; file mẫu không tự sao chép ngoài yêu cầu | NOT_RUN | — | Tiêu chí từ HAK_XUATHANG_APP_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
-| XH-10 | Lưu trữ qua năm, đính kèm, hợp đồng/tờ khai — Kết quả mong đợi: Đọc lại đủ, không orphan, không mất liên kết | NOT_RUN | — | Tiêu chí từ HAK_XUATHANG_APP_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
-| XH-11 | Merge bản cũ/mới cùng ID, trùng khác ID — Kết quả mong đợi: Giữ revision mới, idempotent, không ghi đè/sai tổng | NOT_RUN | — | Tiêu chí từ HAK_XUATHANG_APP_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
-| XH-12 | Crash khi import/backup/restore/chốt năm — Kết quả mong đợi: Rollback/resume đúng, không mất hoặc nhân đôi giao dịch | NOT_RUN | — | Tiêu chí từ HAK_XUATHANG_APP_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
-| XH-13 | So sánh production v2.27.1 với candidate sau cài đè — Kết quả mong đợi: Đối chiếu counts, tổng nghiệp vụ, attachment, mẫu, auth, cấu hình | NOT_RUN | — | Tiêu chí từ HAK_XUATHANG_APP_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| XH-01 | Nhập lại phiếu cân Excel, khác sheet/header/đơn vị và mã trùng — Kết quả mong đợi: Không nhân đôi; cảnh báo xung đột; giữ dữ liệu gốc và số 0 đầu | PARTIAL | `tools/e2e-excel-template.cjs` | Đã kiểm tra dòng tiêu đề, kg/tấn và chặn phiếu trùng bằng fixture. Còn đối chiếu đầy đủ số 0 đầu và xung đột khi nhập lại. |
+| XH-02 | Quy đổi kg/MT/BDMT, trống/0/âm, làm tròn — Kết quả mong đợi: Khớp công thức hiện hành và tổng kiểm soát; không tự đổi đơn vị | PARTIAL | `tools/e2e-nonpositive.cjs` | Đã kiểm tra phiếu không dương và tổng thực giao. Còn đối chiếu đủ kết hợp MT/BDMT và làm tròn trong bộ fixture nghiệm thu. |
+| XH-03 | Hợp đồng cha–con, phụ lục, chứng thư; sửa một chi tiết — Kết quả mong đợi: Chỉ thay đúng chi tiết; liên kết/revision và lượng hiện hành đúng | PARTIAL | `tools/e2e-contract-status.cjs`, `tests/contract-model.test.cjs` | Đã kiểm trạng thái và mô hình cha–con. Còn đối chiếu thay đúng một chi tiết, phụ lục và chứng thư trong bộ fixture nghiệm thu. |
+| XH-04 | Nhập trùng tờ khai/giấy nộp tiền, khai bổ sung/hoàn thuế — Kết quả mong đợi: Không cộng đôi khoản đã nộp; giữ nghi trùng và cảnh báo theo policy | PARTIAL | `tools/e2e-customs.cjs` | Đã kiểm thử luồng tờ khai, nộp và hoàn thuế. Cần bằng chứng đầy đủ các trường hợp nghi trùng và khai bổ sung trên cùng fixture nghiệm thu. |
+| XH-05 | Báo cáo lọc kỳ/công ty/kho/hình thức — Kết quả mong đợi: Tổng khớp chi tiết, phân bổ và số thuế; không lẫn scope | PARTIAL | `tools/e2e-reports.cjs`, `tools/e2e-contract-status-scope.cjs` | Đã kiểm tổng cân/thực giao và phạm vi công ty. Còn đối chiếu đầy đủ tổ hợp kỳ, kho, hình thức và chi tiết thuế. |
+| XH-06 | Word/Excel/PDF trên cùng fixture — Kết quả mong đợi: Đọc lại số liệu, đơn vị, pháp nhân, cột và mẫu; đối chiếu cả bố cục | PARTIAL | `tools/accept.cjs`, `tools/e2e-export-parity.cjs` | Nghiệm thu local đọc lại Word, Excel, PDF và kiểm tra bố cục. Còn đối chiếu đầy đủ pháp nhân, đơn vị và mẫu trên cùng bộ fixture. |
+| XH-07 | Chốt năm/kỳ, đổi danh mục/license, nhập bổ sung — Kết quả mong đợi: Không sửa ngầm chứng từ lịch sử; mở lại chỉ đúng quyền | PARTIAL | `tools/e2e-archive-ops.cjs` | Đã kiểm thao tác lưu trữ và mở hồ sơ. Còn đối chiếu quyền mở lại và snapshot khi đổi đồng thời danh mục/giấy phép. |
+| XH-08 | Đồng bộ Google Sheets nhiều công ty và gián đoạn — Kết quả mong đợi: Không gửi sai sheet/scope; không log token; retry không nhân đôi | PARTIAL | `tools/e2e-gsync-parity.cjs`, `tests/gsync-interrupt.test.cjs` | Đã kiểm retry, phạm vi và ngữ cảnh đổi giữa chừng với Google giả lập. Còn nghiệm thu môi trường tích hợp thực. |
+| XH-09 | Mẫu nhập Excel A/B, thay sheet/header, mapping/default — Kết quả mong đợi: Đúng context; file mẫu không tự sao chép ngoài yêu cầu | PARTIAL | `tools/e2e-excel-template.cjs` | Đã kiểm tra mẫu mặc định, mapping và dòng tiêu đề. Còn bộ fixture đối chiếu phân tách mẫu A/B và phạm vi sao chép. |
+| XH-10 | Lưu trữ qua năm, đính kèm, hợp đồng/tờ khai — Kết quả mong đợi: Đọc lại đủ, không orphan, không mất liên kết | PARTIAL | `tools/e2e-archive-ops.cjs`, `tools/e2e-roundtrip.cjs` | Đã kiểm lưu trữ, khôi phục lặp và liên kết nghiệp vụ trên IndexedDB và SQLite tham chiếu. Còn đối chiếu đầy đủ liên kết qua năm trên bản cài chính thức. |
+| XH-11 | Merge bản cũ/mới cùng ID, trùng khác ID — Kết quả mong đợi: Giữ revision mới, idempotent, không ghi đè/sai tổng | PARTIAL | `tools/e2e-roundtrip.cjs`, `tests/backup-merge.test.cjs` | Đã kiểm nhập lặp và hợp nhất theo revision. Còn đối chiếu dữ liệu và tổng cho các trường hợp trùng khác ID trên fixture nghiệm thu. |
+| XH-12 | Crash khi import/backup/restore/chốt năm — Kết quả mong đợi: Rollback/resume đúng, không mất hoặc nhân đôi giao dịch | PARTIAL | `tests/restore-resume.test.cjs`, `tests/backup-rotate-newest.test.cjs` | Đã có kiểm thử gián đoạn khi nhập bản sao và bảo toàn backup không xác minh được. Còn kiểm crash cutover native, khóa liên tiến trình và chốt năm. |
+| XH-13 | So sánh production v2.27.1 với candidate sau cài đè — Kết quả mong đợi: Đối chiếu counts, tổng nghiệp vụ, attachment, mẫu, auth, cấu hình | PARTIAL | `installer/test-setup.ps1` | Windows QA run 46878393403 tại 909a908 đã nâng cấp từ v2.27.1 đã kiểm SHA-256. Còn đối chiếu dữ liệu nghiệp vụ, tài khoản và giấy phép production trên candidate cuối. |
 | XH-14 | Cài đè production có giấy phép hợp lệ — Kết quả mong đợi: Giữ binding, license, clock và tài khoản; không yêu cầu cấp lại sai policy | NOT_RUN | — | Tiêu chí từ HAK_XUATHANG_APP_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
 | XH-15 | Đối chiếu bộ cài chính thức và SHA đã nghiệm thu — Kết quả mong đợi: BUILD_INFO/version/hash khớp; QA không phát hành; quyền riêng | NOT_RUN | — | Tiêu chí từ HAK_XUATHANG_APP_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
 

@@ -14,6 +14,7 @@ $versionSource = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\app\js\v
 $compilerArgs += "/resource:$versionSource,hak.app-version.js"
 $compilerArgs += Join-Path $PSScriptRoot 'HAKDocs.cs'
 $compilerArgs += Join-Path $PSScriptRoot 'InstallLogin.cs'
+$compilerArgs += Join-Path $PSScriptRoot 'InstallAdminAuth.cs'
 $compilerArgs += Join-Path $PSScriptRoot 'HakDb.cs'
 & $compiler $compilerArgs
 if ($LASTEXITCODE -ne 0) { throw 'Windows OCR build failed' }

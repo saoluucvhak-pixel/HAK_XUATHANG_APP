@@ -45,6 +45,14 @@
 - SQLite kiểm tra phiên bản trước khi xóa mục do khôi phục tạo. Chặn hai thao tác khôi phục hoặc hoàn tác đồng thời trong cùng cửa sổ. Kiểm lại công ty, tài khoản và giấy phép giữa các bước nhập.
 - Phạm vi hoàn tác là cài đặt và danh mục. Journal cắt chuyển toàn bộ tệp SQLite native vẫn cần nghiệm thu riêng.
 
+## Chốt nghiệm thu theo issue #94
+
+- Main run 46659591208 lỗi khi tải lại thẳng từ test: bộ lọc SQLite vừa lưu chưa xong. Test company-scope của candidate chờ ghi trước khi tải lại và xác nhận đúng công ty. Ca riêng ghi chậm vẫn đi qua luồng reload thật của ứng dụng.
+- License multi run 46874191730 chờ cảnh báo khi chưa vào đúng công ty. Ca sửa tại 4b9c069 chạy đạt trong CI 46877429430; full CI 46879249791 cũng đạt tại 202e976. Hai kết quả này là lịch sử; CI của mã mới cần chứng cứ theo SHA mới.
+- Install Admin có đăng ký và xác thực lại qua Windows CredUI/LogonUser, ràng buộc SID lưu DPAPI. Luồng CLI chưa được nối với phân quyền các endpoint nghiệp vụ. Node reference chỉ xoay vòng SQLite có bằng chứng HMAC của bản cài và cùng databaseId.
+- Google Sheets kiểm lại ngữ cảnh và quyền ghi trước từng yêu cầu, dừng ghi log vào phiên cũ. Bộ cài QA lưu BUILD_INFO và SHA256SUMS sau nghiệm thu, gồm SHA candidate và bản nâng cấp nguồn.
+- Ma trận ghi PARTIAL cho các ca XH đã có bằng chứng một phần. Chưa thấy ID và expected gốc của 8 tiêu chí OWN trong hồ sơ e595820. Chưa nâng phiên bản, ký, gộp main hoặc phát hành.
+
 ## Baseline (trước khi sửa, SHA 3c58a63, Node 22.23.5, Linux)
 `npm run check` OK · `format:check` OK · `lint` OK · `npm test` **741/741** · smoke OK · e2e license-reset OK. Không có lỗi sẵn có phát hiện. Chưa chạy: `quality`, `release`, toàn bộ `e2e:*` còn lại, CI GitHub, mọi thứ cần Windows.
 

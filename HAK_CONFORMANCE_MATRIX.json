@@ -19,7 +19,7 @@
     "tools/e2e-license-company.cjs",
     "tools/e2e-license-multi.cjs"
    ],
-   "note": ""
+   "note": "Đã kiểm lại e2e-license-multi sau sửa 4b9c069. CI run 46877429430 và 46879249791 đạt; chờ xác nhận đúng SHA cuối."
   },
   {
    "id": "TC-03",
@@ -58,7 +58,7 @@
     "tools/e2e-license-company.cjs",
     "tools/e2e-license-multi.cjs"
    ],
-   "note": ""
+   "note": "Đã kiểm lại e2e-license-multi sau sửa 4b9c069. CI run 46877429430 và 46879249791 đạt; chờ xác nhận đúng SHA cuối."
   },
   {
    "id": "TC-07",
@@ -831,7 +831,7 @@
    "evidence": [
     "tools/e2e-license-multi.cjs"
    ],
-   "note": "Phía app"
+   "note": "Phía app Đã kiểm lại e2e-license-multi sau sửa 4b9c069. CI run 46877429430 và 46879249791 đạt; chờ xác nhận đúng SHA cuối."
   },
   {
    "id": "LC-18",
@@ -992,7 +992,7 @@
     "tools/e2e-license-multi.cjs",
     "tools/e2e-license-expiry.cjs"
    ],
-   "note": ""
+   "note": "Đã kiểm lại e2e-license-multi sau sửa 4b9c069. CI run 46877429430 và 46879249791 đạt; chờ xác nhận đúng SHA cuối."
   },
   {
    "id": "LC-36",
@@ -1116,105 +1116,138 @@
    "id": "XH-01",
    "title": "Nhập lại phiếu cân Excel, khác sheet/header/đơn vị và mã trùng",
    "expected": "Không nhân đôi; cảnh báo xung đột; giữ dữ liệu gốc và số 0 đầu",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_XUATHANG_APP_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+   "status": "PARTIAL",
+   "evidence": [
+    "tools/e2e-excel-template.cjs"
+   ],
+   "note": "Đã kiểm tra dòng tiêu đề, kg/tấn và chặn phiếu trùng bằng fixture. Còn đối chiếu đầy đủ số 0 đầu và xung đột khi nhập lại."
   },
   {
    "id": "XH-02",
    "title": "Quy đổi kg/MT/BDMT, trống/0/âm, làm tròn",
    "expected": "Khớp công thức hiện hành và tổng kiểm soát; không tự đổi đơn vị",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_XUATHANG_APP_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+   "status": "PARTIAL",
+   "evidence": [
+    "tools/e2e-nonpositive.cjs"
+   ],
+   "note": "Đã kiểm tra phiếu không dương và tổng thực giao. Còn đối chiếu đủ kết hợp MT/BDMT và làm tròn trong bộ fixture nghiệm thu."
   },
   {
    "id": "XH-03",
    "title": "Hợp đồng cha–con, phụ lục, chứng thư; sửa một chi tiết",
    "expected": "Chỉ thay đúng chi tiết; liên kết/revision và lượng hiện hành đúng",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_XUATHANG_APP_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+   "status": "PARTIAL",
+   "evidence": [
+    "tools/e2e-contract-status.cjs",
+    "tests/contract-model.test.cjs"
+   ],
+   "note": "Đã kiểm trạng thái và mô hình cha–con. Còn đối chiếu thay đúng một chi tiết, phụ lục và chứng thư trong bộ fixture nghiệm thu."
   },
   {
    "id": "XH-04",
    "title": "Nhập trùng tờ khai/giấy nộp tiền, khai bổ sung/hoàn thuế",
    "expected": "Không cộng đôi khoản đã nộp; giữ nghi trùng và cảnh báo theo policy",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_XUATHANG_APP_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+   "status": "PARTIAL",
+   "evidence": [
+    "tools/e2e-customs.cjs"
+   ],
+   "note": "Đã kiểm thử luồng tờ khai, nộp và hoàn thuế. Cần bằng chứng đầy đủ các trường hợp nghi trùng và khai bổ sung trên cùng fixture nghiệm thu."
   },
   {
    "id": "XH-05",
    "title": "Báo cáo lọc kỳ/công ty/kho/hình thức",
    "expected": "Tổng khớp chi tiết, phân bổ và số thuế; không lẫn scope",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_XUATHANG_APP_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+   "status": "PARTIAL",
+   "evidence": [
+    "tools/e2e-reports.cjs",
+    "tools/e2e-contract-status-scope.cjs"
+   ],
+   "note": "Đã kiểm tổng cân/thực giao và phạm vi công ty. Còn đối chiếu đầy đủ tổ hợp kỳ, kho, hình thức và chi tiết thuế."
   },
   {
    "id": "XH-06",
    "title": "Word/Excel/PDF trên cùng fixture",
    "expected": "Đọc lại số liệu, đơn vị, pháp nhân, cột và mẫu; đối chiếu cả bố cục",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_XUATHANG_APP_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+   "status": "PARTIAL",
+   "evidence": [
+    "tools/accept.cjs",
+    "tools/e2e-export-parity.cjs"
+   ],
+   "note": "Nghiệm thu local đọc lại Word, Excel, PDF và kiểm tra bố cục. Còn đối chiếu đầy đủ pháp nhân, đơn vị và mẫu trên cùng bộ fixture."
   },
   {
    "id": "XH-07",
    "title": "Chốt năm/kỳ, đổi danh mục/license, nhập bổ sung",
    "expected": "Không sửa ngầm chứng từ lịch sử; mở lại chỉ đúng quyền",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_XUATHANG_APP_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+   "status": "PARTIAL",
+   "evidence": [
+    "tools/e2e-archive-ops.cjs"
+   ],
+   "note": "Đã kiểm thao tác lưu trữ và mở hồ sơ. Còn đối chiếu quyền mở lại và snapshot khi đổi đồng thời danh mục/giấy phép."
   },
   {
    "id": "XH-08",
    "title": "Đồng bộ Google Sheets nhiều công ty và gián đoạn",
    "expected": "Không gửi sai sheet/scope; không log token; retry không nhân đôi",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_XUATHANG_APP_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+   "status": "PARTIAL",
+   "evidence": [
+    "tools/e2e-gsync-parity.cjs",
+    "tests/gsync-interrupt.test.cjs"
+   ],
+   "note": "Đã kiểm retry, phạm vi và ngữ cảnh đổi giữa chừng với Google giả lập. Còn nghiệm thu môi trường tích hợp thực."
   },
   {
    "id": "XH-09",
    "title": "Mẫu nhập Excel A/B, thay sheet/header, mapping/default",
    "expected": "Đúng context; file mẫu không tự sao chép ngoài yêu cầu",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_XUATHANG_APP_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+   "status": "PARTIAL",
+   "evidence": [
+    "tools/e2e-excel-template.cjs"
+   ],
+   "note": "Đã kiểm tra mẫu mặc định, mapping và dòng tiêu đề. Còn bộ fixture đối chiếu phân tách mẫu A/B và phạm vi sao chép."
   },
   {
    "id": "XH-10",
    "title": "Lưu trữ qua năm, đính kèm, hợp đồng/tờ khai",
    "expected": "Đọc lại đủ, không orphan, không mất liên kết",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_XUATHANG_APP_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+   "status": "PARTIAL",
+   "evidence": [
+    "tools/e2e-archive-ops.cjs",
+    "tools/e2e-roundtrip.cjs"
+   ],
+   "note": "Đã kiểm lưu trữ, khôi phục lặp và liên kết nghiệp vụ trên IndexedDB và SQLite tham chiếu. Còn đối chiếu đầy đủ liên kết qua năm trên bản cài chính thức."
   },
   {
    "id": "XH-11",
    "title": "Merge bản cũ/mới cùng ID, trùng khác ID",
    "expected": "Giữ revision mới, idempotent, không ghi đè/sai tổng",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_XUATHANG_APP_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+   "status": "PARTIAL",
+   "evidence": [
+    "tools/e2e-roundtrip.cjs",
+    "tests/backup-merge.test.cjs"
+   ],
+   "note": "Đã kiểm nhập lặp và hợp nhất theo revision. Còn đối chiếu dữ liệu và tổng cho các trường hợp trùng khác ID trên fixture nghiệm thu."
   },
   {
    "id": "XH-12",
    "title": "Crash khi import/backup/restore/chốt năm",
    "expected": "Rollback/resume đúng, không mất hoặc nhân đôi giao dịch",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_XUATHANG_APP_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+   "status": "PARTIAL",
+   "evidence": [
+    "tests/restore-resume.test.cjs",
+    "tests/backup-rotate-newest.test.cjs"
+   ],
+   "note": "Đã có kiểm thử gián đoạn khi nhập bản sao và bảo toàn backup không xác minh được. Còn kiểm crash cutover native, khóa liên tiến trình và chốt năm."
   },
   {
    "id": "XH-13",
    "title": "So sánh production v2.27.1 với candidate sau cài đè",
    "expected": "Đối chiếu counts, tổng nghiệp vụ, attachment, mẫu, auth, cấu hình",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_XUATHANG_APP_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+   "status": "PARTIAL",
+   "evidence": [
+    "installer/test-setup.ps1"
+   ],
+   "note": "Windows QA run 46878393403 tại 909a908 đã nâng cấp từ v2.27.1 đã kiểm SHA-256. Còn đối chiếu dữ liệu nghiệp vụ, tài khoản và giấy phép production trên candidate cuối."
   },
   {
    "id": "XH-14",

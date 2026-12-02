@@ -114,6 +114,55 @@ function setup(failOn) {
 }
 
 const rowsOf = (S, n) => (S.ss._sheets[n] ? S.ss._sheets[n].cells.slice(1).filter((r) => r.some((v) => v !== '')) : []); // sheet chưa tạo → chưa có dòng
+test('Giấy phép hết hạn trong lúc ping: không gửi dữ liệu hợp đồng lên Google Sheet', async () => {
+  const script = setup();
+  const send = global.fetch;
+  let expired = false;
+  HAK.LicenseGate = {
+    assertWritable: () => {
+      if (expired) throw new Error('Giấy phép đã hết hạn');
+    },
+  };
+  try {
+    global.fetch = async (...args) => {
+      const response = await send(...args);
+      expired = true;
+      return response;
+    };
+    await assert.rejects(G.pushSheets('hak', pages(1)), /Giấy phép đã hết hạn/);
+    assert.deepEqual(rowsOf(script, 'NL_HOPDONG'), []);
+  } finally {
+    delete HAK.LicenseGate;
+    global.fetch = send;
+  }
+});
+
+test('Mất ngữ cảnh khi đang chờ Sheet: không cập nhật nhật ký đồng bộ cũ', async () => {
+  const script = setup();
+  const send = global.fetch;
+  let company = 'hak';
+  HAK.Auth = {
+    company: () => company,
+    current: () => ({ id: 'a', role: 'admin' }),
+    authorize: () => {},
+  };
+  try {
+    global.fetch = async (...args) => {
+      const response = await send(...args);
+      company = 'b';
+      return response;
+    };
+    await assert.rejects(G.push(lotsSheets(1)), /công ty đã thay đổi/);
+    assert.equal(count(script, 'NL_DH_XB'), 1, 'Google đã hoàn thành yêu cầu đang chờ');
+    const entry = HAK.Store.get('hak.gsync.v2').cos.hak;
+    assert.equal(entry.last, undefined);
+    assert.equal(entry.partial, undefined);
+  } finally {
+    delete HAK.Auth;
+    global.fetch = send;
+  }
+});
+
 const mkPage = (name, key, rows) => ({ name, keyCol: key, cols: [{ h: key }, { h: 'Giá trị' }, { h: 'Phiên bản' }], rows });
 const pages = (rev) => [
   mkPage('NL_HOPDONG', 'Mã HĐ (app)', [

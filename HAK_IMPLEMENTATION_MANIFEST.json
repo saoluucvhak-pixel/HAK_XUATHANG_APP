@@ -27,7 +27,7 @@
     "productId": "com.hakgroup.xuathang",
     "appId": "hak-xuathang-app (theo Phụ lục B; chưa có userData Electron - app hybrid HTML + HAKDocs.exe)",
     "userData": "%LOCALAPPDATA%\\HAK_XUATHANG\\data (hak.db, backups\\); cài tại %LOCALAPPDATA%\\HAK\\QuanLyXuatHang; bản HTML/portable: IndexedDB+localStorage của trình duyệt",
-    "databaseIdStrategy": "CHƯA CÓ databaseId/binding MST trong DB (GAP P0)"
+    "databaseIdStrategy": "SQLite có databaseId bền; xác minh binding MST và owner ở endpoint native còn mở"
   },
   "runtime": {
     "stack": "Hybrid: HTML/JS offline (Chrome/Edge) + HAKDocs.exe (C#/.NET Framework, localhost, winsqlite3.dll) + NSIS (installer/setup.nsi) + HAKSetup.cs",
@@ -40,7 +40,7 @@
       "linux (chỉ test CI)"
     ],
     "nativeHelpers": [
-      "app/native/HAKDocs.exe (installer/native/HAKDocs.cs, HakDb.cs, InstallLogin.cs)",
+      "app/native/HAKDocs.exe (installer/native/HAKDocs.cs, HakDb.cs, InstallLogin.cs, InstallAdminAuth.cs)",
       "installer/windows/HAKSetup.cs"
     ]
   },
@@ -54,7 +54,7 @@
       "installer/native/db/schema.v1.sql"
     ],
     "registry": null,
-    "accountStore": "localStorage 'hak.auth.v1' (kv) - một quản trị + chế độ single/account; chưa có 3 vai trò admin/entry/view",
+    "accountStore": "'hak.auth.v1' (kv) có single/account và vai trò admin/entry/view. Native credential store và xác thực SID chưa nối vào toàn bộ endpoint sản xuất.",
     "audit": "bảng audit_log SQLite (append-only) / app/js/audit.js",
     "backup": [
       "app/js/backup.js",
