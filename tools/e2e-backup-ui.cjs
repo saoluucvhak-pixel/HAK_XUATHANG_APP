@@ -192,6 +192,16 @@ async function login(p) {
   await p.click('#restoreModal [data-choice="cancel"]');
   await p.waitForTimeout(700);
 
+  const legacy = JSON.parse(full);
+  legacy.v = 1;
+  delete legacy.manifest;
+  fs.writeFileSync(ff, JSON.stringify(legacy));
+  await p.setInputFiles('#bkRestore', ff);
+  await p.waitForSelector('#restoreModal.show .alert-warning', { timeout: 10000 });
+  await p.click('#restoreModal [data-choice="cancel"]');
+  await p.waitForSelector('#restoreModal', { state: 'hidden' });
+  console.log('  ✓ bản cũ thiếu manifest hiện cảnh báo trước khi nhập');
+
   console.log('5) File lạ bị từ chối bằng thông báo tiếng Việt');
   const bad = path.join(tmp, 'la.json');
   fs.writeFileSync(bad, JSON.stringify({ app: 'khac', v: 1 }));

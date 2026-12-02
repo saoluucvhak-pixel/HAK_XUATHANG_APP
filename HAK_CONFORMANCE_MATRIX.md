@@ -51,7 +51,7 @@ Trạng thái: PASS: 47 · PARTIAL: 48 (tổng cộng 195 mã)
 | TC-31 | Launcher chưa auth, entry thao tác license: từ chối mutation | PARTIAL | `tools/e2e-roles.cjs` | Không có Launcher (B1); entry/view bị từ chối thao tác giấy phép |
 | TC-32 | Single và chuyển account mode: step-up, không bypass | PARTIAL | `tools/e2e-login-modes.cjs`, `tools/e2e-roles.cjs` | Ở 8cdf219: step-up ứng dụng ràng buộc tài khoản, công ty, vai trò và bản ghi xác thực trước/sau khi chờ; xác thực Windows theo SID và bootstrap Install Admin vẫn mở. |
 | TC-33 | Reset mật khẩu A bằng recovery B: từ chối, không đổi mode | PASS | `tools/e2e-recovery.cjs`, `tests/recovery-parity.test.cjs` | Khóa thử |
-| TC-34 | Gói backup hỏng/traversal/schema mới: từ chối trước swap | PARTIAL | `tests/backup-integrity.test.cjs`, `tests/schema-security.test.cjs` | Manifest SHA-256, danh sách trắng khóa; chưa test schema mới hơn |
+| TC-34 | Gói backup hỏng/traversal/schema mới: từ chối trước swap | PARTIAL | `tests/backup-integrity.test.cjs`, `tests/schema-security.test.cjs` | ZIP/JSON ứng dụng ghi và kiểm Manifest V2 (metadata, phạm vi, SHA-256 và kích thước từng phần), đọc lại bản tự động trước khi công bố. Snapshot SQLite native, xác thực nguồn và swap có journal chưa nghiệm thu. |
 | TC-35 | DB cùng MST khác databaseId: xác nhận admin trước thay thế | DEFERRED | — | Ngoại lệ B1 đã được chủ dự án phê duyệt (2026-12-01): giữ một kho, lọc theo công ty (chưa có databaseId) |
 | TC-36 | DB chưa rõ binding: recovery, không tự gán MST | DEFERRED | — | Ngoại lệ B1 đã được chủ dự án phê duyệt (2026-12-01): giữ một kho, lọc theo công ty |
 | TC-37 | Move qua volume, crash giữa copy | N/A | — | Ứng dụng không có chức năng di chuyển thư mục dữ liệu (dữ liệu ở %LOCALAPPDATA%\HAK_XUATHANG) |

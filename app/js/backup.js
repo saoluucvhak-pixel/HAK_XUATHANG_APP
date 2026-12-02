@@ -10,6 +10,7 @@
   'use strict';
   const HAK = (root.HAK = root.HAK || {});
   const APP = 'hak-bienban-backup',
+    PRODUCT_ID = 'com.hakgroup.xuathang',
     LAST_KEY = 'hak.backup.last',
     LICENSE_KEY = 'hak.license.v1', // trạng thái giấy phép HAK gắn với máy này: không đưa vào sao lưu, không bị khôi phục ghi đè / xóa
     LOCKOUT_KEY = 'hak.auth.lockout.v1', // khóa thử sai đăng nhập của máy này: không sao lưu, khôi phục không xóa/đặt lại được
@@ -162,6 +163,20 @@
     const bytes = new TextEncoder().encode(String(text));
     return Array.from(new Uint8Array(await c.digest('SHA-256', bytes)), (v) => v.toString(16).padStart(2, '0')).join('');
   }
+  function portableManifestHeader(keys, scope, exportedAt, appVersion) {
+    const companies = keys['hak.config.v1']?.companies;
+    return {
+      productId: PRODUCT_ID,
+      source: 'application-export',
+      schemaVersion: 1,
+      appVersion,
+      exportedAt,
+      scope: scope || { kind: 'full' },
+      owners: Array.isArray(companies)
+        ? companies.filter(Boolean).map((company) => ({ companyId: company.id || null, tax: company.tax || null }))
+        : [],
+    };
+  }
   /** Dựng nội dung sao lưu từ kết quả collect() (toàn bộ) hoặc BackupMonth.select() (theo tháng — có thêm "scope"). MỘT bộ dựng file cho cả hai. */
   async function serialize(coll) {
     const { yearbook, keys, items, batches, issued, attachments, bklsTemplates, scope } = coll;
@@ -181,14 +196,22 @@
       bklsTemplates: tplJson,
       yearbook: ybJson,
     };
+    const exportedAt = new Date().toISOString();
+    const header = portableManifestHeader(keys, scope, exportedAt, HAK.VERSION || null);
     const sha256 = {};
+    const sizes = {};
+    const encoder = new TextEncoder();
     for (const k of Object.keys(secStr)) {
       const h = await sha256Text(secStr[k]);
       if (!h) throw new Error('Không có SHA-256 để tạo bản sao lưu có kiểm tra toàn vẹn.');
       sha256[k] = h;
+      sizes[k] = encoder.encode(secStr[k]).byteLength;
     }
     const manifest = {
-      v: 1,
+      v: 2,
+      header,
+      headerSha256: await sha256Text(JSON.stringify(header)),
+      sizes,
       counts: {
         keys: Object.keys(keys).length,
         archive: items.length,
@@ -200,13 +223,7 @@
       sha256,
     };
     const parts = [
-      '{"app":"' +
-        APP +
-        '","v":1,"exportedAt":"' +
-        new Date().toISOString() +
-        '"' +
-        (scope ? ',"scope":' + JSON.stringify(scope) : '') +
-        ',"keys":',
+      '{"app":"' + APP + '","v":2,"exportedAt":"' + exportedAt + '"' + (scope ? ',"scope":' + JSON.stringify(scope) : '') + ',"keys":',
       keysJson,
       ',"archive":[',
     ];
@@ -503,10 +520,10 @@
   const CAT = 'hak.catalog.v1';
   /** Kiểm tra cấu trúc bản sao TRƯỚC khi ghi bất cứ gì (ném lỗi nếu hỏng). */
   function validateBackup(j) {
-    if (!j || j.app !== APP || typeof j.keys !== 'object' || !Array.isArray(j.archive))
+    if (!j || j.app !== APP || !j.keys || Array.isArray(j.keys) || typeof j.keys !== 'object' || !Array.isArray(j.archive))
       throw new Error('Đây không phải file sao lưu toàn bộ của app.');
     // Định dạng sao lưu do bản app MỚI HƠN tạo ra: không đoán — từ chối để không khôi phục thiếu / sai dữ liệu
-    if (j.v !== undefined && j.v !== 1)
+    if (j.v !== undefined && j.v !== 1 && j.v !== 2)
       throw new Error(
         'File sao lưu này dùng định dạng phiên bản ' +
           j.v +
@@ -569,10 +586,25 @@
       );
   }
   async function verifyManifest(j) {
-    if (!j || j.manifest === undefined) return 'unverified';
+    if (j.manifest === undefined && j.v !== 2) return 'unverified';
     const m = j.manifest;
-    if (!m || m.v !== 1 || !m.counts || !m.sha256 || typeof m.counts !== 'object' || typeof m.sha256 !== 'object')
+    if (!m || m.v !== (j.v === 2 ? 2 : 1) || !m.counts || !m.sha256 || typeof m.counts !== 'object' || typeof m.sha256 !== 'object')
       throw new Error('File sao lưu bị hỏng (manifest không hợp lệ).');
+    if (m.v === 2) {
+      const h = m.header;
+      if (
+        !h ||
+        !m.sizes ||
+        !Number.isFinite(Date.parse(j.exportedAt)) ||
+        (h.appVersion !== null && (typeof h.appVersion !== 'string' || !/^\d+\.\d+\.\d+$/.test(h.appVersion))) ||
+        (j.scope !== undefined && (j.scope?.kind !== 'month' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(j.scope.month)))
+      )
+        throw new Error('File sao lưu bị hỏng (thông tin phạm vi hoặc phiên bản không hợp lệ).');
+      const expected = JSON.stringify(portableManifestHeader(j.keys, j.scope, j.exportedAt, h.appVersion));
+      const digest = await sha256Text(expected);
+      if (JSON.stringify(h) !== expected || !digest || digest !== m.headerSha256)
+        throw new Error('File sao lưu bị hỏng (thông tin sản phẩm, công ty hoặc nguồn sao lưu không khớp).');
+    }
     const actualCounts = {
       keys: Object.keys(j.keys || {}).length,
       archive: (j.archive || []).length,
@@ -588,7 +620,10 @@
       if (!Object.prototype.hasOwnProperty.call(m.sha256, k) || !/^[a-f0-9]{64}$/.test(m.sha256[k]))
         throw new Error('File sao lưu bị hỏng (thiếu mã kiểm tra toàn vẹn dữ liệu).');
       const val = j[k] === undefined ? (k === 'yearbook' ? null : k === 'keys' ? {} : []) : j[k];
-      const actual = await sha256Text(JSON.stringify(val));
+      const section = JSON.stringify(val);
+      if (m.v === 2 && m.sizes[k] !== new TextEncoder().encode(section).byteLength)
+        throw new Error('File sao lưu bị hỏng (kích thước dữ liệu không khớp).');
+      const actual = await sha256Text(section);
       if (!actual || actual !== m.sha256[k]) throw new Error('File sao lưu bị hỏng (sai mã kiểm tra toàn vẹn dữ liệu).');
     }
     return 'verified';
@@ -1277,7 +1312,14 @@
       }
       const inner = z.file(ZIP_INNER);
       if (!inner) throw new Error('File sao lưu tự động thiếu dữ liệu bên trong.');
-      await inner.async('string');
+      let backup;
+      try {
+        backup = JSON.parse(await inner.async('string'));
+      } catch (e) {
+        throw new Error('File sao lưu tự động chứa JSON không hợp lệ.');
+      }
+      if (!backup || backup.app !== APP || backup.v !== 2) throw new Error('File sao lưu tự động thiếu định dạng Manifest V2.');
+      await verifyManifest(backup);
     }
   }
   const autoDue = (c) => c.on && !(c.last && c.last.ok && c.last.at <= Date.now() && Date.now() - c.last.at < AUTO_EVERY);
@@ -1713,6 +1755,10 @@
     );
   }
   /** Hộp chọn: Nhập bổ sung (an toàn, theo phiên bản) | Khôi phục về thời điểm sao lưu (ghi đè danh mục & cài đặt) | Hủy. Trả 'merge' | 'replace' | null. */
+  const restoreIntegrityWarning = (info) =>
+    info.manifest === 'unverified'
+      ? '<p class="alert alert-warning">Bản sao lưu cũ chưa có mã kiểm tra toàn vẹn. Chỉ tiếp tục nếu bạn tin cậy nguồn tệp.</p>'
+      : '';
   function chooseMode(info) {
     if (HAK.Backup && HAK.Backup._choose) return Promise.resolve(HAK.Backup._choose(info));
     return new Promise((ok) => {
@@ -1725,6 +1771,7 @@
       const c = info.plan.catalog;
       m.innerHTML =
         '<div class="modal-dialog modal-lg"><div class="modal-content"><div class="modal-header"><h5 class="modal-title">Nhập từ bản sao lưu — chọn cách nhập</h5></div><div class="modal-body">' +
+        restoreIntegrityWarning(info) +
         planHtml(info.plan) +
         '<div class="border rounded p-2 mb-2"><b>Nhập bổ sung (khuyên dùng)</b><div class="small">Gộp theo phiên bản: dữ liệu <b>mới hơn trên máy này được giữ</b> (vd. máy 700 BDMT phiên bản 4 + bản sao 500 BDMT phiên bản 2 → giữ 700); hợp đồng đã mở lại vẫn mở; cài đặt đang có không bị đè; nhập lặp lại cho cùng kết quả.</div></div>' +
         '<div class="border border-danger rounded p-2"><b>Thay thế (ghi đè các mục có trong file)</b><div class="small">Cài đặt và <b>danh mục hợp đồng' +
@@ -1769,6 +1816,7 @@
         '</b> tờ khai, <b>' +
         (cn.customers || 0) +
         '</b> khách hàng mà các hồ sơ đó gắn tới.</p>' +
+        restoreIntegrityWarning(info) +
         planHtml(info.plan) +
         '<div class="border rounded p-2"><b>Chỉ NHẬP BỔ SUNG</b><div class="small">Thêm phần còn thiếu, cập nhật phần cũ hơn; <b>không xóa hay ghi đè các tháng khác</b>, không thay cài đặt. Nhập lại cùng file không tạo bản trùng.</div></div>' +
         '</div><div class="modal-footer"><button class="btn btn-primary" data-choice="merge" type="button">Nhập bổ sung</button><button class="btn btn-secondary" data-choice="cancel" type="button">Hủy</button></div></div></div>';

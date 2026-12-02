@@ -125,6 +125,39 @@ test('manifest rỗng hoặc thiếu hash không được báo verified và khô
   }
 });
 
+test('Manifest V2 giữ đúng phạm vi tháng và từ chối mất manifest hoặc sai metadata trước khi ghi', async () => {
+  boot();
+  HAK.VERSION = '2.27.1';
+  HAK.Store.set('hak.config.v1', { marker: 'Đại Hiệp' });
+  HAK.BackupMonth = { select: async (data, month) => ({ ...data, scope: { kind: 'month', month } }) };
+  const built = await HAK.Backup.buildMonth('2026-12');
+  const fileOf = (data) => bufFile(Buffer.from(JSON.stringify(data)), 'backup.json');
+  const source = JSON.parse(built.parts.join(''));
+  assert.equal(source.v, 2);
+  assert.equal(source.manifest.header.productId, 'com.hakgroup.xuathang');
+  assert.equal(source.manifest.header.appVersion, HAK.VERSION);
+  assert.equal(source.manifest.sizes.keys, Buffer.byteLength(JSON.stringify(source.keys)));
+  assert.equal((await HAK.Backup.inspect(fileOf(source))).manifest, 'verified');
+  for (const alter of [
+    (data) => delete data.manifest,
+    (data) => delete data.scope,
+    (data) => (data.scope.month = '2026-11'),
+    (data) => (data.manifest.header.productId = 'other.product'),
+    (data) => data.manifest.header.owners.push({ companyId: 'other', tax: '4000858740' }),
+    (data) => data.manifest.sizes.keys++,
+  ]) {
+    const bad = JSON.parse(built.parts.join(''));
+    alter(bad);
+    await assert.rejects(() => HAK.Backup.restoreFile(fileOf(bad), { mode: 'merge' }), /hỏng/i);
+    assert.deepEqual(HAK.Store.get('hak.config.v1'), { marker: 'Đại Hiệp' });
+    assert.equal(HAK.Store.keys().length, 1);
+  }
+  const { counts, sha256 } = source.manifest;
+  source.v = 1;
+  source.manifest = { v: 1, counts, sha256 };
+  assert.equal((await HAK.Backup.inspect(fileOf(source))).manifest, 'verified');
+});
+
 test('restore kiểm tra lại manifest sau preview, trước khi ghi', async () => {
   boot();
   HAK.Store.set('hak.config.v1', { marker: 'original' });

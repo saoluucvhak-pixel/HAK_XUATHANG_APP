@@ -28,6 +28,12 @@
 - Cài mới và nâng cấp QA từ bộ cài production v2.27.1 đã xác minh SHA-256, giữ dữ liệu và tệp người dùng. Windows QA giữ cùng số phiên bản v2.27.1. EXE QA 2.598.297 byte, SHA-256 `57a475d1798df38ab302060dd906e5c7c535c1eb77f4d8e1214940071f3f83c3`. [Windows QA và bộ cài](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/46874190162/artifacts/15600640129).
 - Gate phát hành còn mở. Install Admin native cần đăng ký và xác thực lại qua Windows theo SID. Recovery còn tích hợp O04 HAKR1/HAKRA1 và trust/cutover production. Manifest V2 còn thiếu ở đầu vào backup/restore thực và các bước staging, journal, rollback, khôi phục khi crash. Chưa kiểm giấy phép production và chưa có KCS độc lập.
 
+## Manifest V2 cho bản xuất của ứng dụng
+
+- Sao lưu toàn bộ, theo tháng và tự động tạo bản ZIP/JSON V2. Metadata ghi sản phẩm, thời điểm, phiên bản và phạm vi. Company ID và MST lấy từ cấu hình có trong payload. Bản theo tháng chỉ mang các mục dữ liệu liên quan đến tháng đó.
+- Kiểm tra metadata, kích thước UTF-8 và SHA-256 từng phần ở bước xem trước và trước khi ghi khôi phục. Sao lưu tự động xác minh lại bản vừa ghi trước khi xoay vòng. Bản V1 vẫn được đọc, bản cũ thiếu manifest có cảnh báo ở hộp thoại.
+- Bản ZIP/JSON vẫn chuyển được giữa máy. Các trường metadata và checksum phục vụ kiểm tra nhất quán của tệp. Xác thực nguồn, binding databaseId và swap có journal cho snapshot SQLite native tiếp tục để mở.
+
 ## Baseline (trước khi sửa, SHA 3c58a63, Node 22.23.5, Linux)
 `npm run check` OK · `format:check` OK · `lint` OK · `npm test` **741/741** · smoke OK · e2e license-reset OK. Không có lỗi sẵn có phát hiện. Chưa chạy: `quality`, `release`, toàn bộ `e2e:*` còn lại, CI GitHub, mọi thứ cần Windows.
 

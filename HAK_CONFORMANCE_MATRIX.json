@@ -328,7 +328,7 @@
     "tests/backup-integrity.test.cjs",
     "tests/schema-security.test.cjs"
    ],
-   "note": "Manifest SHA-256, danh sách trắng khóa; chưa test schema mới hơn"
+   "note": "ZIP/JSON ứng dụng ghi và kiểm Manifest V2 (metadata, phạm vi, SHA-256 và kích thước từng phần), đọc lại bản tự động trước khi công bố. Snapshot SQLite native, xác thực nguồn và swap có journal chưa nghiệm thu."
   },
   {
    "id": "TC-35",
