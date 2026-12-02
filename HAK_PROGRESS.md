@@ -34,6 +34,11 @@
 - Kiểm tra metadata, kích thước UTF-8 và SHA-256 từng phần ở bước xem trước và trước khi ghi khôi phục. Sao lưu tự động xác minh lại bản vừa ghi trước khi xoay vòng. Bản V1 vẫn được đọc, bản cũ thiếu manifest có cảnh báo ở hộp thoại.
 - Bản ZIP/JSON vẫn chuyển được giữa máy. Các trường metadata và checksum phục vụ kiểm tra nhất quán của tệp. Xác thực nguồn, binding databaseId và swap có journal cho snapshot SQLite native tiếp tục để mở.
 
+## Xoay vòng bản sao SQLite trên Windows
+
+- Bản SQLite tạo qua luồng ghi vào thư mục sao lưu có xác nhận quản lý kèm theo, bảo vệ bằng Windows DPAPI CurrentUser. Xoay vòng xác minh đường dẫn, databaseId, kích thước, SHA-256 và tính toàn vẹn trước khi xóa. Các bản cũ thiếu xác nhận, khác nguồn, bị đổi tên hoặc hỏng được giữ lại.
+- Xác nhận quản lý dùng cho retention. Xác minh owner và quyền restore, Manifest V2 native trong endpoint, và journal phục hồi vẫn để mở.
+
 ## Baseline (trước khi sửa, SHA 3c58a63, Node 22.23.5, Linux)
 `npm run check` OK · `format:check` OK · `lint` OK · `npm test` **741/741** · smoke OK · e2e license-reset OK. Không có lỗi sẵn có phát hiện. Chưa chạy: `quality`, `release`, toàn bộ `e2e:*` còn lại, CI GitHub, mọi thứ cần Windows.
 

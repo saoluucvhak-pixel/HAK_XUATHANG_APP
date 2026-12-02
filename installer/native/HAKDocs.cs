@@ -10,6 +10,7 @@ using System.Runtime.InteropServices;
 using System.Net;
 using System.Net.Sockets;
 using System.Reflection;
+using System.Security.Cryptography;
 using System.Web.Script.Serialization;
 using Windows.Foundation;
 using Windows.Data.Pdf;
@@ -190,24 +191,29 @@ class HAKDocs {
    string foreign=Path.Combine(retention,"HAK_SQLite_20260102-000000.db");
    string corrupt=Path.Combine(retention,"HAK_SQLite_20260103-000000.db");
    string legacy=Path.Combine(retention,"HAK_SQLite_20260104-000000.db");
-   db.Backup(old);
+   WriteRotationProof(old,db.Backup(old));
    using(var other=HakDb.Open(Path.Combine(dir,"foreign.db"),SchemaSqlText())){
     if(other.Meta("database_id")==dbid)return false;
     other.Backup(foreign);
    }
    File.WriteAllText(corrupt,"not a database");
-   // Unverified journal-bearing snapshot: preserve for explicit recovery.
-   using(var legacyDb=HakDb.Open(Path.Combine(dir,"legacy-source.db"),SchemaSqlText())){
-    legacyDb.Backup(legacy);
-   }
-   // Preserve the legacy fixture's journal-bearing state; it must not be opened
-   // by retention or mistaken for a verified standalone snapshot.
-   File.WriteAllText(legacy+"-journal","unverified legacy journal");
-   var preserve=new[]{foreign,corrupt,legacy,legacy+"-journal"};
+   // Same database identity alone is insufficient for rotation.
+   db.Backup(legacy);
+   string altered=Path.Combine(retention,"HAK_SQLite_20260102-010000.db");
+   WriteRotationProof(altered,db.Backup(altered));
+   File.WriteAllBytes(RotationProofPath(altered),new byte[]{1,2,3});
+   string copied=Path.Combine(retention,"HAK_SQLite_20260102-020000.db");
+   File.Copy(old,copied);
+   File.Copy(RotationProofPath(old),RotationProofPath(copied));
+   string interrupted=Path.Combine(retention,"HAK_SQLite_20260102-030000.db");
+   WriteRotationProof(interrupted,db.Backup(interrupted));
+   File.WriteAllText(interrupted+"-journal","unverified journal");
+   var preserve=new[]{foreign,corrupt,legacy,altered,RotationProofPath(altered),copied,RotationProofPath(copied),
+    interrupted,RotationProofPath(interrupted),interrupted+"-journal"};
    var bytes=preserve.Select(p=>File.ReadAllBytes(p)).ToArray();
    File.SetLastWriteTimeUtc(old,DateTime.UtcNow.AddDays(30));
    var rotated=BackupToDir(db,new Dictionary<string,object>{{"name","HAK_SQLite_20260105-000000.db"},{"keep",1}},retention);
-   if(!File.Exists((string)rotated["path"])||File.Exists(old))return false;
+   if(!File.Exists((string)rotated["path"])||!File.Exists(RotationProofPath((string)rotated["path"]))||File.Exists(old)||File.Exists(RotationProofPath(old)))return false;
    var removed=(List<string>)rotated["removed"];
    if(removed.Count!=1||removed[0]!=Path.GetFileName(old))return false;
    for(int i=0;i<preserve.Length;i++)if(!File.Exists(preserve[i])||!bytes[i].SequenceEqual(File.ReadAllBytes(preserve[i])))return false;
@@ -236,6 +242,36 @@ class HAKDocs {
  /* L-25: không đưa đường dẫn tuyệt đối của máy chủ (ổ đĩa, thư mục người dùng) vào thông báo lỗi trả về trình duyệt. */
  static string HidePaths(string m){if(m==null)return m;return System.Text.RegularExpressions.Regex.Replace(m,@"(?:[A-Za-z]:|\\\\[^\\/\s]+)[\\/][^\s\""':]*","[đường dẫn đã ẩn]");}
  static string FsReason(Exception e){if(e is UnauthorizedAccessException)return "không đủ quyền ghi";if(e is DirectoryNotFoundException||e is DriveNotFoundException)return "ổ đĩa hoặc thư mục cha không tồn tại";if(e is PathTooLongException)return "đường dẫn quá dài";if(e is IOException){int hr=e.HResult&0xFFFF;if(hr==112||hr==39)return "ổ đĩa đầy";if(hr==80||hr==183||hr==267)return "đường dẫn này là một tệp, không phải thư mục";}return "lỗi hệ thống tệp";}
+ static readonly byte[] RotationProofEntropy=Encoding.UTF8.GetBytes("com.hakgroup.xuathang/sqlite-backup-retention/v1");
+ static string RotationProofPath(string snapshot){return snapshot+".retention";}
+ static string RotationProofText(string snapshot,string databaseId,long size,string hash){
+  return String.Join("\n",Path.GetFullPath(snapshot),databaseId,size.ToString(System.Globalization.CultureInfo.InvariantCulture),hash);
+ }
+ static void WriteRotationProof(string snapshot,Dictionary<string,object> result){
+  string target=RotationProofPath(snapshot);
+  string temp=target+"."+Guid.NewGuid().ToString("N")+".part";
+  try{
+   var text=RotationProofText(snapshot,(string)result["databaseId"],Convert.ToInt64(result["size"]),(string)result["sha256"]);
+   var proof=ProtectedData.Protect(Encoding.UTF8.GetBytes(text),RotationProofEntropy,DataProtectionScope.CurrentUser);
+   using(var stream=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
+    stream.Write(proof,0,proof.Length);stream.Flush(true);
+   }
+   File.Move(temp,target);
+  }finally{try{if(File.Exists(temp))File.Delete(temp);}catch{}}
+ }
+ static void CheckRotationProof(string snapshot,string databaseId){
+  var proof=new FileInfo(RotationProofPath(snapshot));
+  if(!proof.Exists||proof.Length<1||proof.Length>65536||(proof.Attributes&FileAttributes.ReparsePoint)!=0||
+     (File.GetAttributes(snapshot)&FileAttributes.ReparsePoint)!=0)
+   throw new InvalidDataException("Missing or invalid backup retention proof.");
+  HakDb.InspectSnapshot(snapshot,databaseId);
+  var recorded=Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(proof.FullName),RotationProofEntropy,DataProtectionScope.CurrentUser));
+  using(var input=File.OpenRead(snapshot))using(var hash=SHA256.Create()){
+   string digest=BitConverter.ToString(hash.ComputeHash(input)).Replace("-","").ToLowerInvariant();
+   if(!String.Equals(recorded,RotationProofText(snapshot,databaseId,input.Length,digest),StringComparison.Ordinal))
+    throw new InvalidDataException("Backup retention proof does not match snapshot.");
+  }
+ }
  static Dictionary<string,object> BackupToDir(HakDb db,Dictionary<string,object> data,string dir){
   bool badDrive=dir.Length>=2&&dir[1]==':'&&(dir.Length<3||(dir[2]!='\\'&&dir[2]!='/'));
   bool hasDots=false;foreach(var part in dir.Split(new char[]{'\\','/'},StringSplitOptions.RemoveEmptyEntries))if(part=="..")hasDots=true;
@@ -252,13 +288,15 @@ class HAKDocs {
   string integrity="ok";
   try{HakDb.InspectSnapshot(dest,(string)r["databaseId"]);}catch(Exception e){integrity="không mở được: "+HidePaths(e.Message);}
   if(integrity!="ok"){try{File.Delete(dest);}catch{}throw new HakDbException("io","Bản sao lưu vừa ghi không đạt kiểm tra toàn vẹn ("+integrity+"), đã xóa bản đó. Dữ liệu gốc không bị ảnh hưởng.");}
+  try{WriteRotationProof(dest,r);}
+  catch(Exception){throw new HakDbException("io","Đã giữ lại bản SQLite vừa ghi, nhưng chưa ghi được xác nhận quản lý bản sao. Chưa xoay vòng bản cũ.");}
   var removed=new List<string>();int keep=0;try{keep=Convert.ToInt32(Get(data,"keep",0));}catch{keep=0;}
   if(keep>=1){var mine=new List<FileInfo>();foreach(var f in Directory.GetFiles(root)){var n=Path.GetFileName(f);if(AutoBackupName.IsMatch(n)&&!String.Equals(n,Path.GetFileName(dest),StringComparison.OrdinalIgnoreCase)){
     // Retention is lineage-scoped. Unknown, corrupt or foreign snapshots are
     // never deletion candidates just because their names match our pattern.
     try{
      if((File.GetAttributes(f)&FileAttributes.ReparsePoint)!=0)continue;
-     HakDb.InspectSnapshot(f,(string)r["databaseId"]);
+     CheckRotationProof(f,(string)r["databaseId"]);
      mine.Add(new FileInfo(f));
     }catch(Exception){/* Preserve unverified backups for explicit recovery. */}
    }}
@@ -267,8 +305,9 @@ class HAKDocs {
    for(int i=Math.Max(0,keep-1);i<mine.Count;i++){try{
     string candidate=mine[i].FullName;
     if((File.GetAttributes(candidate)&FileAttributes.ReparsePoint)!=0)continue;
-    HakDb.InspectSnapshot(candidate,(string)r["databaseId"]);
+    CheckRotationProof(candidate,(string)r["databaseId"]);
     File.Delete(candidate);removed.Add(mine[i].Name);
+    File.Delete(RotationProofPath(candidate));
    }catch{}}}
   var res=new Dictionary<string,object>();foreach(var kv in r)res[kv.Key]=kv.Value;res["integrity"]=integrity;res["removed"]=removed;res["dir"]=root;res["keep"]=keep;return res;
  }
