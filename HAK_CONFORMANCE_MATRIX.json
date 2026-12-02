@@ -39,7 +39,7 @@
     "tools/e2e-license-expiry.cjs",
     "tests/license-gate.test.cjs"
    ],
-   "note": "Chặn ghi ở lớp ứng dụng (D1)"
+   "note": "Ở 8cdf219: kiểm thử E2E hết hạn/gia hạn và unit đồng hồ giả lập kiểm tra các mốc 30/15/7/3/1; chặn ghi ở lớp ứng dụng (D1)."
   },
   {
    "id": "TC-05",
@@ -308,7 +308,7 @@
     "tools/e2e-login-modes.cjs",
     "tools/e2e-roles.cjs"
    ],
-   "note": "Chế độ một người chưa có xác thực OS (chưa hỗ trợ)"
+   "note": "Ở 8cdf219: step-up ứng dụng ràng buộc tài khoản, công ty, vai trò và bản ghi xác thực trước/sau khi chờ; xác thực Windows theo SID và bootstrap Install Admin vẫn mở."
   },
   {
    "id": "TC-33",
@@ -444,7 +444,7 @@
    "evidence": [
     "tests/license-gate.test.cjs"
    ],
-   "note": "Báo và chặn ghi mới; giao dịch đang chạy tự hoàn tất"
+   "note": "Ở 8cdf219: cảnh báo theo mốc, chặn ghi mới và kiểm tra lại hạn trước khi restore. Nghiệm thu quyền tại các endpoint native còn mở."
   },
   {
    "id": "TC-48",
@@ -625,7 +625,7 @@
     "installer/test-setup.ps1",
     ".github/workflows/build-setup.yml"
    ],
-   "note": "Đạt trên runner Windows (v2.27.0 → bản ứng viên): dữ liệu ngoài thư mục cài, tệp người dùng, bản sao bản cũ; license/tài khoản trong kho trình duyệt chưa kiểm được"
+   "note": "Windows QA run 46874190162 tại 8cdf219 đạt nâng cấp từ bộ cài production v2.27.1 đã xác minh checksum, giữ dữ liệu và tệp người dùng. Bản QA cùng số phiên bản; chưa kiểm license production."
   },
   {
    "id": "TC-67",

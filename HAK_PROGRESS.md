@@ -22,6 +22,12 @@
 - Bản production nguồn vẫn là HAK_XUATHANG_APP v2.27.1; artifact QA trước tại [Windows run 46826342562](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/46826342562) dùng đúng bộ cài nguồn. [CI checkpoint e042cda](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/46826343579) đã đạt, bằng chứng cho mã mới phải lấy từ run mới.
 - Tách riêng việc chưa nghiệm thu: xác thực Windows theo SID có bootstrap, Install Admin tại native, quy trình restore có journal cắt chuyển, O04 wire/trust/cutover production, upgrade lên số phiên bản chính thức, kiểm tra độc lập và quyền phát hành.
 
+## Bằng chứng nghiệm thu cho mã 8cdf219
+
+- SHA kiểm thử `8cdf2196ed3443d527edfa846bd3be95e64cd684`. Hồi quy local 827/827. E2E local đạt các luồng hết hạn/gia hạn, HAKR1 dùng khóa thử, chuyển công ty và khôi phục SQLite. [CI GitHub](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/46874191730).
+- Cài mới và nâng cấp QA từ bộ cài production v2.27.1 đã xác minh SHA-256, giữ dữ liệu và tệp người dùng. Windows QA giữ cùng số phiên bản v2.27.1. EXE QA 2.598.297 byte, SHA-256 `57a475d1798df38ab302060dd906e5c7c535c1eb77f4d8e1214940071f3f83c3`. [Windows QA và bộ cài](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/46874190162/artifacts/15600640129).
+- Gate phát hành còn mở. Install Admin native cần đăng ký và xác thực lại qua Windows theo SID. Recovery còn tích hợp O04 HAKR1/HAKRA1 và trust/cutover production. Manifest V2 còn thiếu ở đầu vào backup/restore thực và các bước staging, journal, rollback, khôi phục khi crash. Chưa kiểm giấy phép production và chưa có KCS độc lập.
+
 ## Baseline (trước khi sửa, SHA 3c58a63, Node 22.23.5, Linux)
 `npm run check` OK · `format:check` OK · `lint` OK · `npm test` **741/741** · smoke OK · e2e license-reset OK. Không có lỗi sẵn có phát hiện. Chưa chạy: `quality`, `release`, toàn bộ `e2e:*` còn lại, CI GitHub, mọi thứ cần Windows.
 

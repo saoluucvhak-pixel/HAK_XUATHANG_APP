@@ -21,7 +21,7 @@ Trạng thái: PASS: 47 · PARTIAL: 48 (tổng cộng 195 mã)
 | TC-01 | 3 công ty, mở tuần tự: DB, auth, backup, audit, cache riêng | DEFERRED | `tools/e2e-company-scope.cjs` | Ngoại lệ B1 đã được chủ dự án phê duyệt (2026-12-01): giữ một kho, lọc theo công ty; có lọc phạm vi nhưng không cô lập kho |
 | TC-02 | HAKA4 của A nạp vào B: từ chối, license cũ nguyên vẹn | PASS | `tools/e2e-license-company.cjs`, `tools/e2e-license-multi.cjs` |  |
 | TC-03 | MST 13 số và 10-3 trùng: DUPLICATE_MST; input sai bị từ chối | PARTIAL | `tests/license-fields.test.cjs`, `tools/e2e-license-company.cjs` | Chuẩn hóa MST đạt; chưa có mã lỗi DUPLICATE_MST riêng |
-| TC-04 | License A hết hạn: A khóa nghiệp vụ, B/C bình thường | PASS | `tools/e2e-license-expiry.cjs`, `tests/license-gate.test.cjs` | Chặn ghi ở lớp ứng dụng (D1) |
+| TC-04 | License A hết hạn: A khóa nghiệp vụ, B/C bình thường | PASS | `tools/e2e-license-expiry.cjs`, `tests/license-gate.test.cjs` | Ở 8cdf219: kiểm thử E2E hết hạn/gia hạn và unit đồng hồ giả lập kiểm tra các mốc 30/15/7/3/1; chặn ghi ở lớp ứng dụng (D1). |
 | TC-05 | Lùi clock A rồi mở B; migration clock | PARTIAL | `tests/license-clock.test.cjs` | Mốc đồng hồ không hạ; chưa có clock toàn app tách riêng và quy trình mất mốc |
 | TC-06 | Gia hạn khác MST/product: từ chối trước khi ghi | PASS | `tools/e2e-license-company.cjs`, `tools/e2e-license-multi.cjs` |  |
 | TC-07 | Hủy/lỗi gia hạn: giữ license và dữ liệu cũ | PASS | `tests/license-journal.test.cjs`, `tools/e2e-license-crash.cjs` |  |
@@ -49,7 +49,7 @@ Trạng thái: PASS: 47 · PARTIAL: 48 (tổng cộng 195 mã)
 | TC-29 | Regression nghiệp vụ: baseline và test mới đạt | PASS | `tools/accept.cjs`, `tools/e2e-flow.cjs`, `tools/e2e-export-parity.cjs`, `tools/e2e-reports.cjs` | npm test + toàn bộ e2e của workflow CI |
 | TC-30 | Windows sạch: new/update/uninstall/reinstall | PARTIAL | `installer/test-setup.ps1`, `.github/workflows/build-setup.yml` | Runner Windows sạch: dữ liệu ngoài thư mục cài được giữ; license/tài khoản nằm trong kho trình duyệt chưa kiểm được bằng script |
 | TC-31 | Launcher chưa auth, entry thao tác license: từ chối mutation | PARTIAL | `tools/e2e-roles.cjs` | Không có Launcher (B1); entry/view bị từ chối thao tác giấy phép |
-| TC-32 | Single và chuyển account mode: step-up, không bypass | PARTIAL | `tools/e2e-login-modes.cjs`, `tools/e2e-roles.cjs` | Chế độ một người chưa có xác thực OS (chưa hỗ trợ) |
+| TC-32 | Single và chuyển account mode: step-up, không bypass | PARTIAL | `tools/e2e-login-modes.cjs`, `tools/e2e-roles.cjs` | Ở 8cdf219: step-up ứng dụng ràng buộc tài khoản, công ty, vai trò và bản ghi xác thực trước/sau khi chờ; xác thực Windows theo SID và bootstrap Install Admin vẫn mở. |
 | TC-33 | Reset mật khẩu A bằng recovery B: từ chối, không đổi mode | PASS | `tools/e2e-recovery.cjs`, `tests/recovery-parity.test.cjs` | Khóa thử |
 | TC-34 | Gói backup hỏng/traversal/schema mới: từ chối trước swap | PARTIAL | `tests/backup-integrity.test.cjs`, `tests/schema-security.test.cjs` | Manifest SHA-256, danh sách trắng khóa; chưa test schema mới hơn |
 | TC-35 | DB cùng MST khác databaseId: xác nhận admin trước thay thế | DEFERRED | — | Ngoại lệ B1 đã được chủ dự án phê duyệt (2026-12-01): giữ một kho, lọc theo công ty (chưa có databaseId) |
@@ -64,7 +64,7 @@ Trạng thái: PASS: 47 · PARTIAL: 48 (tổng cộng 195 mã)
 | TC-44 | Quản trị bản cài không có admin hồ sơ: không truy cập nghiệp vụ | PARTIAL | `tools/e2e-roles.cjs` | Mật khẩu bản cài chỉ dùng cho thêm giấy phép; không mở dữ liệu |
 | TC-45 | Khác MST đối tác trên phiếu cân: nhập hợp lệ | PARTIAL | `tools/e2e-flow.cjs` | App không áp MST chủ lên dữ liệu đối tác; chưa có test riêng |
 | TC-46 | Backup auth/clock/license không ghi đè trạng thái bảo mật | PASS | `tests/auth-lockout.test.cjs`, `tools/e2e-login-modes.cjs`, `tests/license-clock.test.cjs` | Giấy phép, mốc đồng hồ, khóa đăng nhập không đi theo sao lưu |
-| TC-47 | License hết hạn giữa phiên: dừng ghi mới, đóng giao dịch an toàn | PARTIAL | `tests/license-gate.test.cjs` | Báo và chặn ghi mới; giao dịch đang chạy tự hoàn tất |
+| TC-47 | License hết hạn giữa phiên: dừng ghi mới, đóng giao dịch an toàn | PARTIAL | `tests/license-gate.test.cjs` | Ở 8cdf219: cảnh báo theo mốc, chặn ghi mới và kiểm tra lại hạn trước khi restore. Nghiệm thu quyền tại các endpoint native còn mở. |
 | TC-48 | Fault injection registry commit, audit fail | PARTIAL | `tests/license-journal.test.cjs`, `tools/e2e-license-crash.cjs` | Fault injection giấy phép; chưa có registry; chưa test audit lỗi |
 | TC-49 | Quên mật khẩu admin hồ sơ, recovery CapPhep hợp lệ | PASS | `tools/e2e-recovery.cjs`, `tests/recovery-parity.test.cjs` | Khóa thử, cờ capability tắt mặc định |
 | TC-50 | Quên mật khẩu quản trị bản cài | PASS | `tools/e2e-recovery.cjs`, `tests/recovery-parity.test.cjs` | Khóa thử |
@@ -83,7 +83,7 @@ Trạng thái: PASS: 47 · PARTIAL: 48 (tổng cộng 195 mã)
 | TC-63 | Crash trong migration account và lockout | PARTIAL | `tests/auth-premode.test.cjs`, `tests/auth-lockout.test.cjs` | Không copy credential sang hồ sơ khác; lockout hỏng không tự reset |
 | TC-64 | Installer chạy đồng thời với app hoặc journal chưa commit | PARTIAL | `installer/stop-hakdocs.ps1` | Bộ cài dừng HAKDocs trước khi cài; chưa test đồng thời |
 | TC-65 | A→B→C→A qua tiến trình mới, vai trò khác nhau | DEFERRED | — | Ngoại lệ B1 đã được chủ dự án phê duyệt (2026-12-01): giữ một kho, lọc theo công ty (một tiến trình) |
-| TC-66 | Nâng cấp bộ cài thực từ bản production liền trước | PARTIAL | `installer/test-setup.ps1`, `.github/workflows/build-setup.yml` | Đạt trên runner Windows (v2.27.0 → bản ứng viên): dữ liệu ngoài thư mục cài, tệp người dùng, bản sao bản cũ; license/tài khoản trong kho trình duyệt chưa kiểm được |
+| TC-66 | Nâng cấp bộ cài thực từ bản production liền trước | PARTIAL | `installer/test-setup.ps1`, `.github/workflows/build-setup.yml` | Windows QA run 46874190162 tại 8cdf219 đạt nâng cấp từ bộ cài production v2.27.1 đã xác minh checksum, giữ dữ liệu và tệp người dùng. Bản QA cùng số phiên bản; chưa kiểm license production. |
 | TC-67 | Gia hạn/reattach: admin bản cài nhưng thiếu admin hồ sơ | PARTIAL | `tools/e2e-roles.cjs` | company.add yêu cầu vai trò Quản trị + mật khẩu bản cài; chưa có reattach |
 | TC-68 | Journal hỏng/quá giới hạn/ngoài allowlist: fail closed | PASS | `tests/license-journal.test.cjs`, `tools/e2e-license-crash.cjs` | Journal hỏng/quá 1 MB/sai phiên bản: chặn mở, giữ bằng chứng |
 | TC-69 | CI bị hủy, test timeout, thiếu artifact hoặc SHA khác | PARTIAL | `.github/workflows/quality.yml` | Chỉ gộp khi CI xanh đúng SHA (đã áp dụng ở các PR #75–#81); chưa có kiểm tra tự động bắt buộc |
