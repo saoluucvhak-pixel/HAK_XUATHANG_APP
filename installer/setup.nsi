@@ -30,6 +30,7 @@ Var PreviousDir
 Var StageOwned
 Var OldMoved
 Var NewInstalled
+Var HakDocsStopStatus
 
 ;--------------------------------
 ; Giao dien
@@ -69,38 +70,18 @@ FunctionEnd
 
 ; HAKDocs.exe chay ngam (--serve) sau khi dung app nen khoa file khi cap nhat -> dung truoc khi ghi de / go cai.
 ; CHI dung HAKDocs cua thu muc cai nay (stop-hakdocs.ps1 loc theo duong dan $INSTDIR\native\), KHONG dung theo ten tien trinh de khong anh huong ban cai / ban portable khac.
-; PowerShell chay an va CHO TOI DA 20 giay (CreateProcess + WaitForSingleObject): neu PowerShell treo (Defender, chinh sach may...) thi ngat no
-; va cai tiep, khong de bo cai dung vinh vien o man hinh "Installing". Loi / het gio khong chan viec cai dat (nhu truoc day).
+; NSIS 32 bit can use Sysnative to inspect the installed 64-bit helper.
+; Abort before touching the installation if the stop script reports an error.
 !macro StopHakDocs SCRIPT
   Push $R0
-  Push $R1
-  Push $R2
-  Push $R3
-  Push $R4
-  System::Alloc 68
+  StrCpy $R0 "$WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
+  IfFileExists "$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" 0 +2
+    StrCpy $R0 "$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe"
+  nsExec::ExecToStack /TIMEOUT=20000 '"$R0" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "${SCRIPT}" -InstallDir "$INSTDIR"'
+  Pop $HakDocsStopStatus
   Pop $R0
-  System::Alloc 16
-  Pop $R1
-  System::Call '*$R0(i 68)'
-  StrCpy $R2 'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "${SCRIPT}" -InstallDir "$INSTDIR"'
-  System::Call 'kernel32::CreateProcessW(p 0, w R2, p 0, p 0, i 0, i 0x08000000, p 0, p 0, p R0, p R1) i .R3'
-  ${If} $R3 <> 0
-    System::Call '*$R1(p .R3, p .R4)'
-    System::Call 'kernel32::WaitForSingleObject(p R3, i 20000) i .R2'
-    ${If} $R2 <> 0
-      System::Call 'kernel32::TerminateProcess(p R3, i 1)'
-    ${EndIf}
-    System::Call 'kernel32::CloseHandle(p R3)'
-    System::Call 'kernel32::CloseHandle(p R4)'
-  ${EndIf}
-  System::Free $R0
-  System::Free $R1
-  Pop $R4
-  Pop $R3
-  Pop $R2
-  Pop $R1
+  DetailPrint "$R0"
   Pop $R0
-  Sleep 1200
 !macroend
 
 Section "Ung dung Quan ly xuat hang" SecApp
@@ -113,6 +94,8 @@ Section "Ung dung Quan ly xuat hang" SecApp
   InitPluginsDir
   File "/oname=$PLUGINSDIR\stop-hakdocs.ps1" "stop-hakdocs.ps1"
   !insertmacro StopHakDocs "$PLUGINSDIR\stop-hakdocs.ps1"
+  StrCmp $HakDocsStopStatus "0" +2
+    Goto install_failed
   System::Call 'kernel32::GetCurrentProcessId() i .r9'
   StrCpy $StageDir "$INSTDIR.hak-stage-$9"
   StrCpy $PreviousDir "$INSTDIR.previous-v${VERSION}-$9"
@@ -266,6 +249,8 @@ FunctionEnd
 Section "Uninstall"
   SetErrorLevel 1
   !insertmacro StopHakDocs "$INSTDIR\stop-hakdocs.ps1"
+  StrCmp $HakDocsStopStatus "0" +2
+    Goto uninstall_failed
 
   RMDir /r "$INSTDIR\css"
   RMDir /r "$INSTDIR\js"
