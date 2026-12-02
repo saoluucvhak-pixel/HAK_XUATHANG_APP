@@ -4,6 +4,12 @@ Trạng thái tổng: **PARTIAL** (G0 đạt một phần, G1 một phần, G2�
 Repo: saoluucvhak-pixel/hak_xuathang_app · base `main` @ `3c58a63` (v2.27.1) · nhánh `claude/epic-volta-sw0cz3` · PR: chưa tạo (chưa được cấp quyền) · Product ID `com.hakgroup.xuathang`.
 Môi trường kiểm thử: Linux, Node 22.23.5, Chromium/Playwright. **Không có Windows, không có bộ cài production liền trước.**
 
+## Checkpoint #94 — 02/12/2026
+
+Trạng thái PARTIAL. Nguồn main `98edcdb`, candidate kế thừa `09e7006`, tiêu chuẩn ghim `e595820`. Xem `HAK_PROGRESS.md` cho kiểm thử, bằng chứng SHA và phần còn lại. Các nhận định kiến trúc lịch sử bên dưới phản ánh mốc cũ. Quyết định hiện hành B1 giữ một kho dùng chung và yêu cầu cưỡng chế quyền theo từng công ty tại native.
+
+Đã tải và đối chiếu checksum bộ cài nguồn v2.27.1. Bằng chứng này xác nhận tệp đầu vào thử nâng cấp. Nghiệm thu nâng cấp bản v2.28.0, A→B→C→A theo principal native, recovery O04 và quyền phát hành vẫn chưa được xác nhận.
+
 ## 1. Kết luận kiến trúc (chặn lớn nhất)
 
 Chuẩn V3.3 mô tả **mỗi hồ sơ công ty cô lập** (registry `companies.json`, dataDir/backupDir/auth/audit/clock riêng, Launcher, một tiến trình một hồ sơ, journal giao dịch, databaseId, tombstone). App này (v2.27.x) là **một kho dữ liệu dùng chung**: nhiều công ty nằm cùng `hak.db`/IndexedDB và chỉ được **lọc theo phạm vi công ty** (`hak.license.v1.licenses[MST]`, công tắc "Xem tất cả công ty"), một tài khoản quản trị cho cả máy. Chuyển sang mô hình cô lập là **đổi kiến trúc + migration dữ liệu thật** và đụng nghiệp vụ hiện hành (báo cáo gộp nhiều công ty). Không tự quyết trong phiên này: ghi **BLOCKED B1**, chờ quyết định chủ dự án. Phần độc lập an toàn đã làm (mục 3).

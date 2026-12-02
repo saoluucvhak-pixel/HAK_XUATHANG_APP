@@ -5,6 +5,15 @@
 - Repo `saoluucvhak-pixel/HAK_XUATHANG_APP`. PR đã gộp vào `main`: #75, #76, #77, #78, #79 (CI xanh trên đúng SHA trước khi gộp). `main` tại thời điểm viết: `270de76` + đợt 6 (xem `git log`).
 - Quyền: commit/push nhánh `claude/epic-volta-sw0cz3`; PR và merge theo từng yêu cầu của chủ dự án ("CI xanh thì gộp"). KHÔNG: release, tag, ký, production.
 
+## Checkpoint tích hợp #94 — 02/12/2026
+
+- Main nguồn `98edcdb`. Candidate `hak/v2.28.0-integration-candidate` kế thừa #91–#93 qua tiến lịch sử đến `858fc5a`, sau đó fast-forward đến owner guard `09e7006`. [CI #93](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/46658381199) và [CI owner guard](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/46771399139) đều đạt, bao gồm smoke và Windows, trên hai SHA nguồn đó.
+- Sửa drain cạnh tranh, giữ biểu mẫu khi hủy thao tác đang chờ và chặn phiên nhập Excel áp dụng kết quả khi đã bắt đầu chuyển ngữ cảnh. Thêm unit và fault injection trên trình duyệt.
+- Tải bộ cài GitHub Release v2.27.1, 2.551.897 byte, SHA-256 `069fd7bb5dd32b1b65d1c73598ceddb0da9ec5f6bd788c1064d93556db4a5c98` khớp digest công bố. Workflow Windows yêu cầu xác minh tệp nguồn trước kiểm thử nâng cấp và cho QA chỉ định tag nguồn.
+- Ma trận có 195 tiêu chí từ các checklist TC/LC/XH/RC, giữ nguyên expected của XH/RC. Chưa tìm được danh sách định danh và expected gốc cho 8 OWN trong commit tài liệu `e595820`. Không bổ sung mã thay cho nguồn chuẩn.
+- HAKDocs vẫn dùng phiên legacy ở endpoint thực. Native authentication, ownership trên mọi endpoint, restore/cutover, và recovery production chưa nghiệm thu. B1 giữ một kho dùng chung theo quyết định đã xác nhận.
+- Số phiên bản chương trình giữ nguyên cho QA. Đề nghị v2.28.0 chưa được dùng để tạo tag, ký, công bố hay gộp main. Các dòng bên dưới là lịch sử trước checkpoint này.
+
 ## Baseline (trước khi sửa, SHA 3c58a63, Node 22.23.5, Linux)
 `npm run check` OK · `format:check` OK · `lint` OK · `npm test` **741/741** · smoke OK · e2e license-reset OK. Không có lỗi sẵn có phát hiện. Chưa chạy: `quality`, `release`, toàn bộ `e2e:*` còn lại, CI GitHub, mọi thứ cần Windows.
 

@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const root = path.join(__dirname, '..');
 const M = JSON.parse(fs.readFileSync(path.join(root, 'HAK_CONFORMANCE_MATRIX.json'), 'utf8'));
-const order = ['PASS', 'PARTIAL', 'IMPLEMENTED', 'DEFERRED', 'NOT_STARTED', 'BLOCKED', 'FAIL', 'N/A'];
+const order = ['PASS', 'PARTIAL', 'IMPLEMENTED', 'DEFERRED', 'NOT_STARTED', 'NOT_RUN', 'BLOCKED', 'FAIL', 'N/A'];
 const count = (rows, s) => rows.filter((r) => r.status === s).length;
 const sum = (rows) =>
   order
@@ -12,7 +12,9 @@ const sum = (rows) =>
     .map((s) => s + ': ' + count(rows, s))
     .join(' · ');
 const tc = M.rows.filter((r) => r.id.startsWith('TC-')),
-  lc = M.rows.filter((r) => r.id.startsWith('LC-'));
+  lc = M.rows.filter((r) => r.id.startsWith('LC-')),
+  xh = M.rows.filter((r) => r.id.startsWith('XH-')),
+  rc = M.rows.filter((r) => r.id.startsWith('RC-'));
 const esc = (s) => String(s).replace(/\|/g, '\\|');
 const table = (rows) =>
   '| Mã | Kiểm thử | Trạng thái | Bằng chứng | Ghi chú |\n|---|---|---|---|---|\n' +
@@ -22,7 +24,7 @@ const table = (rows) =>
         '| ' +
         r.id +
         ' | ' +
-        esc(r.title) +
+        esc(r.title + (r.expected ? ' — Kết quả mong đợi: ' + r.expected : '')) +
         ' | ' +
         r.status +
         ' | ' +
@@ -39,6 +41,10 @@ const out =
   sum(tc) +
   '\n- LC-01–LC-48 — ' +
   sum(lc) +
+  '\n- XH-01–XH-15 — ' +
+  sum(xh) +
+  '\n- RC-01–RC-60 (draft) — ' +
+  sum(rc) +
   '\n- Tất cả — ' +
   sum(M.rows) +
   '\n\nTrạng thái: PASS: ' +
@@ -53,6 +59,10 @@ const out =
   table(tc) +
   '\n\n## LC-01–LC-48 (cấp phép; phía app và phần công cụ HTML có trong repo)\n\n' +
   table(lc) +
+  '\n\n## XH-01–XH-15 (nghiệp vụ Xuất hàng)\n\n' +
+  table(xh) +
+  '\n\n## RC-01–RC-60 (nghiệm thu recovery draft)\n\n' +
+  table(rc) +
   '\n';
 fs.writeFileSync(path.join(root, 'HAK_CONFORMANCE_MATRIX.md'), out);
 console.log('Đã ghi HAK_CONFORMANCE_MATRIX.md —', sum(M.rows));

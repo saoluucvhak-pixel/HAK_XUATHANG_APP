@@ -582,6 +582,10 @@
       const info = await X.readFile(file, (p) => Loading.set(p));
       const bytes = HAK.Batches ? await file.arrayBuffer() : null; // file gốc → lưu bền để mở lại app vẫn còn
       if (App.type !== type) return;
+      if (HAK.Tasks?.draining) {
+        toast('Chưa nhập file vì đang đổi công ty hoặc đăng xuất. Hãy nhập lại trong phiên làm việc phù hợp.', 'warning');
+        return;
+      }
       const sl = App.slot();
       const bi = sl.batches.findIndex((b) => b.fileName === file.name);
       const replaced = bi >= 0;
@@ -687,7 +691,19 @@
     }
   }
   async function handleFiles(list) {
-    for (const f of Array.from(list || [])) await handleFile(f);
+    const files = Array.from(list || []);
+    const read = async () => {
+      for (const f of files) {
+        if (HAK.Tasks?.draining) break;
+        await handleFile(f);
+      }
+    };
+    try {
+      if (HAK.Tasks) await HAK.Tasks.track('Nhập phiếu cân Excel', read);
+      else await read();
+    } catch (e) {
+      toast(e.message || 'Chưa thể nhập file Excel.', 'error');
+    }
   }
 
   /** Phân tích lại 1 ngăn dữ liệu (theo sheet / ánh xạ cột của chính ngăn đó). */

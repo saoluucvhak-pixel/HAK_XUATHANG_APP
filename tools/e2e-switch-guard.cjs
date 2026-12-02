@@ -120,6 +120,41 @@ async function openSwitch(page) {
     await page.locator('#hakTaskDlg [data-v=discard]').click();
     await waitCompanyReady(page, 'hak');
     assert.equal(await company(page), 'hak');
+    // 4) Excel trả kết quả khi đã bắt đầu đổi công ty: không thêm đợt trong cả hai phiên.
+    await page.evaluate(() => {
+      location.hash = '#/file';
+      HAK.Excel.readFile = async () => {
+        const workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(
+          workbook,
+          XLSX.utils.aoa_to_sheet([
+            ['Số phiếu', 'Biển số', 'Ngày cân', 'Khối lượng hàng'],
+            ['P01', '43C-12345', '01/12/2026', 19000],
+          ]),
+          'Can'
+        );
+        await new Promise((resolve) => (window.finishExcel = resolve));
+        return { workbook, sheetNames: workbook.SheetNames };
+      };
+    });
+    await page.waitForFunction(() => !!document.querySelector('[data-ft="uythac"]'));
+    await page.locator('[data-ft="uythac"]').click();
+    await page.setInputFiles('#fileInput', { name: 'drain-excel.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from([1]) });
+    await page.waitForFunction(() => typeof window.finishExcel === 'function');
+    assert.ok((await page.evaluate(() => HAK.Tasks.list())).some((task) => task.name === 'Nhập phiếu cân Excel'));
+    await page.evaluate(() => (HAK.Tasks.timeoutMs = 300));
+    // Mô phỏng yêu cầu đổi ngữ cảnh đến trong lúc lớp loading của thao tác nhập đang hiện.
+    await page.locator('#btnCompany').dispatchEvent('click');
+    await page.locator('#auCos [data-co="cb"]').waitFor();
+    await page.locator('#auCos [data-co="cb"]').dispatchEvent('click');
+    await page.locator('#hakTaskDlg').getByText('Nhập phiếu cân Excel').waitFor();
+    await page.locator('#hakTaskDlg [data-v=wait]').dispatchEvent('click');
+    await page.evaluate(() => window.finishExcel());
+    await waitCompanyReady(page, 'cb');
+    assert.equal(
+      (await page.evaluate(() => HAK.Batches.loadAll())).some((entry) => entry.meta.fileName === 'drain-excel.xlsx'),
+      false
+    );
     assert.deepEqual(errors, [], errors.join('; '));
     await context.close();
     console.log(

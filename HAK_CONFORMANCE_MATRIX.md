@@ -6,9 +6,11 @@ Sinh tự động từ `HAK_CONFORMANCE_MATRIX.json` bằng `node tools/gen-conf
 
 - TC-01–TC-72 — PASS: 24 · PARTIAL: 40 · DEFERRED: 7 · N/A: 1
 - LC-01–LC-48 — PASS: 23 · PARTIAL: 8 · IMPLEMENTED: 6 · DEFERRED: 2 · NOT_STARTED: 9
-- Tất cả — PASS: 47 · PARTIAL: 48 · IMPLEMENTED: 6 · DEFERRED: 9 · NOT_STARTED: 9 · N/A: 1
+- XH-01–XH-15 — NOT_RUN: 15
+- RC-01–RC-60 (draft) — NOT_RUN: 60
+- Tất cả — PASS: 47 · PARTIAL: 48 · IMPLEMENTED: 6 · DEFERRED: 9 · NOT_STARTED: 9 · NOT_RUN: 75 · N/A: 1
 
-Trạng thái: PASS: 47 · PARTIAL: 48 (tổng cộng 120 mã)
+Trạng thái: PASS: 47 · PARTIAL: 48 (tổng cộng 195 mã)
 
 **DEFERRED** = ngoại lệ đã được chủ dự án phê duyệt (B1: một kho) hoặc P2 chưa được duyệt. **NOT_STARTED** = chưa làm, kể cả phạm vi License Center (công cụ cấp phép đầy đủ) chưa được giao.
 
@@ -141,3 +143,88 @@ Trạng thái: PASS: 47 · PARTIAL: 48 (tổng cộng 120 mã)
 | LC-46 | Renewal thất bại ở từng pha: giữ license cũ, DB và pending nhất quán | PASS | `tests/license-journal.test.cjs`, `tools/e2e-license-crash.cjs` |  |
 | LC-47 | Issuer và verifier khác phiên bản: golden V4 đạt; capability không hỗ trợ bị chặn | PASS | `tests/hakr1-ref.test.cjs`, `tools/e2e-license-html.cjs` |  |
 | LC-48 | Thiếu/khôi phục clock: fail closed | PARTIAL | `tests/license-clock.test.cjs`, `tests/recovery-parity.test.cjs` | Recovery từ chối khi đồng hồ bất thường; mất mốc vẫn như lần đầu |
+
+## XH-01–XH-15 (nghiệp vụ Xuất hàng)
+
+| Mã | Kiểm thử | Trạng thái | Bằng chứng | Ghi chú |
+|---|---|---|---|---|
+| XH-01 | Nhập lại phiếu cân Excel, khác sheet/header/đơn vị và mã trùng — Kết quả mong đợi: Không nhân đôi; cảnh báo xung đột; giữ dữ liệu gốc và số 0 đầu | NOT_RUN | — | Tiêu chí từ HAK_XUATHANG_APP_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| XH-02 | Quy đổi kg/MT/BDMT, trống/0/âm, làm tròn — Kết quả mong đợi: Khớp công thức hiện hành và tổng kiểm soát; không tự đổi đơn vị | NOT_RUN | — | Tiêu chí từ HAK_XUATHANG_APP_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| XH-03 | Hợp đồng cha–con, phụ lục, chứng thư; sửa một chi tiết — Kết quả mong đợi: Chỉ thay đúng chi tiết; liên kết/revision và lượng hiện hành đúng | NOT_RUN | — | Tiêu chí từ HAK_XUATHANG_APP_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| XH-04 | Nhập trùng tờ khai/giấy nộp tiền, khai bổ sung/hoàn thuế — Kết quả mong đợi: Không cộng đôi khoản đã nộp; giữ nghi trùng và cảnh báo theo policy | NOT_RUN | — | Tiêu chí từ HAK_XUATHANG_APP_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| XH-05 | Báo cáo lọc kỳ/công ty/kho/hình thức — Kết quả mong đợi: Tổng khớp chi tiết, phân bổ và số thuế; không lẫn scope | NOT_RUN | — | Tiêu chí từ HAK_XUATHANG_APP_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| XH-06 | Word/Excel/PDF trên cùng fixture — Kết quả mong đợi: Đọc lại số liệu, đơn vị, pháp nhân, cột và mẫu; đối chiếu cả bố cục | NOT_RUN | — | Tiêu chí từ HAK_XUATHANG_APP_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| XH-07 | Chốt năm/kỳ, đổi danh mục/license, nhập bổ sung — Kết quả mong đợi: Không sửa ngầm chứng từ lịch sử; mở lại chỉ đúng quyền | NOT_RUN | — | Tiêu chí từ HAK_XUATHANG_APP_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| XH-08 | Đồng bộ Google Sheets nhiều công ty và gián đoạn — Kết quả mong đợi: Không gửi sai sheet/scope; không log token; retry không nhân đôi | NOT_RUN | — | Tiêu chí từ HAK_XUATHANG_APP_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| XH-09 | Mẫu nhập Excel A/B, thay sheet/header, mapping/default — Kết quả mong đợi: Đúng context; file mẫu không tự sao chép ngoài yêu cầu | NOT_RUN | — | Tiêu chí từ HAK_XUATHANG_APP_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| XH-10 | Lưu trữ qua năm, đính kèm, hợp đồng/tờ khai — Kết quả mong đợi: Đọc lại đủ, không orphan, không mất liên kết | NOT_RUN | — | Tiêu chí từ HAK_XUATHANG_APP_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| XH-11 | Merge bản cũ/mới cùng ID, trùng khác ID — Kết quả mong đợi: Giữ revision mới, idempotent, không ghi đè/sai tổng | NOT_RUN | — | Tiêu chí từ HAK_XUATHANG_APP_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| XH-12 | Crash khi import/backup/restore/chốt năm — Kết quả mong đợi: Rollback/resume đúng, không mất hoặc nhân đôi giao dịch | NOT_RUN | — | Tiêu chí từ HAK_XUATHANG_APP_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| XH-13 | So sánh production v2.27.1 với candidate sau cài đè — Kết quả mong đợi: Đối chiếu counts, tổng nghiệp vụ, attachment, mẫu, auth, cấu hình | NOT_RUN | — | Tiêu chí từ HAK_XUATHANG_APP_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| XH-14 | Cài đè production có giấy phép hợp lệ — Kết quả mong đợi: Giữ binding, license, clock và tài khoản; không yêu cầu cấp lại sai policy | NOT_RUN | — | Tiêu chí từ HAK_XUATHANG_APP_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| XH-15 | Đối chiếu bộ cài chính thức và SHA đã nghiệm thu — Kết quả mong đợi: BUILD_INFO/version/hash khớp; QA không phát hành; quyền riêng | NOT_RUN | — | Tiêu chí từ HAK_XUATHANG_APP_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+
+## RC-01–RC-60 (nghiệm thu recovery draft)
+
+| Mã | Kiểm thử | Trạng thái | Bằng chứng | Ghi chú |
+|---|---|---|---|---|
+| RC-01 | Request hợp lệ — Kết quả mong đợi: Parse thành công | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-02 | Response hợp lệ — Kết quả mong đợi: Xác minh thành công | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-03 | Sai chữ ký — Kết quả mong đợi: Từ chối | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-04 | Sai khóa ghim — Kết quả mong đợi: Từ chối | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-05 | Sai signature domain — Kết quả mong đợi: Từ chối | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-06 | Sửa purpose — Kết quả mong đợi: Từ chối | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-07 | Sửa scope — Kết quả mong đợi: Từ chối | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-08 | Sửa request ID — Kết quả mong đợi: Từ chối | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-09 | Encoding không hợp lệ — Kết quả mong đợi: Từ chối | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-10 | Payload vượt giới hạn — Kết quả mong đợi: Từ chối | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-11 | Sai Product ID — Kết quả mong đợi: Từ chối | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-12 | Sai Machine binding — Kết quả mong đợi: Từ chối | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-13 | Sai Installation ID — Kết quả mong đợi: Từ chối | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-14 | Sai Company ID — Kết quả mong đợi: Từ chối | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-15 | Sai MST — Kết quả mong đợi: Từ chối | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-16 | Sai Account ID — Kết quả mong đợi: Từ chối | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-17 | COMPANY_ADMIN dùng cho INSTALL_ADMIN — Kết quả mong đợi: Từ chối | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-18 | INSTALL_ADMIN dùng cho COMPANY_ADMIN — Kết quả mong đợi: Từ chối | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-19 | Response app A dùng cho app B — Kết quả mong đợi: Từ chối | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-20 | HAKA4 thông thường dùng để reset — Kết quả mong đợi: Từ chối | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-21 | Request hết hạn — Kết quả mong đợi: Từ chối | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-22 | Response hết hạn — Kết quả mong đợi: Từ chối | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-23 | Response phát lại — Kết quả mong đợi: Từ chối | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-24 | Request cũ sau khi tạo request mới — Kết quả mong đợi: Từ chối | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-25 | Hai lần submit đồng thời — Kết quả mong đợi: Chỉ một giao dịch hợp lệ | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-26 | Lùi đồng hồ — Kết quả mong đợi: Xử lý theo clock policy | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-27 | Mất file clock — Kết quả mong đợi: Không bypass | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-28 | Khởi động lại trong phiên recovery — Kết quả mong đợi: Không tự gia hạn | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-29 | Hủy recovery — Kết quả mong đợi: Không cấp quyền | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-30 | Response cho tài khoản đã xóa — Kết quả mong đợi: Từ chối | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-31 | Reset admin hợp lệ — Kết quả mong đợi: Mật khẩu mới hoạt động | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-32 | Mật khẩu cũ sau reset — Kết quả mong đợi: Không còn hoạt động | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-33 | Mật khẩu mới không hợp lệ — Kết quả mong đợi: Không commit | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-34 | Xác nhận mật khẩu không khớp — Kết quả mong đợi: Không commit | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-35 | Crash trước commit — Kết quả mong đợi: Credential cũ được bảo toàn | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-36 | Crash sau commit — Kết quả mong đợi: Không replay; credential mới giữ nguyên | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-37 | Lỗi ghi journal — Kết quả mong đợi: Không mutation không kiểm soát | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-38 | Hết dung lượng — Kết quả mong đợi: Rollback an toàn | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-39 | Journal hỏng — Kết quả mong đợi: Fail closed | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-40 | Reset tài khoản A — Kết quả mong đợi: Tài khoản B không đổi | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-41 | Verify thành công nhưng chưa đổi mật khẩu — Kết quả mong đợi: Không vào nghiệp vụ | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-42 | Gọi IPC trực tiếp — Kết quả mong đợi: Trusted authorization | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-43 | Renderer tự khai admin — Kết quả mong đợi: Từ chối | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-44 | Reset khi license hết hạn — Kết quả mong đợi: Không gia hạn hoặc bypass | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-45 | Reset khi lockout — Kết quả mong đợi: Chỉ xóa lockout đích sau commit | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-46 | Reset thành công — Kết quả mong đợi: Thu hồi phiên cũ của tài khoản đích | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-47 | Reset Install Admin — Kết quả mong đợi: Không mở nghiệp vụ công ty | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-48 | Reset không đổi account mode — Kết quả mong đợi: Mode được bảo toàn | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-49 | So sánh license trước/sau — Kết quả mong đợi: Không thay đổi | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-50 | So sánh dữ liệu nghiệp vụ trước/sau — Kết quả mong đợi: Không sai lệch | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-51 | Product chưa đăng ký — Kết quả mong đợi: Từ chối ký | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-52 | Chưa xác minh quyền yêu cầu — Kết quả mong đợi: Không phát hành | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-53 | Vault chưa xác thực lại — Kết quả mong đợi: Không phát hành | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-54 | Lỗi ghi sổ phát hành — Kết quả mong đợi: Không báo thành công | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-55 | Golden fixture HAK V4 — Kết quả mong đợi: Vẫn tương thích | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-56 | Issuer mới, verifier chưa hỗ trợ — Kết quả mong đợi: Capability bị chặn | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-57 | E2E License Center ↔ app — Kết quả mong đợi: Đạt bằng khóa test | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-58 | Production artifact — Kết quả mong đợi: Không bypass hoặc khóa test | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-59 | Nâng cấp từ bản production trước — Kết quả mong đợi: Credential/license/dữ liệu giữ nguyên | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |
+| RC-60 | Kiểm thử hoàn chỉnh trên từng app — Kết quả mong đợi: Bằng chứng đúng SHA | NOT_RUN | — | Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate. |

@@ -7,18 +7,19 @@ const fs = require('node:fs');
 const path = require('node:path');
 const root = path.join(__dirname, '..');
 const M = JSON.parse(fs.readFileSync(path.join(root, 'HAK_CONFORMANCE_MATRIX.json'), 'utf8'));
-const STATUS = ['NOT_STARTED', 'IMPLEMENTED', 'PARTIAL', 'BLOCKED', 'FAIL', 'PASS', 'N/A', 'DEFERRED'];
+const STATUS = ['NOT_STARTED', 'NOT_RUN', 'IMPLEMENTED', 'PARTIAL', 'BLOCKED', 'FAIL', 'PASS', 'N/A', 'DEFERRED'];
 const ids = (p, n) => Array.from({ length: n }, (_, i) => p + '-' + String(i + 1).padStart(2, '0'));
 
-test('đủ và duy nhất: TC-01–TC-72, LC-01–LC-48', () => {
+test('đủ và duy nhất các mã TC, LC, XH, RC từ bộ checklist', () => {
   const got = M.rows.map((r) => r.id);
   assert.equal(new Set(got).size, got.length, 'mã trùng');
-  assert.deepEqual([...got].sort(), [...ids('TC', 72), ...ids('LC', 48)].sort());
+  assert.deepEqual([...got].sort(), [...ids('TC', 72), ...ids('LC', 48), ...ids('XH', 15), ...ids('RC', 60)].sort());
 });
 test('trạng thái hợp lệ; trạng thái khác PASS có ghi chú; N/A / DEFERRED có lý do', () => {
   for (const r of M.rows) {
     assert.ok(STATUS.includes(r.status), r.id + ' trạng thái ' + r.status);
     assert.ok(r.title && r.title.length > 3, r.id + ' thiếu tên');
+    if (/^(XH|RC)-/.test(r.id)) assert.ok(r.expected, r.id + ' thiếu kết quả mong đợi');
     if (r.status !== 'PASS') assert.ok(r.note && r.note.length > 5, r.id + ' (' + r.status + ') thiếu ghi chú');
   }
 });

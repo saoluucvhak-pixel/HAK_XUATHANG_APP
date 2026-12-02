@@ -1,6 +1,11 @@
 name: Build Windows setup
 on:
   workflow_dispatch:
+    inputs:
+      previous_production_tag:
+        description: Phiên bản production làm nguồn thử nâng cấp (ví dụ v2.27.1)
+        required: false
+        type: string
   push:
     branches: [main]
     paths: ['app/**', 'installer/**', '.github/workflows/build-setup.yml']
@@ -105,24 +110,38 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          PREV_TAG: ${{ inputs.previous_production_tag }}
         run: |
-          # Bộ cài production liền trước = bản phát hành mới nhất có số phiên bản KHÁC bản đang dựng và có tệp cài đính kèm.
           $found = $false
-          $rels = gh release list --repo "$env:GITHUB_REPOSITORY" --limit 20 --json tagName,isDraft,isPrerelease | ConvertFrom-Json
-          foreach ($r in $rels) {
-            if ($r.isDraft -or $r.isPrerelease -or $r.tagName -eq "v$env:VERSION") { continue }
-            Remove-Item -Recurse -Force prev -ErrorAction SilentlyContinue
-            gh release download $r.tagName --repo "$env:GITHUB_REPOSITORY" --pattern 'HAK_QuanLyXuatHang_Setup_v*.exe' --dir prev 2>$null
-            $f = Get-ChildItem prev -Filter 'HAK_QuanLyXuatHang_Setup_v*.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
-            if ($f) {
-              "PREV_SETUP=$($f.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
-              "PREV_VERSION=$($r.tagName.TrimStart('v'))" | Out-File -FilePath $env:GITHUB_ENV -Append
-              Write-Host "Previous production installer: $($r.tagName) -> $($f.Name)"
-              $found = $true
-              break
-            }
+          if ($env:PREV_TAG) {
+            if ($env:PREV_TAG -notmatch '^v\d+\.\d+\.\d+$') { throw 'Previous production tag is invalid' }
+            $rels = @(@{ tagName = $env:PREV_TAG })
+          } else {
+            $rels = gh release list --repo "$env:GITHUB_REPOSITORY" --limit 20 --json tagName,isDraft,isPrerelease | ConvertFrom-Json
           }
-          if (-not $found) { Write-Host 'No previous production installer found: upgrade-from-production acceptance will be SKIPPED' }
+          foreach ($r in $rels) {
+            if ($r.isDraft -or $r.isPrerelease -or (-not $env:PREV_TAG -and $r.tagName -eq "v$env:VERSION")) { continue }
+            $result = gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/$($r.tagName)"
+            if ($LASTEXITCODE -ne 0) { throw "Cannot verify previous release $($r.tagName)" }
+            $release = $result | ConvertFrom-Json
+            if ($release.draft -or $release.prerelease) { continue }
+            $expectedFile = "HAK_QuanLyXuatHang_Setup_$($r.tagName).exe"
+            $asset = $release.assets | Where-Object { $_.name -eq $expectedFile } | Select-Object -First 1
+            if (-not $asset) { continue }
+            $hash = [regex]::Match([string]$asset.digest, '^sha256:([0-9a-f]{64})$').Groups[1].Value
+            if (-not $hash) { $hash = [regex]::Match([string]$release.body, 'SHA-256:\s*`([0-9a-f]{64})`').Groups[1].Value }
+            if (-not $hash) { throw "No SHA-256 available for $expectedFile" }
+            gh release download $r.tagName --repo "$env:GITHUB_REPOSITORY" --pattern "$expectedFile" --dir prev
+            if ($LASTEXITCODE -ne 0) { throw "Cannot download $expectedFile" }
+            $file = Get-Item (Join-Path prev $expectedFile)
+            if ((Get-FileHash $file.FullName -Algorithm SHA256).Hash -ine $hash) { throw "SHA-256 mismatch for $expectedFile" }
+            "PREV_SETUP=$($file.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
+            "PREV_VERSION=$($r.tagName.TrimStart('v'))" | Out-File -FilePath $env:GITHUB_ENV -Append
+            Write-Host "Previous production installer: $($file.Name) (SHA-256: $hash)"
+            $found = $true
+            break
+          }
+          if (-not $found) { throw 'No verified previous production installer found; upgrade acceptance cannot run' }
           $global:LASTEXITCODE = 0
       - name: Accept install, upgrade, failure and uninstall of this setup
         shell: pwsh

@@ -103,3 +103,34 @@ test('bọc hàm công khai: theo dõi tác vụ; khi đang drain trả TASK_BUS
   await assert.rejects(HAK.Backup.saveAll(), (e) => e.code === 'TASK_BUSY');
   T.endDrain();
 });
+
+test('hai yêu cầu đổi ngữ cảnh không thể cùng nắm quyền drain', async () => {
+  const task = deferred();
+  T.track('Đọc Excel', () => task.p);
+  const first = T.drain({ pollMs: 5 });
+  assert.equal(await T.drain(), 'cancelled');
+  assert.equal(T.draining, true);
+  task.res();
+  assert.equal(await first, 'ok');
+});
+
+test('chỉ bỏ biểu mẫu sau khi drain thành công; lỗi hộp thoại không khóa app', async () => {
+  const task = deferred();
+  let discarded = 0;
+  T.registerDirty(() => ({ label: 'Hồ sơ chưa lưu', discard: () => ++discarded }));
+  T.track('Xuất Word', () => task.p);
+  assert.equal(await T.drain({ pollMs: 1, timeoutMs: 0, ask: (state) => (state.kind === 'dirty' ? 'discard' : 'cancel') }), 'cancelled');
+  assert.equal(discarded, 0);
+  task.res();
+  assert.equal(
+    await T.drain({
+      ask: async () => {
+        throw Error('dialog');
+      },
+    }),
+    'cancelled'
+  );
+  assert.equal(T.draining, false);
+  assert.equal(await T.drain({ ask: async () => 'discard' }), 'ok');
+  assert.equal(discarded, 1);
+});
