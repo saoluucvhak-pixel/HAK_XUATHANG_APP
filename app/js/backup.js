@@ -400,24 +400,30 @@
   /* v2.17.0 (theo hak-migration-manager: sao lưu TRƯỚC khi ghi đè): trước khi khôi phục, chụp cài đặt + danh mục + tài khoản đang có vào 'hak.prerestore.v1' để HOÀN TÁC.
    * Chỉ phần cài đặt / danh mục (localStorage); hồ sơ Lưu trữ nhập vào là thêm / cập nhật theo phiên bản nên không bị xóa. Bản chụp không nằm trong sao lưu toàn bộ. */
   const PRE_KEY = 'hak.prerestore.v1';
+  const canUndoKey = (k) => k.startsWith('hak.') && ![LAST_KEY, AUTO_KEY, SQL_KEY, PRE_KEY, LICENSE_KEY, LOCKOUT_KEY].includes(k);
+
   // SQLite là nguồn chính: chỉ cập nhật cache sau khi máy chủ xác nhận ghi.
   // Store.set() thông thường là API đồng bộ, không thể xác nhận một thao tác khôi phục.
-  async function writeRestoreKey(key, value) {
+  async function writeRestoreKey(key, value, expected = JSON.stringify(HAK.Store.get(key, undefined))) {
     if (HAK.Storage && HAK.Storage.mode !== 'idb') {
       HAK.Storage.assertOpen();
-      const expected = JSON.stringify(HAK.Store.get(key, undefined));
       await HAK.DB.kvCas(
         key,
         (cur) => (JSON.stringify(cur) !== expected ? 'Dữ liệu đã thay đổi. Tải lại trước khi khôi phục.' : null),
         value
       );
       HAK.Store.set(key, value, { dbCommitted: true });
-    } else if (HAK.Store.set(key, value) === false) throw new Error('Không ghi được "' + key + '".');
+    } else if (JSON.stringify(HAK.Store.get(key, undefined)) !== expected)
+      throw new Error('Dữ liệu đã thay đổi. Tải lại trước khi khôi phục.');
+    else if (HAK.Store.set(key, value) === false) throw new Error('Không ghi được "' + key + '".');
   }
   async function removeRestoreKey(key) {
     if (HAK.Storage && HAK.Storage.mode !== 'idb') {
       HAK.Storage.assertOpen();
-      await HAK.DB.kvDel(key);
+      const expected = JSON.stringify(HAK.Store.get(key, undefined));
+      await HAK.DB.kvDel(key, (current) =>
+        JSON.stringify(current) === expected ? null : 'Dữ liệu đã thay đổi. Tải lại trước khi hoàn tác.'
+      );
       HAK.Store.remove(key, { dbCommitted: true });
     } else HAK.Store.remove(key);
   }
@@ -431,18 +437,9 @@
       if (prev && prev.incomplete && prev.keys) return true;
       const keys = {};
       HAK.Store.keys().forEach((k) => {
-        if (
-          k.indexOf('hak.') === 0 &&
-          k !== LAST_KEY &&
-          k !== AUTO_KEY &&
-          k !== SQL_KEY &&
-          k !== PRE_KEY &&
-          k !== LICENSE_KEY &&
-          k !== LOCKOUT_KEY
-        )
-          keys[k] = HAK.Store.get(k, null);
+        if (canUndoKey(k)) keys[k] = HAK.Store.get(k, null);
       });
-      await writeRestoreKey(PRE_KEY, { at: Date.now(), keys, incomplete: true });
+      await writeRestoreKey(PRE_KEY, { at: Date.now(), keys, changes: {}, incomplete: true });
       return true;
     } catch (e) {
       return false;
@@ -452,7 +449,7 @@
   async function markSnapshotComplete() {
     try {
       const p = HAK.Store.get(PRE_KEY, null);
-      if (p && p.incomplete) await writeRestoreKey(PRE_KEY, { at: p.at, keys: p.keys });
+      if (p && p.incomplete) await writeRestoreKey(PRE_KEY, { at: p.at, keys: p.keys, changes: p.changes });
     } catch (e) {
       console.warn('Không đánh dấu hoàn tất bản chụp trước khi khôi phục', e);
     }
@@ -461,39 +458,79 @@
     const p = HAK.Store.get(PRE_KEY, null);
     return p && p.keys ? { at: p.at, n: Object.keys(p.keys).length } : null;
   };
-  /** Hoàn tác lần khôi phục gần nhất: trả cài đặt / danh mục về bản chụp; khóa mới do khôi phục tạo ra (không có trong bản chụp) bị gỡ. */
+  async function writeJournaledRestoreKey(key, value, checkContext) {
+    const snapshot = HAK.Store.get(PRE_KEY, null);
+    if (!snapshot?.incomplete) throw Error('Bản chụp khôi phục đã thay đổi.');
+    const expected = JSON.stringify(HAK.Store.get(key, undefined));
+    if (snapshot.changes) {
+      const current = HAK.Store.get(key, null);
+      const previous = snapshot.changes[key];
+      const resumed = previous?.values.some((v) => JSON.stringify(v) === JSON.stringify(current));
+      const changes = {
+        ...snapshot.changes,
+        [key]: { values: resumed ? [current, value] : [value], before: resumed ? previous.before : current },
+      };
+      await writeRestoreKey(PRE_KEY, { ...snapshot, changes });
+    }
+    checkContext();
+    await writeRestoreKey(key, value, expected);
+  }
+  let restoreBusy = false;
+  async function withRestoreLock(action) {
+    if (restoreBusy) throw Error('Đang có thao tác khôi phục hoặc hoàn tác. Vui lòng chờ thao tác kết thúc.');
+    restoreBusy = true;
+    try {
+      return await action();
+    } finally {
+      restoreBusy = false;
+    }
+  }
   async function undoRestore() {
-    if (HAK.LicenseGate) HAK.LicenseGate.assertWritable(); // giấy phép hết hạn: chặn ghi (D1)
-    if (HAK.Auth && HAK.Auth.requireStepUp) await HAK.Auth.requireStepUp('data.restore'); // quyền theo vai trò + xác nhận lại mật khẩu (B4)
+    if (HAK.LicenseGate) HAK.LicenseGate.assertWritable();
+    return withRestoreLock(undoRestoreUnlocked);
+  }
+  async function restoreFile(file, opts) {
+    if (HAK.LicenseGate) HAK.LicenseGate.assertWritable();
+    return withRestoreLock(() => restoreFileUnlocked(file, opts));
+  }
+  /** Hoàn tác chỉ các giá trị do lần khôi phục ghi và chưa bị chỉnh sửa sau đó. */
+  async function undoRestoreUnlocked() {
+    const account = () => JSON.stringify([HAK.Auth?.current?.()?.id, HAK.Auth?.company?.()]);
+    const startedIn = account();
+    const check = () => {
+      if (HAK.LicenseGate) HAK.LicenseGate.assertWritable();
+      if (account() !== startedIn) throw new Error('Tài khoản hoặc công ty đã thay đổi. Chưa thể hoàn tác.');
+    };
+    check();
+    if (HAK.Auth?.requireStepUp) await HAK.Auth.requireStepUp('data.restore');
+    check();
     const p = HAK.Store.get(PRE_KEY, null);
     if (!p || !p.keys) throw new Error('Chưa có bản chụp trước khi khôi phục.');
     let set = 0,
-      removed = 0;
-    for (const k of HAK.Store.keys()) {
-      if (accountActive() && AUTH_KEYS.includes(k)) continue;
-      if (
-        k.indexOf('hak.') === 0 &&
-        k !== LAST_KEY &&
-        k !== AUTO_KEY &&
-        k !== SQL_KEY &&
-        k !== PRE_KEY &&
-        k !== LICENSE_KEY &&
-        k !== LOCKOUT_KEY &&
-        !(k in p.keys)
-      ) {
+      removed = 0,
+      skipped = 0;
+    const changes = p.changes || Object.fromEntries(Object.entries(p.keys).map(([k, before]) => [k, { before }]));
+    for (const [k, change] of Object.entries(changes)) {
+      if (!canUndoKey(k) || (accountActive() && AUTH_KEYS.includes(k))) continue;
+      check();
+      const current = HAK.Store.get(k, null);
+      if (JSON.stringify(current) === JSON.stringify(change.before)) continue;
+      if (p.changes && !change.values.some((v) => JSON.stringify(current) === JSON.stringify(v))) {
+        skipped++;
+        continue;
+      }
+      if (change.before === null) {
+        if (!p.changes) continue;
         await removeRestoreKey(k);
         removed++;
-      }
-    }
-    for (const k of Object.keys(p.keys)) {
-      if (accountActive() && AUTH_KEYS.includes(k)) continue;
-      if (p.keys[k] !== null) {
-        await writeRestoreKey(k, p.keys[k]);
+      } else {
+        await writeRestoreKey(k, change.before);
         set++;
       }
     }
+    check();
     await removeRestoreKey(PRE_KEY);
-    return { set, removed };
+    return { set, removed, skipped };
   }
   /**
    * L-14 (D-08): bộ lọc đã lưu nằm ở khóa "hak.sf.presets@<mã tài khoản>@<mã công ty>[.bak…]". Mã tài khoản sinh ra riêng trên từng máy,
@@ -699,10 +736,11 @@
     return { j, legacy: false, plan, manifest };
   }
   /** Chạy tuần tự các bước ghi, ghi lại bước nào xong / lỗi / chưa chạy và bước nào hoàn tác được. */
-  async function runSteps(steps) {
+  async function runSteps(steps, checkContext) {
     const report = steps.map((x) => ({ id: x.id, label: x.label, undoable: !!x.undoable, status: 'pending', n: 0 }));
     for (let i = 0; i < steps.length; i++) {
       try {
+        checkContext?.();
         const r = await steps[i].run();
         report[i].status = 'done';
         report[i].n = r && typeof r === 'object' ? r : { n: r };
@@ -751,15 +789,17 @@
    *            'replace' (KHÔI PHỤC về đúng thời điểm sao lưu: cài đặt + danh mục thay bằng bản sao; hồ sơ Lưu trữ / đợt Excel / nhật ký vẫn gộp theo phiên bản, KHÔNG xóa dữ liệu chỉ có trên máy này).
    * opts.parsed: kết quả inspect() để khỏi đọc lại file. Trả { …, report } hoặc ném lỗi có .report.
    */
-  async function restoreFile(file, opts) {
-    if (HAK.LicenseGate) HAK.LicenseGate.assertWritable();
+  async function restoreFileUnlocked(file, opts) {
     const context = () => JSON.stringify([HAK.Auth?.current?.()?.id || null, HAK.Auth?.company?.() || null]);
     const startedIn = context();
-    const checkRestorePermission = async () => {
-      if (HAK.LicenseGate) HAK.LicenseGate.assertWritable();
-      if (HAK.Auth?.requireStepUp) await HAK.Auth.requireStepUp('data.restore');
+    const checkContext = () => {
       if (context() !== startedIn) throw Error('Tài khoản hoặc công ty đã thay đổi. Chưa thể khôi phục.');
       if (HAK.LicenseGate) HAK.LicenseGate.assertWritable();
+    };
+    const checkRestorePermission = async () => {
+      checkContext();
+      if (HAK.Auth?.requireStepUp) await HAK.Auth.requireStepUp('data.restore');
+      checkContext();
     };
     if (HAK.Auth?.requireStepUp) await HAK.Auth.requireStepUp('data.restore');
     const keepAuth = accountActive() || !!(opts && opts.keepAuth);
@@ -860,12 +900,12 @@
               out.conflicts = (rp.conflicts || []).length;
               out.dupPayments = ((rp.customs || {}).duplicatePayments || []).length;
               out.maybePayments = ((rp.customs || {}).maybe || []).length;
-              await writeRestoreKey(CAT, merged);
+              await writeJournaledRestoreKey(CAT, merged, checkContext);
               out.keys++;
               continue;
             }
             if (merge && k !== CAT && HAK.Store.get(k, null) !== null) continue; // nhập bổ sung: không đè cài đặt đang có
-            await writeRestoreKey(k, j.keys[k0]);
+            await writeJournaledRestoreKey(k, j.keys[k0], checkContext);
             out.keys++;
           }
           return { n: out.keys };
@@ -909,7 +949,7 @@
         },
       },
     ];
-    out.report = await runSteps(steps);
+    out.report = await runSteps(steps, checkContext);
     await markSnapshotComplete();
     return out;
   }
@@ -2145,7 +2185,9 @@
                   r.set +
                   ' mục cài đặt / danh mục, gỡ ' +
                   r.removed +
-                  ' mục mới. Hồ sơ Lưu trữ đã nhập vẫn giữ.',
+                  ' mục mới' +
+                  (r.skipped ? ', giữ ' + r.skipped + ' mục đã được chỉnh sửa sau khôi phục' : '') +
+                  '. Hồ sơ Lưu trữ đã nhập vẫn giữ.',
                 'success'
               );
               HAK.reloadAfterWrites ? HAK.reloadAfterWrites(1200) : root.setTimeout(() => root.location.reload(), 1200);

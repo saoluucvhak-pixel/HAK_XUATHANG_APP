@@ -39,6 +39,12 @@
 - Bản SQLite tạo qua luồng ghi vào thư mục sao lưu có xác nhận quản lý kèm theo, bảo vệ bằng Windows DPAPI CurrentUser. Xoay vòng xác minh đường dẫn, databaseId, kích thước, SHA-256 và tính toàn vẹn trước khi xóa. Các bản cũ thiếu xác nhận, khác nguồn, bị đổi tên hoặc hỏng được giữ lại.
 - Xác nhận quản lý dùng cho retention. Xác minh owner và quyền restore, Manifest V2 native trong endpoint, và journal phục hồi vẫn để mở.
 
+## Nhật ký hoàn tác cài đặt và danh mục
+
+- Ghi mục dự định thay đổi vào bản chụp hoàn tác trước khi ghi cài đặt hoặc danh mục. Hoàn tác theo các mục trong nhật ký, giữ dữ liệu ngoài lần khôi phục và các mục đã được người dùng sửa lại. Với bản chụp cũ, chỉ khôi phục các giá trị có trong bản chụp.
+- SQLite kiểm tra phiên bản trước khi xóa mục do khôi phục tạo. Chặn hai thao tác khôi phục hoặc hoàn tác đồng thời trong cùng cửa sổ. Kiểm lại công ty, tài khoản và giấy phép giữa các bước nhập.
+- Phạm vi hoàn tác là cài đặt và danh mục. Journal cắt chuyển toàn bộ tệp SQLite native vẫn cần nghiệm thu riêng.
+
 ## Baseline (trước khi sửa, SHA 3c58a63, Node 22.23.5, Linux)
 `npm run check` OK · `format:check` OK · `lint` OK · `npm test` **741/741** · smoke OK · e2e license-reset OK. Không có lỗi sẵn có phát hiện. Chưa chạy: `quality`, `release`, toàn bộ `e2e:*` còn lại, CI GitHub, mọi thứ cần Windows.
 
