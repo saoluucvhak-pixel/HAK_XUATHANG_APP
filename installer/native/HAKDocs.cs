@@ -219,6 +219,9 @@ class HAKDocs {
    for(int i=0;i<preserve.Length;i++)if(!File.Exists(preserve[i])||!bytes[i].SequenceEqual(File.ReadAllBytes(preserve[i])))return false;
    string target=Path.Combine(retention,"hak.db");
    db.Backup(target);
+   using(var walTarget=HakDb.Open(target,SchemaSqlText(),dbid)){
+    if(walTarget.Meta("database_id")!=dbid)return false;
+   }
    File.WriteAllText(target+".identity",dbid);
    string source=(string)rotated["path"];
    var targetBytes=File.ReadAllBytes(target);
@@ -227,11 +230,50 @@ class HAKDocs {
     try{PreflightSqliteRestore(retention,invalid);return false;}
     catch(InvalidDataException){}catch(IOException){}catch(CryptographicException){}catch(HakDbException){}
    }
+   if(!RestorePreparationSelfTest(retention,source,target,dbid,targetBytes))return false;
    File.WriteAllText(target+".identity",Guid.NewGuid().ToString("D"));
    try{PreflightSqliteRestore(retention,source);return false;}catch(HakDbException){}
    if(!targetBytes.SequenceEqual(File.ReadAllBytes(target)))return false;
    return Convert.ToInt64(db.Counts()["archive_records"])==4;
   }}finally{Directory.Delete(dir,true);}
+ }
+ static bool RestorePreparationSelfTest(string dataDir,string source,string target,string dbid,byte[] targetBytes){
+  var originalSource=File.ReadAllBytes(source);
+  var originalProof=File.ReadAllBytes(RotationProofPath(source));
+  var originalBinding=File.ReadAllBytes(target+".identity");
+  var stageRoot=Path.Combine(dataDir,"restore-staging");
+  using(var activePrepare=new FileStream(RestorePreparationLockPath(dataDir),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None)){
+   try{PrepareSqliteRestore(dataDir,source);return false;}catch(IOException){}
+  }
+  using(var activeWriter=new FileStream(target,FileMode.Open,FileAccess.ReadWrite,FileShare.ReadWrite)){
+   try{PrepareSqliteRestore(dataDir,source);return false;}catch(IOException){}
+  }
+  File.WriteAllText(target+"-wal","uncheckpointed");
+  try{PrepareSqliteRestore(dataDir,source);return false;}catch(HakDbException){}
+  if(File.ReadAllText(target+"-wal")!="uncheckpointed")return false;
+  File.Delete(target+"-wal");
+  if(Directory.Exists(stageRoot))return false;
+  File.WriteAllText(stageRoot,"blocked staging path");
+  try{PrepareSqliteRestore(dataDir,source);return false;}catch(IOException){}
+  if(File.ReadAllText(stageRoot)!="blocked staging path")return false;
+  File.Delete(stageRoot);
+  var operation=PrepareSqliteRestore(dataDir,source);
+  var prepared=Path.Combine(stageRoot,operation);
+  if(Directory.GetDirectories(stageRoot).Length!=1||Directory.Exists(prepared+".part"))return false;
+  var staged=Path.Combine(prepared,"snapshot.db");
+  if(!originalSource.SequenceEqual(File.ReadAllBytes(staged))||HakDb.InspectSnapshot(staged,dbid)!=dbid)return false;
+  var bytes=ProtectedData.Unprotect(File.ReadAllBytes(Path.Combine(prepared,"restore.journal")),
+   RestorePreparationEntropy(stageRoot,operation),DataProtectionScope.CurrentUser);
+  var journal=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(Encoding.UTF8.GetString(bytes));
+  using(var sourceStream=File.OpenRead(source))
+  using(var targetStream=File.OpenRead(target)){
+   if((string)journal["databaseId"]!=dbid||(string)journal["phase"]!="prepared"||
+      (string)journal["operation"]!=operation||(string)journal["sha256"]!=HashSqliteStream(sourceStream)||
+      (string)journal["targetSha256"]!=HashSqliteStream(targetStream))return false;
+  }
+  return targetBytes.SequenceEqual(File.ReadAllBytes(target))&&originalSource.SequenceEqual(File.ReadAllBytes(source))&&
+   originalProof.SequenceEqual(File.ReadAllBytes(RotationProofPath(source)))&&originalBinding.SequenceEqual(File.ReadAllBytes(target+".identity"))&&
+   !new[]{"-wal","-shm","-journal"}.Any(suffix=>File.Exists(target+suffix));
  }
  // Publish a manifest only after validating the immutable snapshot. This is
  // a storage primitive, not a substitute for trusted registry authorization.
@@ -272,21 +314,26 @@ class HAKDocs {
    File.Move(temp,target);
   }finally{try{if(File.Exists(temp))File.Delete(temp);}catch{}}
  }
- static void CheckRotationProof(string snapshot,string databaseId){
+ static string HashSqliteStream(Stream input){
+  using(var hash=SHA256.Create())
+   return BitConverter.ToString(hash.ComputeHash(input)).Replace("-","").ToLowerInvariant();
+ }
+ static string CheckRotationProof(string snapshot,string databaseId){
   var proof=new FileInfo(RotationProofPath(snapshot));
   if(!proof.Exists||proof.Length<1||proof.Length>65536||(proof.Attributes&FileAttributes.ReparsePoint)!=0||
      (File.GetAttributes(snapshot)&FileAttributes.ReparsePoint)!=0)
    throw new InvalidDataException("Missing or invalid backup retention proof.");
   var recorded=Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(proof.FullName),RotationProofEntropy,DataProtectionScope.CurrentUser));
-  using(var input=File.OpenRead(snapshot))using(var hash=SHA256.Create()){
-   string digest=BitConverter.ToString(hash.ComputeHash(input)).Replace("-","").ToLowerInvariant();
+  string digest;
+  using(var input=File.OpenRead(snapshot)){
+   digest=HashSqliteStream(input);
    if(!String.Equals(recorded,RotationProofText(snapshot,databaseId,input.Length,digest),StringComparison.Ordinal))
     throw new InvalidDataException("Backup retention proof does not match snapshot.");
   }
   HakDb.InspectSnapshot(snapshot,databaseId);
+  return digest;
  }
- // Validation only: never initializes the live store or changes the database.
- static string PreflightSqliteRestore(string dataDir,string snapshot){
+ static string ResolveSqliteRestoreSource(string snapshot){
   var separator=Path.DirectorySeparatorChar;
   bool hasPrefix=!String.IsNullOrWhiteSpace(snapshot)&&snapshot.Length>=3;
   bool drive=hasPrefix&&Char.IsLetter(snapshot[0])&&snapshot[1]==':'&&
@@ -294,18 +341,88 @@ class HAKDocs {
   bool network=hasPrefix&&snapshot[0]==separator&&snapshot[1]==separator&&snapshot[2]!='?'&&snapshot[2]!='.';
   if(!drive&&!network)
    throw new HakDbException("bad-request","Cần đường dẫn đầy đủ đến bản sao SQLite.");
-  var source=Path.GetFullPath(snapshot);
-  var target=Path.GetFullPath(Path.Combine(dataDir,"hak.db"));
-  if(String.Equals(source,target,StringComparison.OrdinalIgnoreCase))
-   throw new HakDbException("bad-request","Hãy chọn bản sao SQLite ở ngoài đường dẫn cơ sở dữ liệu đang dùng.");
+  return Path.GetFullPath(snapshot);
+ }
+ static string ReadRestoreTargetIdentity(string target){
   var binding=new FileInfo(target+".identity");
   if(!binding.Exists||binding.Length<36||binding.Length>64||(binding.Attributes&FileAttributes.ReparsePoint)!=0||
      (File.GetAttributes(target)&FileAttributes.ReparsePoint)!=0)
    throw new HakDbException("scope","Thiếu hoặc sai định danh cơ sở dữ liệu đích.");
   var id=File.ReadAllText(binding.FullName,Encoding.UTF8).Trim();
-  HakDb.InspectSnapshot(target,id);
+  using(var pinned=File.OpenRead(target))HakDb.InspectSnapshot(target,id,true);
+  return id;
+ }
+ static void AssertSeparateRestoreSource(string source,string target){
+  if(String.Equals(source,target,StringComparison.OrdinalIgnoreCase))
+   throw new HakDbException("bad-request","Hãy chọn bản sao SQLite ở ngoài đường dẫn cơ sở dữ liệu đang dùng.");
+ }
+ // Validation only: never initializes the live store or changes the database.
+ static string PreflightSqliteRestore(string dataDir,string snapshot){
+  var source=ResolveSqliteRestoreSource(snapshot);
+  var target=Path.GetFullPath(Path.Combine(dataDir,"hak.db"));
+  AssertSeparateRestoreSource(source,target);
+  var id=ReadRestoreTargetIdentity(target);
   CheckRotationProof(source,id);
   return id;
+ }
+ static string RestorePreparationLockPath(string dataDir){
+  return Path.Combine(dataDir,"sqlite-restore-prepare.lock");
+ }
+ static byte[] RestorePreparationEntropy(string folder,string operation){
+  return Encoding.UTF8.GetBytes("com.hakgroup.xuathang/sqlite-restore-prepare/v1/"+folder.ToUpperInvariant()+"/"+operation);
+ }
+ // The only published state is "prepared". There is no cutover or authorization
+ // grant. A future approval must bind the owner and recheck the current target.
+ static string PrepareSqliteRestore(string dataDir,string snapshot){
+  var root=Path.GetFullPath(dataDir);
+  var source=ResolveSqliteRestoreSource(snapshot);
+  var target=Path.Combine(root,"hak.db");
+  AssertSeparateRestoreSource(source,target);
+  using(var processLock=new FileStream(RestorePreparationLockPath(root),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None))
+  // Deny writes and replacement of either file until the prepared journal is
+  // published. In particular, a live SQLite writer must close the DB first.
+  using(var targetStream=File.OpenRead(target))
+  using(var sourceStream=File.OpenRead(source)){
+   var id=ReadRestoreTargetIdentity(target);
+   var digest=CheckRotationProof(source,id);
+   var targetDigest=HashSqliteStream(targetStream);
+   var stagingRoot=Path.Combine(root,"restore-staging");
+   Directory.CreateDirectory(stagingRoot);
+   if((File.GetAttributes(stagingRoot)&FileAttributes.ReparsePoint)!=0)
+    throw new IOException("Invalid restore staging directory.");
+   var operation=Guid.NewGuid().ToString("N");
+   var stage=Path.Combine(stagingRoot,operation+".part");
+   var ready=Path.Combine(stagingRoot,operation);
+   Directory.CreateDirectory(stage);
+   try{
+    var stagedFile=Path.Combine(stage,"snapshot.db");
+    using(var output=new FileStream(stagedFile,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
+     sourceStream.CopyTo(output);
+     output.Flush(true);
+    }
+    using(var staged=File.OpenRead(stagedFile)){
+     if(staged.Length!=sourceStream.Length||HashSqliteStream(staged)!=digest)
+      throw new InvalidDataException("Staged SQLite snapshot does not match source proof.");
+     HakDb.InspectSnapshot(stagedFile,id);
+    }
+    if(ReadRestoreTargetIdentity(target)!=id||CheckRotationProof(source,id)!=digest)
+     throw new InvalidDataException("SQLite restore source or target changed during preparation.");
+    var journal=new{version=1,productId="com.hakgroup.xuathang",phase="prepared",operation,databaseId=id,
+     schemaVersion=HakDb.Latest,source,sha256=digest,size=sourceStream.Length,targetSha256=targetDigest,
+     targetSize=targetStream.Length,createdAt=DateTime.UtcNow.ToString("o")};
+    var raw=Encoding.UTF8.GetBytes(new JavaScriptSerializer().Serialize(journal));
+    var sealedJournal=ProtectedData.Protect(raw,RestorePreparationEntropy(stagingRoot,operation),DataProtectionScope.CurrentUser);
+    using(var stream=new FileStream(Path.Combine(stage,"restore.journal"),FileMode.CreateNew,FileAccess.Write,FileShare.None)){
+     stream.Write(sealedJournal,0,sealedJournal.Length);
+     stream.Flush(true);
+    }
+    Directory.Move(stage,ready);
+    return operation;
+   }finally{try{if(Directory.Exists(stage)){
+    File.Delete(Path.Combine(stage,"snapshot.db"));File.Delete(Path.Combine(stage,"restore.journal"));
+    Directory.Delete(stage);
+   }}catch{}}
+  }
  }
  static int RunSqliteRestorePreflight(string snapshot){
   if(InstallAdminAuth.RunInteractive(DataDir,false)!=0)return 2;
@@ -315,6 +432,17 @@ class HAKDocs {
    return 0;
   }catch(Exception){
    Console.Error.WriteLine("Không xác minh được bản sao hoặc cơ sở dữ liệu đích. Hãy đóng app và chọn bản sao do bản cài này quản lý.");
+   return 1;
+  }
+ }
+ static int RunSqliteRestorePreparation(string snapshot){
+  if(InstallAdminAuth.RunInteractive(DataDir,false)!=0)return 2;
+  try{
+   var operation=PrepareSqliteRestore(DataDir,snapshot);
+   Console.WriteLine("Đã chuẩn bị bản sao SQLite và ghi nhật ký "+operation+". Cơ sở dữ liệu đang dùng chưa thay đổi.");
+   return 0;
+  }catch(Exception){
+   Console.Error.WriteLine("Không chuẩn bị được bản sao SQLite. Hãy đóng ứng dụng và kiểm tra bản sao, quyền ghi và dung lượng trống.");
    return 1;
   }
  }
@@ -362,6 +490,10 @@ class HAKDocs {
   try{
    if(!headers.ContainsKey("X-HAK-Client")||headers["X-HAK-Client"]!="documents-v1"){DrainBody(stream,headers);await Reply(stream,403,DbErr("client","Yêu cầu cục bộ không hợp lệ.",null),cors);return;}
    if(!headers.ContainsKey("X-HAK-Token")||!TokenOk(headers["X-HAK-Token"])){DrainBody(stream,headers);await Reply(stream,403,DbErr("token","Thiếu hoặc sai mã bảo vệ của app. Hãy mở app bằng lối tắt HAK.",null),cors);return;}
+   if(path.StartsWith("/db/native/",StringComparison.Ordinal)){
+    await HandleNativeAccount(stream,method,path,headers,cors);
+    return;
+   }
    if(method=="GET"&&path=="/db/status"){var db=GetDb();var fi=new FileInfo(db.File);resp=new Dictionary<string,object>{{"app","hak-db"},{"backend","sqlite"},{"active",db.Meta("active_backend")},{"schema",db.SchemaVersion()},{"file",db.File},{"dataDir",DataDir},{"size",fi.Exists?fi.Length:0},{"counts",db.Counts()},{"sqlite",HakDb.LibVersion()}};}
    else if(method!="POST"){code=405;resp=DbErr("bad-request","Phương thức không hỗ trợ",null);}
    else{
@@ -388,6 +520,32 @@ class HAKDocs {
   }catch(HakDbException e){code=e.Code=="conflict"||e.Code=="fk"||e.Code=="unique"?409:e.Code=="scope"?403:e.Code=="bad-request"?400:500;resp=DbErr(e.Code,HidePaths(e.Message),e.Extra);}
   catch(Exception e){code=500;resp=DbErr("io",HidePaths(e.Message),null);}
   await Reply(stream,code,resp,cors);
+ }
+ static readonly Lazy<NativeAccountRoutes> NativeAccounts=new Lazy<NativeAccountRoutes>(
+  ()=>new NativeAccountRoutes(Path.Combine(DataDir,"native-credentials.bin")));
+ static async Task HandleNativeAccount(Stream stream,string method,string path,Dictionary<string,string> headers,bool cors){
+  Dictionary<string,object> request=null;
+  if(method=="POST"&&path=="/db/native/login"){
+   int length;string count;
+   if(!headers.TryGetValue("Content-Length",out count)||!Int32.TryParse(count,out length)||length<1||length>4096){
+    await Reply(stream,400,DbErr("bad-request","Yêu cầu đăng nhập không hợp lệ.",null),cors);return;
+   }
+   var body=new byte[length];
+   try{
+    int offset=0;
+    while(offset<length){
+     int n=await stream.ReadAsync(body,offset,length-offset);
+     if(n==0)break;
+     offset+=n;
+    }
+    if(offset==length)request=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(new UTF8Encoding(false,true).GetString(body));
+   }catch(ArgumentException){}catch(InvalidOperationException){}
+   finally{Array.Clear(body,0,body.Length);}
+  }
+  int code;
+  string token;headers.TryGetValue("X-HAK-Session",out token);
+  var response=NativeAccounts.Value.Dispatch(method,path,token,request,out code);
+  await Reply(stream,code,response,cors);
  }
  static object Get(Dictionary<string,object> d,string k,object fallback){object v;return d.TryGetValue(k,out v)?v:fallback;}
  static async Task Handle(TcpClient client){
@@ -511,17 +669,27 @@ class HAKDocs {
   }
   return primary;
  }
- // Windows DPAPI, current-user scope. No HTTP endpoint accepts or writes this store.
+ // HTTP login may read this DPAPI store. Only a trusted enrollment flow can provision it.
  public sealed class CredentialSnapshot {
   public int Version {get;set;}
   public string PrimaryId {get;set;}
   public List<NativeAccount> Users {get;set;}
  }
  static readonly byte[] CredentialEntropy=Encoding.UTF8.GetBytes("HAK_XUATHANG/native-credentials/v1");
- internal static CredentialSnapshot ReadCredentialStore(string file){
-  var info=new FileInfo(file);
-  if(!info.Exists||info.Length<1||info.Length>1024*1024)throw new InvalidDataException("Kho tai khoan native thieu hoac khong hop le.");
-  var raw=System.Security.Cryptography.ProtectedData.Unprotect(File.ReadAllBytes(file),CredentialEntropy,System.Security.Cryptography.DataProtectionScope.CurrentUser);
+ static byte[] ReadCredentialCipher(string file){
+  if(!File.Exists(file)||(File.GetAttributes(file)&FileAttributes.ReparsePoint)!=0)
+   throw new InvalidDataException("Kho tai khoan native khong hop le.");
+  using(var input=File.OpenRead(file)){
+   if(input.Length<1||input.Length>1024*1024)throw new InvalidDataException("Kho tai khoan native khong hop le.");
+   using(var reader=new BinaryReader(input))return reader.ReadBytes((int)input.Length);
+  }
+ }
+ static string CipherRevision(byte[] cipher){using(var sha=SHA256.Create())return PasswordHex(sha.ComputeHash(cipher));}
+ internal static CredentialSnapshot ReadCredentialStore(string file){string ignored;return ReadCredentialStore(file,out ignored);}
+ static CredentialSnapshot ReadCredentialStore(string file,out string revision){
+  var cipher=ReadCredentialCipher(file);
+  revision=CipherRevision(cipher);
+  var raw=ProtectedData.Unprotect(cipher,CredentialEntropy,DataProtectionScope.CurrentUser);
   try{
    var snapshot=new JavaScriptSerializer().Deserialize<CredentialSnapshot>(Encoding.UTF8.GetString(raw));
    if(snapshot==null||snapshot.Version!=1||!ValidNativeAccounts(snapshot.Users,snapshot.PrimaryId))throw new InvalidDataException("Kho tai khoan native khong hop le.");
@@ -543,8 +711,8 @@ class HAKDocs {
  }
  // Login identity and role come exclusively from a validated native credential snapshot.
  internal sealed class NativePrincipal {
-  internal readonly string Id,Username,Role;
-  internal NativePrincipal(NativeAccount a){Id=a.Id;Username=a.Username;Role=a.Role;}
+  internal readonly string Id,Username,Role,CredentialRevision;
+  internal NativePrincipal(NativeAccount a,string revision=null){Id=a.Id;Username=a.Username;Role=a.Role;CredentialRevision=revision;}
  }
  // Persistent throttle for the isolated native login core. A durable state is
  // enrolled explicitly; a missing/corrupt state is not a fresh installation.
@@ -630,7 +798,7 @@ class HAKDocs {
   internal NativePrincipal Login(string username,string secret,out bool blocked){
    NativePrincipal principal=null;
    bool ok=throttle.Attempt(()=>{
-    var snapshot=ReadCredentialStore(file);
+    string revision;var snapshot=ReadCredentialStore(file,out revision);
     var name=(username??"").Trim().ToLowerInvariant();
     var account=snapshot.Users.FirstOrDefault(u=>u.Username==name);
     if(account==null||account.Disabled){
@@ -638,12 +806,98 @@ class HAKDocs {
      return false;
     }
     if(!VerifyPasswordRecord(secret,account.Salt,account.Hash,account.Alg,account.Iter))return false;
-    principal=new NativePrincipal(account);return true;
+    principal=new NativePrincipal(account,revision);return true;
    },out blocked);
    return ok?principal:null;
   }
  }
- // Isolated authenticated-session registry. No legacy /db/session route uses this registry yet.
+ // Account sessions establish identity only until company membership is provisioned in a trusted store.
+ sealed class NativeAccountRoutes {
+  const string Prefix="native.";
+  readonly string file;
+  readonly NativeLoginCore login;
+  readonly NativeSessionRegistry sessions=new NativeSessionRegistry();
+  internal NativeAccountRoutes(string credentialFile){file=credentialFile;login=new NativeLoginCore(file);}
+  static object Account(NativePrincipal p){return new{id=p.Id,username=p.Username,role=p.Role};}
+  static object Deny(out int code){code=401;return DbErr("native-auth","Thông tin đăng nhập hoặc phiên không hợp lệ.",null);}
+  internal object Dispatch(string method,string path,string token,Dictionary<string,object> data,out int code){
+   if(path!="/db/native/login"&&path!="/db/native/session"&&path!="/db/native/logout"){
+    code=404;return DbErr("not-found","Không có điểm cuối này.",null);
+   }
+   if(method!=(path=="/db/native/session"?"GET":"POST")){
+    code=405;return DbErr("method","Phương thức không hỗ trợ.",null);
+   }
+   if(path=="/db/native/login"){
+    var user=data==null?null:Get(data,"username",null) as string;
+    var password=data==null?null:Get(data,"password",null) as string;
+    if(data==null||data.Count!=2||String.IsNullOrWhiteSpace(user)||user.Length>64||String.IsNullOrEmpty(password)||password.Length>256){
+     code=400;return DbErr("bad-request","Yêu cầu đăng nhập không hợp lệ.",null);
+    }
+    try{
+     bool blocked;
+     var principal=login.Login(user,password,out blocked);
+     if(principal==null)return Deny(out code);
+     // Ignore any supplied session. Security context begins at successful native login.
+     string session=Prefix+sessions.Issue(principal);
+     code=200;return new{session,account=Account(principal)};
+    }catch(Exception e){
+     if(!(e is IOException||e is InvalidDataException||e is UnauthorizedAccessException||e is CryptographicException||e is InvalidOperationException))throw;
+     code=503;return DbErr("native-auth-unavailable","Đăng nhập native chưa khả dụng. Hãy kiểm tra cấu hình bản cài.",null);
+    }
+   }
+   if(String.IsNullOrEmpty(token)||!token.StartsWith(Prefix,StringComparison.Ordinal)||token.Length!=Prefix.Length+64)return Deny(out code);
+   string id=token.Substring(Prefix.Length);
+   if(path=="/db/native/logout"){
+    sessions.Close(id);code=200;return new{ok=true};
+   }
+   var account=sessions.Resolve(id);
+   if(account==null)return Deny(out code);
+   try{
+    if(String.Equals(account.CredentialRevision,CipherRevision(ReadCredentialCipher(file)),StringComparison.Ordinal)){
+     code=200;return new{account=Account(account)};
+    }
+   }catch(Exception e){
+    if(!(e is IOException||e is InvalidDataException||e is UnauthorizedAccessException||e is CryptographicException))throw;
+    // Reject and revoke if the store cannot be verified.
+   }
+   sessions.Close(id);return Deny(out code);
+  }
+  internal static bool SelfTest(){
+   string dir=Path.Combine(Path.GetTempPath(),"hak-native-route-"+Guid.NewGuid().ToString("N"));
+   string file=Path.Combine(dir,"accounts.bin");
+   try{
+    const string secret="synthetic-native-route-only",salt="abcdefghijklmnop";
+    var data=new Dictionary<string,object>{{"username","reader"},{"password",secret}};
+    var routes=new NativeAccountRoutes(file);int code;
+    routes.Dispatch("POST","/db/native/login",null,data,out code);if(code!=503||Directory.Exists(dir))return false;
+    string hash;
+    using(var kdf=new Rfc2898DeriveBytes(secret,Encoding.UTF8.GetBytes(salt),210000,HashAlgorithmName.SHA256))hash=PasswordHex(kdf.GetBytes(32));
+    var admin=new NativeAccount{Id="a",Username="admin",Role="admin",Salt=salt,Hash=hash,Alg="p2",Iter=210000};
+    var reader=new NativeAccount{Id="r",Username="reader",Role="view",Salt=salt,Hash=hash,Alg="p2",Iter=210000};
+    var store=new CredentialSnapshot{Version=1,PrimaryId="a",Users=new List<NativeAccount>{admin,reader}};
+    CreateCredentialStore(file,store);
+    new PersistentLoginThrottle(file+".lockout").Enroll();
+    var json=new JavaScriptSerializer();
+    var response=routes.Dispatch("POST","/db/native/login",null,data,out code);
+    var result=(Dictionary<string,object>)json.DeserializeObject(json.Serialize(response));
+    if(code!=200||!result.ContainsKey("session")||(string)((Dictionary<string,object>)result["account"])["role"]!="view")return false;
+    var token=(string)result["session"];
+    routes.Dispatch("GET","/db/native/session",token.Substring(Prefix.Length),null,out code);if(code!=401)return false;
+    routes.Dispatch("POST","/db/native/query",token,null,out code);if(code!=404)return false;
+    routes.Dispatch("GET","/db/native/session",token,null,out code);if(code!=200)return false;
+    routes.Dispatch("POST","/db/native/logout",token,null,out code);if(code!=200)return false;
+    routes.Dispatch("GET","/db/native/session",token,null,out code);if(code!=401)return false;
+    data["role"]="admin";routes.Dispatch("POST","/db/native/login",null,data,out code);if(code!=400)return false;
+    data.Remove("role");response=routes.Dispatch("POST","/db/native/login",null,data,out code);
+    result=(Dictionary<string,object>)json.DeserializeObject(json.Serialize(response));
+    if(code!=200)return false;
+    token=(string)result["session"];
+    File.Delete(file);reader.Disabled=true;CreateCredentialStore(file,store);
+    routes.Dispatch("GET","/db/native/session",token,null,out code);return code==401;
+   }finally{if(Directory.Exists(dir))Directory.Delete(dir,true);}
+  }
+ }
+ // Isolated authenticated-session registry. Legacy /db/session does not use this registry.
  internal sealed class NativeSessionRegistry {
   sealed class Entry {internal NativePrincipal Principal;internal NativeCompanyContext Context;internal long Expires;}
   readonly object gate=new object();
@@ -862,6 +1116,7 @@ class HAKDocs {
   if(args.Length==1&&args[0]=="--selftest-native-accounts")return NativeAccountsSelfTest();
   if(args.Length==1&&args[0]=="--selftest-credential-store")return CredentialStoreSelfTest();
   if(args.Length==1&&args[0]=="--selftest-native-login")return NativeLoginSelfTest();
+  if(args.Length==1&&args[0]=="--selftest-native-account-routes")return NativeAccountRoutes.SelfTest()?0:1;
   if(args.Length==1&&args[0]=="--selftest-native-sessions")return NativeSessionRegistry.SelfTest()?0:1;
   if(args.Length==2&&args[0]=="--selftest-native-permissions")return NativePermissionSelfTest(args[1]);
   if(args.Length==1&&args[0]=="--selftest-company-context")return NativeCompanyContext.SelfTest()?0:1;
@@ -871,6 +1126,7 @@ class HAKDocs {
   if(args.Length==1&&args[0]=="--setup-install-admin")return InstallAdminAuth.RunInteractive(DataDir,true);
   if(args.Length==1&&args[0]=="--verify-install-admin")return InstallAdminAuth.RunInteractive(DataDir,false);
   if(args.Length==2&&args[0]=="--preflight-sqlite-restore")return RunSqliteRestorePreflight(args[1]);
+  if(args.Length==2&&args[0]=="--prepare-sqlite-restore")return RunSqliteRestorePreparation(args[1]);
   if(args.Length==1&&args[0]=="--setup-login")return InstallLogin.Configure(Root);
   if(args.Length>0&&args[0]=="--status"){Console.WriteLine(Json.Serialize(Status()));return 0;}
   if(args.Length>=3&&args[0]=="--ocr"){var result=Read(ParseFile(args[1]),args.Length>3?Int32.Parse(args[3]):1,args.Length>4?Int32.Parse(args[4]):0,"",args.Length>5?args[5]:"document").GetAwaiter().GetResult();File.WriteAllText(args[2],Json.Serialize(result),new UTF8Encoding(false));return 0;}

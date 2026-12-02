@@ -2,6 +2,15 @@
 
 **Trạng thái: PARTIAL.** Dừng ở candidate theo yêu cầu chủ dự án. Tiếp tục lúc **04:43 ngày 03/12/2026, giờ Việt Nam (UTC+7)**.
 
+## Cập nhật 03/12/2026
+
+- Run 46978960702 xanh 5/5 job đúng `30444cf`. Bộ cài Windows QA cùng SHA ở run 46978957699, artifact 15659190484. EXE 2.603.617 byte, SHA-256 `e7cabe16e5d0eed856a6ccb92b070f281c5419319ec9906fb76e11f26001d67f`. Phiên bản QA v2.27.1. Dùng HEAD và run mới cho nghiệm thu kế tiếp.
+- Bổ sung route native đăng nhập, đọc danh tính và đăng xuất dựa trên credential DPAPI. Token danh tính không cấp quyền nghiệp vụ. Còn migration từ tài khoản đang dùng, trusted owner registry, SID step-up ở luồng ứng dụng và thực thi quyền tại các endpoint.
+- CLI chuẩn bị phục hồi qua SID: khóa liên tiến trình, pin nguồn/đích, kiểm proof, tạo staging và journal prepared bảo vệ DPAPI. Giai đoạn cutover, postcheck, rollback thực tế và phục hồi sau crash còn mở.
+- Kiểm thêm E2E Recovery khi mã hết hạn trong lúc chuẩn bị ghi và khi nhập mật khẩu xác nhận sai. Kiểm fixture Excel giữ số 0 đầu, giữ byte gốc và đổi công ty khi dùng hai mẫu. Các test ứng dụng này đã chạy trên Chromium với IndexedDB và SQLite tham chiếu.
+- Windows Setup bổ sung fixture SQLite thật trên ứng dụng v2.27.1 đang chạy. Kiểm payload nghiệp vụ, tính toàn vẹn và databaseId sau nâng cấp. Chờ kết quả từ run mới.
+- Rà soát độc lập đợt này tìm được 195 mã duy nhất. 47 nhãn PASS lịch sử chỉ có tên tệp bằng chứng, cần bổ sung fixture, expected/actual, môi trường, SHA và run theo chuẩn trước khi chốt. Nguồn e595820 và issue #94 có nhắc 8 OWN nhưng chưa có định danh và expected gốc.
+
 ## Mốc bàn giao
 
 - Repository `saoluucvhak-pixel/HAK_XUATHANG_APP`, nhánh `hak/v2.28.0-integration-candidate`, issue #94. Commit mã ứng dụng và quy trình đóng gói đã kiểm tại checkpoint này: `2f14ebb07dff5a1879434414bdc7bd749847d87c`. Commit bàn giao bổ sung kiểm thử RC2 và tài liệu. Đọc HEAD từ GitHub trước khi tiếp tục.

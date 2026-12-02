@@ -132,8 +132,9 @@
   };
   const reload = () => (HAK.reloadAfterWrites ? HAK.reloadAfterWrites() : location.reload());
 
-  async function save(expected, next) {
+  async function save(expected, next, beforeWrite) {
     if (HAK.Store.flush) await HAK.Store.flush();
+    beforeWrite?.();
     if (HAK.DB && HAK.DB.usable()) {
       const sqlite = HAK.Storage && HAK.Storage.mode === 'sqlite';
       await HAK.DB.kvCas(
@@ -1231,9 +1232,12 @@
   async function recoveryCommit(scope, grantWire, newPw) {
     const problem = pwProblem(newPw);
     if (problem) throw new Error(problem);
-    const { grant, pending } = await recoveryVerify(scope, grantWire); // xác minh lại ngay trước ghi (đóng khe TOCTOU)
     const expected = rawData();
-    const cur = recState();
+    const { grant, pending } = await recoveryVerify(scope, grantWire);
+    const cur = expected?.recovery;
+    const original = cur?.pending?.[scope];
+    if (original?.state !== 'pending' || original.wire !== pending.wire)
+      throw new Error(R1().message({ code: 'RECOVERY_REQUEST_MISMATCH' }));
     const rec = { pending: { ...cur.pending }, consumed: [...cur.consumed, grant.gid].slice(-50) };
     delete rec.pending[scope];
     let next, lockWho;
@@ -1245,13 +1249,18 @@
       next = { ...expected, users: expected.users.map((u) => (u.id === target.id ? updated : u)), recovery: rec };
       lockWho = lockOf(target.username);
     } else {
-      if (!expected.install) throw new Error('Chưa thiết lập Quản trị bản cài.');
+      if (!expected.install || pending.acct !== 'i' + expected.install.stamp)
+        throw new Error('Tài khoản đích không còn hợp lệ. Hãy tạo yêu cầu mới.');
       const updated = { stamp: newStamp() };
       await setPassword(updated, newPw);
       next = { ...expected, install: updated, recovery: rec };
       lockWho = 'install';
     }
-    await save(expected, next); // commit duy nhất
+    await save(expected, next, () => {
+      const clock = nowVerified();
+      if (clock.anomaly) throw new Error(R1().message({ code: 'RECOVERY_CLOCK_ANOMALY' }));
+      if (clock.now > grant.exp) throw new Error(R1().message({ code: 'RECOVERY_EXPIRED' }));
+    }); // commit duy nhất, sau khi kiểm lại hạn qua bước băm và ghi đang chờ
     clearAttempts(lockWho);
     clearAttempts('rec');
     await audit('AUTH_RESET', null, 'scope=' + scope + '; via=HAKR1');

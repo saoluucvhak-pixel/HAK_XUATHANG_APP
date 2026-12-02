@@ -143,7 +143,7 @@ try {
     try {
       $beforeHelper=Start-FixtureHelper $fixtureDir
       $beforeHeaders=Connect-FixtureHelper $beforeHelper $fixtureDir
-      $write=@{ops=@(@{op='put';table='kv';row=@{key=$fixtureKey;val=$fixtureValue}})}
+      $write=@{ops=@(@{op='put';table='kv';row=@{key=$fixtureKey;val=$fixtureValue;updated_at=([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())}})}
       $null=Invoke-FixtureDb $beforeHeaders 'tx' $write
       $query=@{table='kv';where=@{key=$fixtureKey};cols=@('key','val')}
       $before=Invoke-FixtureDb $beforeHeaders 'query' $query

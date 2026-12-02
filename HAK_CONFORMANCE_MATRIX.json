@@ -1120,7 +1120,7 @@
    "evidence": [
     "tools/e2e-excel-template.cjs"
    ],
-   "note": "Đã kiểm tra dòng tiêu đề, kg/tấn và chặn phiếu trùng bằng fixture. Còn đối chiếu đầy đủ số 0 đầu và xung đột khi nhập lại."
+   "note": "Đã kiểm trên Chromium với IndexedDB và SQLite tham chiếu: tiêu đề biến đổi, kg/tấn, phiếu trùng, mã 0101/101/0007 và byte tệp gốc. Còn ma trận xung đột khi nhập lại đủ phạm vi."
   },
   {
    "id": "XH-02",
@@ -1204,7 +1204,7 @@
    "evidence": [
     "tools/e2e-excel-template.cjs"
    ],
-   "note": "Đã kiểm tra mẫu mặc định, mapping và dòng tiêu đề. Còn bộ fixture đối chiếu phân tách mẫu A/B và phạm vi sao chép."
+   "note": "Đã kiểm với hai file A/B trên IndexedDB và SQLite tham chiếu: mẫu mặc định, mapping, sheet/header và chuyển công ty không tự sao chép mẫu hoặc đợt. Kho dùng chung; phân quyền mẫu ở tầng native còn mở."
   },
   {
    "id": "XH-10",

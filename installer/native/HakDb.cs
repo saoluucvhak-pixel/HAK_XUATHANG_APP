@@ -15,7 +15,7 @@ class HakDbException : Exception {
 }
 static class Sqlite {
  const string Dll="winsqlite3.dll";
- public const int OK=0,ROW=100,DONE=101,OPEN_READONLY=1,OPEN_READWRITE=2,OPEN_CREATE=4,TRANSIENT=-1;
+ public const int OK=0,ROW=100,DONE=101,OPEN_READONLY=1,OPEN_READWRITE=2,OPEN_CREATE=4,OPEN_URI=0x40,TRANSIENT=-1;
  [DllImport(Dll,CallingConvention=CallingConvention.Cdecl)] public static extern int sqlite3_open_v2(byte[] file,out IntPtr db,int flags,IntPtr vfs);
  [DllImport(Dll,CallingConvention=CallingConvention.Cdecl)] public static extern int sqlite3_close_v2(IntPtr db);
  [DllImport(Dll,CallingConvention=CallingConvention.Cdecl)] public static extern int sqlite3_prepare_v2(IntPtr db,byte[] sql,int n,out IntPtr stmt,IntPtr tail);
@@ -42,7 +42,7 @@ static class Sqlite {
  public static string Str(IntPtr p){if(p==IntPtr.Zero)return null;int n=0;while(Marshal.ReadByte(p,n)!=0)n++;var b=new byte[n];Marshal.Copy(p,b,0,n);return Encoding.UTF8.GetString(b);}
 }
 class HakDb : IDisposable {
- const int Latest=1;
+ internal const int Latest=1;
  public string File; IntPtr db=IntPtr.Zero; readonly object gate=new object();
  class Tbl { public List<string> Cols=new List<string>(); public Dictionary<string,string> Type=new Dictionary<string,string>(); public List<string> Pk=new List<string>(); public bool Rev,Company; public List<string> Blobs=new List<string>(); }
  Dictionary<string,Tbl> tables=new Dictionary<string,Tbl>();
@@ -408,14 +408,22 @@ class HakDb : IDisposable {
   // False means a separate authenticated, explicit replacement approval is required.
   return String.Equals(m.identity.databaseId,target.databaseId,StringComparison.Ordinal);
  }
- internal static string InspectSnapshot(string file,string expectedId){
+ internal static string InspectSnapshot(string file,string expectedId,bool immutable=false){
   Guid parsed;
   if(!Guid.TryParseExact(expectedId,"D",out parsed))throw new HakDbException("io","Invalid expected database identity.");
   if(!System.IO.File.Exists(file)||new[]{"-wal","-shm","-journal"}.Any(s=>System.IO.File.Exists(file+s)))
    throw new HakDbException("io","Missing or non-standalone database snapshot.");
   using(var h=new HakDb()){
    h.File=file;
-   if(Sqlite.sqlite3_open_v2(Sqlite.U8(file),out h.db,Sqlite.OPEN_READONLY,IntPtr.Zero)!=Sqlite.OK)
+   string filename=file;int flags=Sqlite.OPEN_READONLY;
+   if(immutable){
+    // The caller pins the closed file and checks for SQLite sidecars before
+    // using immutable mode. A read-only preflight must not create WAL/SHM.
+    var uri=new Uri(Path.GetFullPath(file));
+    filename=(uri.IsUnc?"file:////"+uri.Host+uri.AbsolutePath:uri.AbsoluteUri)+"?immutable=1";
+    flags|=Sqlite.OPEN_URI;
+   }
+   if(Sqlite.sqlite3_open_v2(Sqlite.U8(filename),out h.db,flags,IntPtr.Zero)!=Sqlite.OK)
     throw new HakDbException("io","Cannot open snapshot read-only.");
    h.Exec("PRAGMA trusted_schema=OFF");h.Exec("PRAGMA query_only=ON");
    if(h.Meta("schema_version")!=Latest.ToString()||h.Meta("database_id")!=expectedId)
