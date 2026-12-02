@@ -287,7 +287,12 @@ class HAKDocs {
  }
  // Validation only: never initializes the live store or changes the database.
  static string PreflightSqliteRestore(string dataDir,string snapshot){
-  if(String.IsNullOrWhiteSpace(snapshot)||!System.Text.RegularExpressions.Regex.IsMatch(snapshot,@"^[a-zA-Z]:[\/]|^\\(?![?.]\)[^\]+\[^\]+"))
+  var separator=Path.DirectorySeparatorChar;
+  bool hasPrefix=!String.IsNullOrWhiteSpace(snapshot)&&snapshot.Length>=3;
+  bool drive=hasPrefix&&Char.IsLetter(snapshot[0])&&snapshot[1]==':'&&
+   (snapshot[2]==separator||snapshot[2]==Path.AltDirectorySeparatorChar);
+  bool network=hasPrefix&&snapshot[0]==separator&&snapshot[1]==separator&&snapshot[2]!='?'&&snapshot[2]!='.';
+  if(!drive&&!network)
    throw new HakDbException("bad-request","Cần đường dẫn đầy đủ đến bản sao SQLite.");
   var source=Path.GetFullPath(snapshot);
   var target=Path.GetFullPath(Path.Combine(dataDir,"hak.db"));
