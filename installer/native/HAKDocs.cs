@@ -225,7 +225,7 @@ class HAKDocs {
    if(PreflightSqliteRestore(retention,source)!=dbid)return false;
    foreach(var invalid in new[]{target,foreign,legacy,altered,copied,interrupted,"relative.db"}){
     try{PreflightSqliteRestore(retention,invalid);return false;}
-    catch(IOException){}catch(CryptographicException){}catch(HakDbException){}
+    catch(InvalidDataException){}catch(IOException){}catch(CryptographicException){}catch(HakDbException){}
    }
    File.WriteAllText(target+".identity",Guid.NewGuid().ToString("D"));
    try{PreflightSqliteRestore(retention,source);return false;}catch(HakDbException){}
