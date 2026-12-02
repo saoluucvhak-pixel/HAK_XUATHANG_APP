@@ -27,6 +27,47 @@ function Run-Setup {
   $p=Start-Process -FilePath $setup -ArgumentList "/S /D=$install" -WorkingDirectory $root -WindowStyle Hidden -Wait -PassThru
   if($p.ExitCode -ne 0){throw "Setup failed with exit $($p.ExitCode)"}
 }
+function Start-FixtureHelper([string]$DataPath) {
+  $savedData=$env:HAK_DATA_DIR
+  $savedActivate=$env:HAK_DB_ACTIVATE
+  try {
+    $env:HAK_DATA_DIR=$DataPath
+    $env:HAK_DB_ACTIVATE='1'
+    $helper=Start-Process -FilePath (Join-Path $install 'native/HAKDocs.exe') -ArgumentList '--serve' -WorkingDirectory $root -WindowStyle Hidden -PassThru
+    return $helper
+  } finally {
+    $env:HAK_DATA_DIR=$savedData
+    $env:HAK_DB_ACTIVATE=$savedActivate
+  }
+}
+function Connect-FixtureHelper($Helper,[string]$DataPath) {
+  $baseUrl='http://127.0.0.1:31879'
+  $tokenPath=Join-Path $install 'native/hakdocs-token.js'
+  for($attempt=0;$attempt -lt 30;$attempt++){
+    $Helper.Refresh()
+    if($Helper.HasExited){throw 'Fixture helper exited before startup'}
+    try {
+      $source=Get-Content -LiteralPath $tokenPath -Raw
+      $token=[regex]::Match($source,"HAK_DOCS_TOKEN='([0-9a-f]{32})'").Groups[1].Value
+      if($token){
+        $headers=@{'X-HAK-Client'='documents-v1';'X-HAK-Token'=$token}
+        $status=Invoke-RestMethod "$baseUrl/db/status" -Headers $headers -TimeoutSec 2
+        if($status.dataDir -eq $DataPath -and $status.active -eq 'sqlite'){
+          $session=Invoke-RestMethod "$baseUrl/db/session" -Headers $headers -Method Post -ContentType 'application/json' -Body '{"user":"setup-fixture"}' -TimeoutSec 2
+          $headers['X-HAK-Session']=$session.session
+          return $headers
+        }
+      }
+    } catch {
+      # A starting fixture may not yet have published its token or opened its DB.
+    }
+    Start-Sleep -Milliseconds 300
+  }
+  throw 'Isolated SQLite helper did not start'
+}
+function Invoke-FixtureDb($Headers,[string]$Operation,$Body) {
+  Invoke-RestMethod "http://127.0.0.1:31879/db/$Operation" -Headers $Headers -Method Post -ContentType 'application/json' -Body (ConvertTo-Json -InputObject $Body -Depth 8 -Compress) -TimeoutSec 10
+}
 function Verify-Install {
   $text=Get-Content (Join-Path $install 'js\version.js') -Raw
   if(!$text.Contains("HAK.VERSION = '$ExpectedVersion'")){throw 'Installed application version mismatch'}
@@ -94,8 +135,41 @@ try {
     if(!(Get-Content (Join-Path $install 'js\version.js') -Raw).Contains("HAK.VERSION = '$PreviousVersion'")){throw 'Previous production setup installed an unexpected version'}
     [IO.File]::WriteAllText((Join-Path $install 'user-note.txt'),'preserve user-added files across production upgrade')
     $beforePrev=@(Get-ChildItem -LiteralPath $root -Directory -Filter "app.previous-v$ExpectedVersion-*").Count
-    Run-Setup
-    Verify-Install
+    $fixtureDir=Join-Path $root 'production-upgrade-fixture'
+    $fixtureKey='hak.setup.qa'
+    $fixtureValue='{"kind":"installer-test","count":28}'
+    $beforeHelper=$null
+    $afterHelper=$null
+    try {
+      $beforeHelper=Start-FixtureHelper $fixtureDir
+      $beforeHeaders=Connect-FixtureHelper $beforeHelper $fixtureDir
+      $write=@{ops=@(@{op='put';table='kv';row=@{key=$fixtureKey;val=$fixtureValue}})}
+      $null=Invoke-FixtureDb $beforeHeaders 'tx' $write
+      $query=@{table='kv';where=@{key=$fixtureKey};cols=@('key','val')}
+      $before=Invoke-FixtureDb $beforeHeaders 'query' $query
+      if(@($before.rows).Count -ne 1 -or $before.rows[0].val -cne $fixtureValue){throw 'Could not seed real production SQLite fixture'}
+      $bindingPath=Join-Path $fixtureDir 'hak.db.identity'
+      $identity=Get-Content -LiteralPath $bindingPath -Raw
+      Run-Setup
+      if(!$beforeHelper.WaitForExit(5000)){throw 'Upgrade left the previous installation helper running'}
+      Verify-Install
+      $afterHelper=Start-FixtureHelper $fixtureDir
+      $afterHeaders=Connect-FixtureHelper $afterHelper $fixtureDir
+      $after=Invoke-FixtureDb $afterHeaders 'query' $query
+      if(@($after.rows).Count -ne 1 -or $after.rows[0].val -cne $fixtureValue){throw 'Upgrade did not preserve the real SQLite record'}
+      if((Get-Content -LiteralPath $bindingPath -Raw) -cne $identity){throw 'Upgrade changed the SQLite database identity'}
+      $integrity=Invoke-FixtureDb $afterHeaders 'check' @{}
+      if(!$integrity.ok){throw 'SQLite integrity failed after production upgrade'}
+      'PASS production upgrade shuts down installed HAKDocs and preserves real SQLite record, database identity and integrity'
+    } finally {
+      foreach($helper in @($beforeHelper,$afterHelper)){
+        if($null -ne $helper){
+          $helper.Refresh()
+          if(!$helper.HasExited){Stop-Process -Id $helper.Id -Force; $null=$helper.WaitForExit(5000)}
+          $helper.Dispose()
+        }
+      }
+    }
     if((Get-Content -LiteralPath $modeFile -Raw) -notmatch '"mode":"update"'){throw 'Upgrade from previous production did not record the update mode'}
     $prevDirs=@(Get-ChildItem -LiteralPath $root -Directory -Filter "app.previous-v$ExpectedVersion-*")
     if($prevDirs.Count -ne ($beforePrev+1)){throw 'Upgrade from previous production did not preserve exactly one new previous installation'}
