@@ -1,0 +1,41 @@
+# Biên bản bàn giao nghiệm thu HAK_XUATHANG_APP v2.28.0
+
+**Trạng thái: PARTIAL.** Dừng ở candidate theo yêu cầu chủ dự án. Tiếp tục lúc **04:43 ngày 03/12/2026, giờ Việt Nam (UTC+7)**.
+
+## Mốc bàn giao
+
+- Repository `saoluucvhak-pixel/HAK_XUATHANG_APP`, nhánh `hak/v2.28.0-integration-candidate`, issue #94. Commit mã ứng dụng và quy trình đóng gói đã kiểm tại checkpoint này: `2f14ebb07dff5a1879434414bdc7bd749847d87c`. Commit bàn giao bổ sung kiểm thử RC2 và tài liệu. Đọc HEAD từ GitHub trước khi tiếp tục.
+- Main tại mốc đối chiếu `98edcdb12ca1746ff1cb80660e93bec54a1598f9`. Production hiện hành v2.27.1. Product ID `com.hakgroup.xuathang`, App ID `hak-xuathang-app`. Bản QA giữ số v2.27.1. V2.28.0 chờ duyệt phiên bản và điều kiện phát hành.
+- Giữ B1, dùng một kho dữ liệu có phạm vi theo công ty. Giữ D1, hết hạn chặn ghi nghiệp vụ. Tuân thủ Group Master V3.3, License Master V1.1 và Development Master V1.0. Nguồn checklist đã đối chiếu ở commit `e595820b3f57646851c2b0a484ca6854f414621c`.
+
+## Kết quả có bằng chứng
+
+| Nhóm | Kết quả |
+|---|---|
+| CI cũ | Run main 46659591208 thiếu bộ lọc `BL-HAK` khi quay lại HAK. Test dùng tải lại trực tiếp có thể bỏ qua ghi SQLite đang chờ. Candidate chờ flush và xác nhận đúng công ty. Test đã đạt trên Linux/Chromium + SQLite tham chiếu, gồm ca riêng mô phỏng ghi chậm 1,5 giây qua reload thật của app. Lỗi lịch sử chưa tái hiện trên cùng Windows runner. |
+| Nhiều giấy phép | Run 46874191730 thất bại vì test chờ cảnh báo trước khi vào công ty tương ứng. Sửa tại `4b9c069`. Run 46877429430 và 46879249791 đã thành công. |
+| Local | 832/832 unit tại checkpoint mới, syntax/lint đạt và quét gói portable 126 tệp đạt. Hồi quy nghiệp vụ 12/12 E2E trình duyệt và 4/4 với SQLite tham chiếu tại đợt kiểm tra này. Nghiệm thu đọc lại Word/Excel/PDF 27/27 đã đạt tại checkpoint trước `446beb9`. Phân biệt bằng chứng của từng SHA. |
+| Xác thực | Bổ sung CLI đăng ký và xác thực lại qua Windows CredUI/LogonUser, so SID, chỉ lưu SID bằng DPAPI CurrentUser và ghi lần đầu. Có self-test Windows cho lưu, đọc, chống ghi đè, bản sao đổi đường dẫn và dữ liệu hỏng. CLI chưa cấp quyền cho endpoint nghiệp vụ. |
+| Backup và restore | ZIP/JSON có Manifest V2. Hoàn tác cài đặt có nhật ký theo khóa đã ghi. Retention SQLite kiểm nguồn của bản do chính backend tạo, databaseId, kích thước và hash. Windows dùng DPAPI, Node tham chiếu dùng HMAC có khóa lưu bền. Các bản cũ thiếu bằng chứng, bản khác nguồn, hỏng hoặc có journal được giữ. |
+| License và RC2 | E2E cảnh báo hết hạn, chuyển công ty và Recovery QA đã đạt trên Chromium và SQLite tham chiếu. GSync kiểm lại quyền/ngữ cảnh trước từng lần gửi. License Center RC2 từ FSC `42a17a4637ecf07488598aa6c56b60f064d1b532` phát hành mã QA được verifier Xuất hàng chấp nhận cho cả hai phạm vi, TTL 15 phút, từ chối sai phạm vi, hết hạn và cấp lặp. Cờ Recovery production tắt. |
+| Bộ cài QA | Run 46929850827 thành công tại `2f14ebb`, artifact 15632867262. Đã tải lại và xác minh BUILD_INFO, SHA256SUMS, số byte và SHA commit. Tệp EXE 2.602.997 byte, SHA-256 `7e0224457b4ac950ab4bf3cff863de051d812460a7abf5e11842b8ada4d3cbc0`. Bộ cài nguồn production v2.27.1 có SHA-256 `069fd7bb5dd32b1b65d1c73598ceddb0da9ec5f6bd788c1064d93556db4a5c98`. |
+| CI checkpoint | HAK Control Center đã xác minh CI 46929853162 và Windows QA 46929850827 đều trỏ đúng `2f14ebb`. Kiểm tra GitHub theo exact SHA mỗi lần. Nếu trang Actions chưa hiện, đọc `commits/<SHA>/check-runs` để lấy run ID. |
+
+[Tệp bộ cài QA đã xác minh](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/46929850827/artifacts/15632867262) · [CI mã ứng dụng](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/46929853162)
+
+## Chạy lại đối chiếu RC2
+
+Lấy tệp `10_LICENSE_CENTER/HAK_LICENSE_CENTER_V2.0_RC2_RECOVERY_QA.html` từ repo `saoluucvhak-pixel/HAK_APP_FSC` tại commit nêu trên. Chạy `node tools/e2e-recovery-rc2.cjs /đường/dẫn/tới/tệp.html` sau khi cài Chromium của Playwright. Test kiểm SHA-256 `32976137265643c769da3c6a1f19a268bbea4e1480119897c4432dd4fcad4ce0` trước khi mở. Các khóa QA mới sinh trong phiên kiểm thử.
+
+## Việc phải làm để hoàn thành nghiệm thu
+
+1. **P0/P1 xác thực và ownership.** Nối đăng ký SID và Windows step-up với quyền Install Admin độc lập. Hoàn thiện xác thực và thu hồi phiên native, migration credential có rollback, lockout qua restart, last-admin và quản lý quyền theo từng endpoint. Xác định quyền và phạm vi tại lớp native. Kiểm đủ SQLite, IndexedDB, KV, file, cache, nháp, báo cáo, xuất, sao lưu và tác vụ nền. Xác minh kịch bản A/B/C, thao tác tổng hợp hợp lệ và dữ liệu chưa có owner. Kiểm hộp thoại tương tác với các loại tài khoản Windows được hỗ trợ.
+2. **P0/P1 sao lưu và phục hồi native.** Nối Manifest V2 vào endpoint thực bằng identity và owner lấy từ nguồn tin cậy. Xác minh legacy provenance, hỗ trợ đúng phạm vi, giữ dữ liệu bảo mật khỏi bị ghi đè. Hoàn thiện staging, khóa liên tiến trình, journal bền, commit point, rollback và khởi động sau crash. Kiểm thử hai yêu cầu đồng thời, đầy đĩa, mất ổ và ngắt tiến trình ở từng pha. Ghi riêng phần mất điện trên máy thật.
+3. **Giấy phép, task drain và Recovery.** Cưỡng chế license tại lớp native, kiểm hết hạn trong thao tác dài, stale callback và thu hồi session khi đổi công ty/tài khoản. Kiểm Worker, Excel, GSync, backup/restore và chốt năm. RC2 hiện có bằng chứng wire QA. Còn nghiệm thu journal credential, consume một lần và thu hồi phiên qua luồng native cuối, review wire/trust/cutover O04, R0–R6 và giấy phép production hợp lệ. Giữ Recovery production OFF đến khi được duyệt.
+4. **Hồi quy nghiệp vụ và UI.** Hoàn thành XH-01–XH-15 với bộ dữ liệu chuẩn có expected/actual theo từng dòng và tổng. Kiểm số 0 đầu, đổi mẫu Excel và phạm vi A/B, hợp đồng–phụ lục–chứng thư, tờ khai và thuế, BKLS, chốt năm, báo cáo và bản xuất. Đối chiếu trước/sau nâng cấp từ v2.27.1. Kiểm bản cài Windows ở DPI 100/125/150%, chủ đề sáng/tối và lưu ảnh các lỗi đã sửa.
+5. **Bộ cài và nâng cấp production.** Tiếp tục test cài mới, nâng cấp từ đúng release, khóa DB/WAL/journal khi app đang chạy, hủy/rollback, repair nếu hỗ trợ, gỡ/cài lại. So sánh dữ liệu, tài khoản, cấu hình và giấy phép hợp lệ trước/sau. Sau khi duyệt số phiên bản, đồng bộ `version.js`, `setup.nsi`, nhật ký và build v2.28.0. Giữ tách bản QA và production. Đối chiếu artifact, SHA256SUMS và BUILD_INFO tại đúng SHA.
+6. **Bằng chứng và G0–G5.** Ma trận có 195 mã, 13/15 mục XH đang PARTIAL, hai mục production còn NOT_RUN. Xác minh nguồn ID/expected của 8 OWN, giữ nguyên ID khi bổ sung. Mỗi PASS cần có SHA, môi trường, lệnh, fixture, expected/actual, run/job hoặc log/artifact và thời điểm. Rà lại các PASS từng dựa vào bài nhiều giấy phép. Cập nhật implementation manifest, báo cáo đối chiếu, migration/rollback, Recovery, Windows acceptance, KCS và nhật ký phiên bản. KCS độc lập do người không sửa phần mã đó thực hiện. Hoàn thành G0–G4 và hồ sơ đúng SHA rồi chuyển G5. Chỉ merge, nâng phiên bản chính thức, ký/tag hoặc publish khi có đủ điều kiện và quyền.
+
+## Prompt tiếp tục
+
+> Tiếp tục nghiệm thu HAK_XUATHANG_APP v2.28.0 theo issue #94 và biên bản này. Dùng HAK Control Center và các skill HAK phù hợp. Lấy HEAD mới nhất của `hak/v2.28.0-integration-candidate`, đối chiếu CI và Windows QA đúng SHA, trước hết xử lý lỗi còn đỏ nếu có. Giữ assertion và timeout theo mục đích test. Ưu tiên đưa xác thực SID và phân quyền native vào luồng thực, sau đó hoàn tất xác minh nguồn, journal và rollback của phục hồi SQLite. Tiếp tục các nhóm độc lập về Recovery QA, nghiệp vụ, installer và hồ sơ nghiệm thu. Giữ quyết định B1, bảo toàn dữ liệu và giấy phép, dùng fixture và khóa thử. Chỉ ghi PASS khi có bằng chứng đúng SHA. Dùng KCS độc lập cho G5. Giữ Recovery production OFF và không merge, tag, ký hoặc publish khi thiếu điều kiện hay quyền.
