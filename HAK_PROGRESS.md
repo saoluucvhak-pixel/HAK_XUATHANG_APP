@@ -14,6 +14,14 @@
 - HAKDocs vẫn dùng phiên legacy ở endpoint thực. Native authentication, ownership trên mọi endpoint, restore/cutover, và recovery production chưa nghiệm thu. B1 giữ một kho dùng chung theo quyết định đã xác nhận.
 - Số phiên bản chương trình giữ nguyên cho QA. Đề nghị v2.28.0 chưa được dùng để tạo tag, ký, công bố hay gộp main. Các dòng bên dưới là lịch sử trước checkpoint này.
 
+## Điều kiện còn mở — checkpoint tiếp theo
+
+- Nhắc hết hạn 30/15/7/3/1 ngày và đúng thời điểm hết hạn. Cảnh báo theo công ty đang làm việc, chỉ báo một lần mỗi mốc trong phiên, đọc lại trạng thái khi gia hạn.
+- Step-up của lớp ứng dụng phải khớp tài khoản, công ty và bản ghi xác thực trước/sau khi chờ. Khôi phục kiểm tra lại ngữ cảnh, quyền và hạn giấy phép sau bước đọc/xác minh và trước khi nhập dữ liệu.
+- Manifest SQLite V2 trong native có thêm phiên bản app nhúng khi biên dịch, nguồn, phạm vi và danh sách file. Self-test kiểm tra thiếu danh sách và checksum sai. Đây là bằng chứng cho phần preflight với binding tổng hợp; endpoint backup/restore thực và cutover có journal chưa hoàn tất.
+- Bản production nguồn vẫn là HAK_XUATHANG_APP v2.27.1; artifact QA trước tại [Windows run 46826342562](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/46826342562) dùng đúng bộ cài nguồn. [CI checkpoint e042cda](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/46826343579) đã đạt, bằng chứng cho mã mới phải lấy từ run mới.
+- Tách riêng việc chưa nghiệm thu: xác thực Windows theo SID có bootstrap, Install Admin tại native, quy trình restore có journal cắt chuyển, O04 wire/trust/cutover production, upgrade lên số phiên bản chính thức, kiểm tra độc lập và quyền phát hành.
+
 ## Baseline (trước khi sửa, SHA 3c58a63, Node 22.23.5, Linux)
 `npm run check` OK · `format:check` OK · `lint` OK · `npm test` **741/741** · smoke OK · e2e license-reset OK. Không có lỗi sẵn có phát hiện. Chưa chạy: `quality`, `release`, toàn bộ `e2e:*` còn lại, CI GitHub, mọi thứ cần Windows.
 

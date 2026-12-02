@@ -50,3 +50,49 @@ test('mốc đồng hồ không nằm trong sao lưu (khóa giấy phép của m
   assert.match(src, /LICENSE_KEY = 'hak\.license\.v1'/);
   assert.ok((src.match(/k !== LICENSE_KEY/g) || []).length >= 3);
 });
+
+test('cảnh báo theo các mốc 30, 15, 7, 3, 1 ngày và hết hạn đúng giây', () => {
+  const { L } = env();
+  const now = T0 / 1000;
+  for (const days of [30, 15, 7, 3, 1, 0]) {
+    assert.deepEqual(L.expiryNotice(now + days * 86400, now), { days, milestone: days });
+  }
+  assert.equal(L.expiryNotice(now + 31 * 86400, now), null);
+  assert.deepEqual(L.expiryNotice(now + 1, now), { days: 1, milestone: 1 });
+  assert.deepEqual(L.expiryNotice(now + 14 * 86400, now), { days: 14, milestone: 15 });
+});
+
+test('cảnh báo đúng công ty, một lần mỗi mốc, theo dõi giấy phép sau khi gia hạn', () => {
+  const now = T0 / 1000;
+  const taxA = '0100000001',
+    taxB = '0100000002';
+  const { L, store } = env({
+    licenses: {
+      [taxA]: { tax: taxA, name: 'Công ty A', expiresAt: now + 30 * 86400 },
+      [taxB]: { tax: taxB, name: 'Công ty B', expiresAt: now + 15 * 86400 },
+    },
+  });
+  const seen = [];
+  let active = 'a';
+  HAK.Auth = { company: () => active, allowedCompanies: () => ['a', 'b'] };
+  HAK.Config.data.companies = [
+    { id: 'a', tax: taxA },
+    { id: 'b', tax: taxB },
+  ];
+  HAK.UI = { toast: (m) => seen.push(m) };
+  L.warnExpiry(T0);
+  L.warnExpiry(T0 + 86400000);
+  assert.equal(seen.length, 1);
+  assert.match(seen[0], /Công ty A.*30 ngày/);
+  active = 'b';
+  L.warnExpiry(T0 + 86400000);
+  assert.equal(seen.length, 2);
+  assert.match(seen[1], /Công ty B.*14 ngày/);
+  store['hak.license.v1'].licenses[taxB].expiresAt = now + 40 * 86400;
+  L.warnExpiry(T0 + 86400000);
+  assert.equal(seen.length, 2);
+  L.warnExpiry(T0 + 10 * 86400000);
+  assert.match(seen[2], /Công ty B.*30 ngày/);
+  L.warnExpiry(T0 + 40 * 86400000);
+  assert.match(seen[3], /Công ty B.*đã hết hạn/);
+});

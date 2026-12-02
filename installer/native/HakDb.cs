@@ -338,12 +338,21 @@ class HakDb : IDisposable {
   public string databaseId {get;set;}
   public Dictionary<string,string> owners {get;set;}
  }
+ internal sealed class BackupFileV2 {
+  public string name {get;set;}
+  public long size {get;set;}
+  public string sha256 {get;set;}
+ }
  internal sealed class BackupManifestV2 {
   public int backupFormatVersion {get;set;}
   public string backupType {get;set;}
   public BackupIdentity identity {get;set;}
   public int schemaVersion {get;set;}
   public string createdAt {get;set;}
+  public string appVersion {get;set;}
+  public string scope {get;set;}
+  public string source {get;set;}
+  public BackupFileV2[] files {get;set;}
   public string file {get;set;}
   public long size {get;set;}
   public string sha256 {get;set;}
@@ -357,14 +366,25 @@ class HakDb : IDisposable {
       !System.Text.RegularExpressions.Regex.IsMatch(p.Value,@"^[0-9]{10}(-[0-9]{3})?\z")||!taxes.Add(p.Value))return false;
   return true;
  }
+ static string BackupAppVersion(){
+  using(var stream=typeof(HakDb).Assembly.GetManifestResourceStream("hak.app-version.js")){
+   if(stream==null)throw new HakDbException("io","Missing embedded app version.");
+   using(var rd=new StreamReader(stream,Encoding.UTF8)){
+    var match=System.Text.RegularExpressions.Regex.Match(rd.ReadToEnd(),@"HAK[.]VERSION\s*=\s*'([0-9]+[.][0-9]+[.][0-9]+)'");
+    if(!match.Success)throw new HakDbException("io","Invalid embedded app version.");
+    return match.Groups[1].Value;
+   }
+  }
+ }
  internal static BackupManifestV2 BuildManifestV2(string snapshot,BackupIdentity trusted){
   if(!ValidBackupIdentity(trusted))throw new HakDbException("scope","Missing verified backup owner binding.");
   InspectSnapshot(snapshot,trusted.databaseId);
   using(var s=System.IO.File.OpenRead(snapshot))using(var hash=SHA256.Create()){
+   var file=new BackupFileV2{name=Path.GetFileName(snapshot),size=s.Length,sha256=BitConverter.ToString(hash.ComputeHash(s)).Replace("-","").ToLowerInvariant()};
    return new BackupManifestV2{backupFormatVersion=2,backupType="shared-sqlite",identity=new BackupIdentity{
     productId=trusted.productId,databaseId=trusted.databaseId,owners=new Dictionary<string,string>(trusted.owners,StringComparer.Ordinal)},
-    schemaVersion=Latest,createdAt=DateTime.UtcNow.ToString("o"),file=Path.GetFileName(snapshot),
-    size=s.Length,sha256=BitConverter.ToString(hash.ComputeHash(s)).Replace("-","").ToLowerInvariant()};
+    schemaVersion=Latest,createdAt=DateTime.UtcNow.ToString("o"),appVersion=BackupAppVersion(),
+    scope="whole-database",source="sqlite-snapshot",files=new[]{file},file=file.name,size=file.size,sha256=file.sha256};
   }
  }
  // This is a preflight, not authorization to restore. A caller must independently
@@ -374,6 +394,9 @@ class HakDb : IDisposable {
   if(m==null||m.backupFormatVersion!=2||m.backupType!="shared-sqlite"||m.schemaVersion!=Latest||
      !ValidBackupIdentity(m.identity)||!ValidBackupIdentity(target)||m.identity.productId!=target.productId||
      m.identity.owners.Count!=target.owners.Count||m.identity.owners.Any(p=>!target.owners.ContainsKey(p.Key)||target.owners[p.Key]!=p.Value)||
+     m.scope!="whole-database"||m.source!="sqlite-snapshot"||
+     m.appVersion==null||!System.Text.RegularExpressions.Regex.IsMatch(m.appVersion,@"^[0-9]+[.][0-9]+[.][0-9]+\z")||
+     m.files==null||m.files.Length!=1||m.files[0]==null||m.files[0].name!=m.file||m.files[0].sha256!=m.sha256||m.files[0].size!=m.size||
      m.file!=Path.GetFileName(snapshot)||m.size<=0||m.sha256==null||!System.Text.RegularExpressions.Regex.IsMatch(m.sha256,@"^[0-9a-f]{64}\z")||
      !DateTimeOffset.TryParseExact(m.createdAt,"o",System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.None,out created))
    throw new HakDbException("scope","Backup manifest or owner binding mismatch.");

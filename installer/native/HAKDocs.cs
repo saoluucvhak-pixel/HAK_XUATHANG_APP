@@ -176,7 +176,12 @@ class HAKDocs {
    identity.owners["A"]="0000000001";identity.productId="other.product";
    try{HakDb.ValidateManifestV2(backup,manifest,identity);return false;}catch(HakDbException e){if(e.Code!="scope")return false;}
    identity.productId="com.hakgroup.xuathang";
+   var savedFiles=manifest.files;
+   manifest.files=null;
+   try{HakDb.ValidateManifestV2(backup,manifest,identity);return false;}catch(HakDbException e){if(e.Code!="scope")return false;}
+   manifest.files=savedFiles;
    manifest.sha256=new string('0',64);
+   manifest.files[0].sha256=manifest.sha256;
    try{HakDb.ValidateManifestV2(backup,manifest,identity);return false;}catch(HakDbException e){if(e.Code!="io")return false;}
    if(!before.SequenceEqual(File.ReadAllBytes(backup)))return false;
    // Retention regression: never remove unknown or unrelated snapshots.

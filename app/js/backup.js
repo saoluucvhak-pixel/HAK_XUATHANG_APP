@@ -717,8 +717,15 @@
    * opts.parsed: kết quả inspect() để khỏi đọc lại file. Trả { …, report } hoặc ném lỗi có .report.
    */
   async function restoreFile(file, opts) {
-    if (HAK.LicenseGate) HAK.LicenseGate.assertWritable(); // giấy phép hết hạn: chặn ghi (D1)
-    if (HAK.Auth && HAK.Auth.requireStepUp) await HAK.Auth.requireStepUp('data.restore'); // quyền theo vai trò + xác nhận lại mật khẩu (B4)
+    const context = () => JSON.stringify([HAK.Auth?.current?.()?.id || null, HAK.Auth?.company?.() || null]);
+    const startedIn = context();
+    const checkRestorePermission = async () => {
+      if (HAK.LicenseGate) HAK.LicenseGate.assertWritable();
+      if (HAK.Auth?.requireStepUp) await HAK.Auth.requireStepUp('data.restore');
+      if (context() !== startedIn) throw Error('Tài khoản hoặc công ty đã thay đổi. Chưa thể khôi phục.');
+      if (HAK.LicenseGate) HAK.LicenseGate.assertWritable();
+    };
+    await checkRestorePermission();
     const keepAuth = accountActive() || !!(opts && opts.keepAuth);
     let mode = opts && opts.mode === 'replace' ? 'replace' : 'merge';
     const ins = (opts && opts.parsed) || (await inspect(file)),
@@ -743,6 +750,7 @@
       if (why) throw new Error(why);
     }
     await validateArchive(ins.legacy ? j.items : j.archive); // L-12: kiểm trước khi ghi bất cứ gì
+    await checkRestorePermission();
     if (ins.legacy) {
       // file sao lưu riêng Lưu trữ (bản cũ)
       const r = await HAK.Archive.importItems(j.items);
@@ -753,6 +761,7 @@
       throw new Error(
         'Không chụp được bản hiện tại trước khi khôi phục (bộ nhớ trình duyệt đầy?). Chưa thay đổi gì — hãy Sao lưu toàn bộ ra file rồi dọn bớt dữ liệu trước.'
       );
+    await checkRestorePermission();
     const out = {
       legacy: false,
       keys: 0,

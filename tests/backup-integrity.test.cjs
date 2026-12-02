@@ -135,3 +135,49 @@ test('restore kiểm tra lại manifest sau preview, trước khi ghi', async ()
   await assert.rejects(() => HAK.Backup.restoreFile(file, { parsed, mode: 'replace' }), /hỏng/i);
   assert.deepEqual(HAK.Store.get('hak.config.v1'), { marker: 'original' });
 });
+
+test('đổi công ty khi đang đọc bản sao lưu thì dừng trước khi chụp và ghi dữ liệu', async () => {
+  boot();
+  HAK.Store.set('hak.config.v1', { marker: 'original' });
+  let company = 'a';
+  HAK.Auth = { company: () => company, current: () => ({ id: 'tester' }), requireStepUp: async () => true };
+  const payload = JSON.stringify({
+    app: 'hak-bienban-backup',
+    v: 1,
+    keys: { 'hak.config.v1': { marker: 'restored' } },
+    archive: [],
+  });
+  const file = bufFile(Buffer.from(payload), 'backup.json');
+  file.text = async () => {
+    company = 'b';
+    return payload;
+  };
+  await assert.rejects(() => HAK.Backup.restoreFile(file, { mode: 'replace' }), /đã thay đổi/);
+  assert.deepEqual(HAK.Store.get('hak.config.v1'), { marker: 'original' });
+  assert.equal(HAK.Store.keys().length, 1);
+});
+
+test('giấy phép hết hạn sau khi đọc bản sao lưu thì không bắt đầu khôi phục', async () => {
+  boot();
+  HAK.Store.set('hak.config.v1', { marker: 'original' });
+  let expired = false;
+  HAK.LicenseGate = {
+    assertWritable: () => {
+      if (expired) throw Error('Giấy phép đã hết hạn');
+    },
+  };
+  const payload = JSON.stringify({
+    app: 'hak-bienban-backup',
+    v: 1,
+    keys: { 'hak.config.v1': { marker: 'restored' } },
+    archive: [],
+  });
+  const file = bufFile(Buffer.from(payload), 'backup.json');
+  file.text = async () => {
+    expired = true;
+    return payload;
+  };
+  await assert.rejects(() => HAK.Backup.restoreFile(file, { mode: 'replace' }), /hết hạn/);
+  assert.deepEqual(HAK.Store.get('hak.config.v1'), { marker: 'original' });
+  assert.equal(HAK.Store.keys().length, 1);
+});

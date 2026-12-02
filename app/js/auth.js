@@ -760,6 +760,7 @@
     rememberCompany(co);
     hideGate();
     paintIdentity();
+    HAK.License?.watchExpiry?.();
     if (resolveGate) {
       const done = resolveGate;
       resolveGate = null;
@@ -956,16 +957,37 @@
     if (d && d.v === 2 && d.mode === 'account' && loggedIn) return { kind: 'admin', label: 'Mật khẩu tài khoản của bạn' };
     return { kind: null };
   }
+  const stepContext = () => JSON.stringify([cur?.id || null, curCo, role()]);
+  function assertStepContext(expected, perm) {
+    if (stepContext() !== expected) {
+      const e = new Error('Tài khoản hoặc công ty đã thay đổi. Hãy xác nhận lại thao tác.');
+      e.code = 'OPERATION_CANCELLED';
+      throw e;
+    }
+    authorize(perm);
+  }
+  const stepCredential = (kind) => {
+    const d = rawData();
+    return kind === 'install' ? installRec() : (d?.users || []).find((u) => u.id === cur?.id && !u.disabled);
+  };
+  const stepVerifier = (rec) => JSON.stringify([rec?.id, rec?.hash, rec?.salt, rec?.kdf, rec?.iter]);
   /** Kiểm tra quyền rồi xác thực lại bằng mật khẩu phù hợp (có khóa thử sai bền). Ném lỗi nếu sai. */
   async function stepUp(perm, password) {
     authorize(perm);
     const info = stepUpInfo(perm);
     if (!info.kind) return true;
+    const context = stepContext();
     const who = info.kind === 'install' ? 'install' : lockOf(cur.username);
     checkAttempts(who);
-    const d = rawData();
-    const rec = info.kind === 'install' ? installRec() : (d.users || []).find((u) => u.id === cur.id);
-    if (!(rec && (await checkPw(rec, password || '')))) rejected('Mật khẩu xác nhận không đúng.', who);
+    const rec = stepCredential(info.kind);
+    const ok = rec && (await checkPw(rec, password || ''));
+    assertStepContext(context, perm);
+    if (stepVerifier(rec) !== stepVerifier(stepCredential(info.kind))) {
+      const e = new Error('Thông tin xác thực đã thay đổi. Hãy xác nhận lại thao tác.');
+      e.code = 'OPERATION_CANCELLED';
+      throw e;
+    }
+    if (!ok) rejected('Mật khẩu xác nhận không đúng.', who);
     clearAttempts(who);
     return true;
   }
@@ -1004,15 +1026,22 @@
     authorize(perm);
     const info = stepUpInfo(perm);
     if (!info.kind) return true;
-    if (stepAt[perm] && Date.now() - stepAt[perm] < STEP_WINDOW) return true;
+    const context = stepContext();
+    const verifier = stepVerifier(stepCredential(info.kind));
+    const cached = stepAt[perm];
+    const now = Date.now();
+    if (cached && cached.context === context && cached.verifier === verifier && now >= cached.at && now - cached.at < STEP_WINDOW)
+      return true;
     const pw = await promptPassword(info.label);
     if (pw === null) {
       const e = new Error('Đã hủy xác nhận.');
       e.code = 'OPERATION_CANCELLED';
       throw e;
     }
+    assertStepContext(context, perm);
     await stepUp(perm, pw);
-    stepAt[perm] = Date.now();
+    assertStepContext(context, perm);
+    stepAt[perm] = { at: Date.now(), context, verifier: stepVerifier(stepCredential(info.kind)) };
     return true;
   }
   /** Thiết lập / đổi mật khẩu Quản trị bản cài (tách khỏi tài khoản nghiệp vụ). Cần Quản trị đăng nhập + mật khẩu của họ; nếu đã có thì
