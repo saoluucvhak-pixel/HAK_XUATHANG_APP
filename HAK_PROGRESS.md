@@ -59,6 +59,11 @@
 - Kiểm file định danh của đích khớp databaseId trong DB, nguồn khớp cùng databaseId, đường dẫn và checksum trong xác nhận, schema và integrity. Từ chối bản legacy thiếu xác nhận, bản đổi đường dẫn, bản có journal, sai databaseId hoặc đường dẫn trỏ tới chính DB đích.
 - Bước này cung cấp kết quả kiểm tra trước phục hồi, không cấp quyền HTTP và không thay thế DB. Binding owner, Manifest V2 native ở endpoint, khóa xuyên tiến trình, staging và rollback khi cutover vẫn mở.
 
+## Xác minh lại bản SQLite đã chuẩn bị
+
+- `HAKDocs.exe --verify-prepared-sqlite-restore <mã thao tác>` xác thực lại SID, mở journal DPAPI và kiểm lại snapshot cùng đích dưới khóa chuẩn bị. Từ chối thư mục staging dang dở, journal sai, bản chép hoặc đích đã đổi hash/kích thước, sai databaseId/schema hay còn journal SQLite.
+- Self-test kiểm snapshot đã đổi, journal hỏng, mã staging dang dở và đích thay đổi trước khi xác minh lại. Cơ sở dữ liệu thật không bị thay thế. Cutover, kiểm owner, rollback và nghiệm thu nghiệp vụ production vẫn mở.
+
 ## Baseline (trước khi sửa, SHA 3c58a63, Node 22.23.5, Linux)
 `npm run check` OK · `format:check` OK · `lint` OK · `npm test` **741/741** · smoke OK · e2e license-reset OK. Không có lỗi sẵn có phát hiện. Chưa chạy: `quality`, `release`, toàn bộ `e2e:*` còn lại, CI GitHub, mọi thứ cần Windows.
 

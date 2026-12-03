@@ -262,15 +262,20 @@ class HAKDocs {
   if(Directory.GetDirectories(stageRoot).Length!=1||Directory.Exists(prepared+".part"))return false;
   var staged=Path.Combine(prepared,"snapshot.db");
   if(!originalSource.SequenceEqual(File.ReadAllBytes(staged))||HakDb.InspectSnapshot(staged,dbid)!=dbid)return false;
-  var bytes=ProtectedData.Unprotect(File.ReadAllBytes(Path.Combine(prepared,"restore.journal")),
-   RestorePreparationEntropy(stageRoot,operation),DataProtectionScope.CurrentUser);
-  var journal=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(Encoding.UTF8.GetString(bytes));
-  using(var sourceStream=File.OpenRead(source))
-  using(var targetStream=File.OpenRead(target)){
-   if((string)journal["databaseId"]!=dbid||(string)journal["phase"]!="prepared"||
-      (string)journal["operation"]!=operation||(string)journal["sha256"]!=HashSqliteStream(sourceStream)||
-      (string)journal["targetSha256"]!=HashSqliteStream(targetStream))return false;
-  }
+  if(VerifyPreparedSqliteRestore(dataDir,operation)!=dbid)return false;
+  File.AppendAllText(staged,"changed");
+  try{VerifyPreparedSqliteRestore(dataDir,operation);return false;}catch(InvalidDataException){}
+  File.WriteAllBytes(staged,originalSource);
+  var journalPath=Path.Combine(prepared,"restore.journal");
+  var originalJournal=File.ReadAllBytes(journalPath);
+  File.WriteAllBytes(journalPath,new byte[]{1,2,3});
+  try{VerifyPreparedSqliteRestore(dataDir,operation);return false;}catch(CryptographicException){}
+  File.WriteAllBytes(journalPath,originalJournal);
+  try{VerifyPreparedSqliteRestore(dataDir,operation+".part");return false;}catch(HakDbException){}
+  File.AppendAllText(target,"changed");
+  try{VerifyPreparedSqliteRestore(dataDir,operation);return false;}catch(InvalidDataException){}
+  File.WriteAllBytes(target,targetBytes);
+  if(VerifyPreparedSqliteRestore(dataDir,operation)!=dbid)return false;
   return targetBytes.SequenceEqual(File.ReadAllBytes(target))&&originalSource.SequenceEqual(File.ReadAllBytes(source))&&
    originalProof.SequenceEqual(File.ReadAllBytes(RotationProofPath(source)))&&originalBinding.SequenceEqual(File.ReadAllBytes(target+".identity"))&&
    !new[]{"-wal","-shm","-journal"}.Any(suffix=>File.Exists(target+suffix));
@@ -422,6 +427,61 @@ class HAKDocs {
     File.Delete(Path.Combine(stage,"snapshot.db"));File.Delete(Path.Combine(stage,"restore.journal"));
     Directory.Delete(stage);
    }}catch{}}
+  }
+ }
+ // Re-open a published preparation under the same exclusive operation lock.
+ // Verification never confers permission to replace the current database.
+ static string VerifyPreparedSqliteRestore(string dataDir,string operation){
+  Guid parsed;
+  if(!Guid.TryParseExact(operation,"N",out parsed)||operation!=parsed.ToString("N"))
+   throw new HakDbException("bad-request","Mã chuẩn bị khôi phục không hợp lệ.");
+  var root=Path.GetFullPath(dataDir);
+  var staging=Path.Combine(root,"restore-staging");
+  var ready=Path.Combine(staging,operation);
+  var target=Path.Combine(root,"hak.db");
+  using(var processLock=new FileStream(RestorePreparationLockPath(root),FileMode.Open,FileAccess.ReadWrite,FileShare.None)){
+   var staged=Path.Combine(ready,"snapshot.db");
+   var journal=Path.Combine(ready,"restore.journal");
+   foreach(var path in new[]{staging,ready,staged,journal,target})
+    if((File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0)
+     throw new InvalidDataException("Restore preparation path must not be a reparse point.");
+   using(var journalStream=File.OpenRead(journal))
+   using(var snapshotStream=File.OpenRead(staged))
+   using(var targetStream=File.OpenRead(target)){
+    if(journalStream.Length<1||journalStream.Length>65536)throw new InvalidDataException("Invalid restore journal size.");
+    byte[] bytes;
+    using(var reader=new BinaryReader(journalStream,Encoding.UTF8,true))bytes=reader.ReadBytes((int)journalStream.Length);
+    var plain=ProtectedData.Unprotect(bytes,RestorePreparationEntropy(staging,operation),DataProtectionScope.CurrentUser);
+    try{
+     var entry=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(Encoding.UTF8.GetString(plain));
+     if(entry==null||!Object.Equals(Get(entry,"version",null),1)||
+        !Object.Equals(Get(entry,"productId",null),"com.hakgroup.xuathang")||
+        !Object.Equals(Get(entry,"phase",null),"prepared")||
+        !Object.Equals(Get(entry,"operation",null),operation)||
+        !Object.Equals(Get(entry,"schemaVersion",null),HakDb.Latest)||
+        !Object.Equals(Get(entry,"sha256",null),HashSqliteStream(snapshotStream))||
+        !Object.Equals(Get(entry,"targetSha256",null),HashSqliteStream(targetStream))||
+        Convert.ToInt64(Get(entry,"size",0))!=snapshotStream.Length||
+        Convert.ToInt64(Get(entry,"targetSize",0))!=targetStream.Length)
+      throw new InvalidDataException("Prepared snapshot or target has changed.");
+     var id=ReadRestoreTargetIdentity(target);
+     if(!Object.Equals(Get(entry,"databaseId",null),id))
+      throw new InvalidDataException("Prepared target identity has changed.");
+     HakDb.InspectSnapshot(staged,id,true);
+     return id;
+    }finally{Array.Clear(plain,0,plain.Length);}
+   }
+  }
+ }
+ static int RunVerifyPreparedSqliteRestore(string operation){
+  if(InstallAdminAuth.RunInteractive(DataDir,false)!=0)return 2;
+  try{
+   VerifyPreparedSqliteRestore(DataDir,operation);
+   Console.WriteLine("Đã kiểm tra lại bản chuẩn bị khôi phục. Cơ sở dữ liệu đang dùng chưa thay đổi.");
+   return 0;
+  }catch(Exception){
+   Console.Error.WriteLine("Không xác minh được bản chuẩn bị hoặc cơ sở dữ liệu đích đã thay đổi.");
+   return 1;
   }
  }
  static int RunSqliteRestorePreflight(string snapshot){
@@ -1127,6 +1187,7 @@ class HAKDocs {
   if(args.Length==1&&args[0]=="--verify-install-admin")return InstallAdminAuth.RunInteractive(DataDir,false);
   if(args.Length==2&&args[0]=="--preflight-sqlite-restore")return RunSqliteRestorePreflight(args[1]);
   if(args.Length==2&&args[0]=="--prepare-sqlite-restore")return RunSqliteRestorePreparation(args[1]);
+  if(args.Length==2&&args[0]=="--verify-prepared-sqlite-restore")return RunVerifyPreparedSqliteRestore(args[1]);
   if(args.Length==1&&args[0]=="--setup-login")return InstallLogin.Configure(Root);
   if(args.Length>0&&args[0]=="--status"){Console.WriteLine(Json.Serialize(Status()));return 0;}
   if(args.Length>=3&&args[0]=="--ocr"){var result=Read(ParseFile(args[1]),args.Length>3?Int32.Parse(args[3]):1,args.Length>4?Int32.Parse(args[4]):0,"",args.Length>5?args[5]:"document").GetAwaiter().GetResult();File.WriteAllText(args[2],Json.Serialize(result),new UTF8Encoding(false));return 0;}
