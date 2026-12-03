@@ -57,12 +57,35 @@ Var HakDocsStopStatus
 
 !insertmacro MUI_LANGUAGE "English"
 
+; The installer and uninstaller share HKCU registration and shortcuts.
+; Keep the mutex handle open until process exit, including on failure.
+!macro GuardSetup
+  Push $0
+  Push $1
+  System::Call 'kernel32::CreateMutexW(p 0, i 0, w "Local\HAK.QuanLyXuatHang.Setup") p .r0 ?e'
+  Pop $1
+  ${If} $0 == 0
+  ${OrIf} $1 == 183
+    ${If} $0 != 0
+      System::Call 'kernel32::CloseHandle(p r0)'
+    ${EndIf}
+    SetErrorLevel 1
+    IfSilent +2
+    MessageBox MB_OK|MB_ICONEXCLAMATION "Khong the bat dau vi mot bo cai HAK dang chay. Hay dong bo cai do va thu lai."
+    Abort
+  ${EndIf}
+  Pop $1
+  Pop $0
+!macroend
+
 Function .onInit
   SetErrorLevel 1
+  !insertmacro GuardSetup
 FunctionEnd
 
 Function un.onInit
   SetErrorLevel 1
+  !insertmacro GuardSetup
 FunctionEnd
 
 ;--------------------------------

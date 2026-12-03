@@ -11,6 +11,13 @@
 - Windows Setup bổ sung fixture SQLite thật trên ứng dụng v2.27.1 đang chạy. Kiểm payload nghiệp vụ, tính toàn vẹn và databaseId sau nâng cấp. Chờ kết quả từ run mới.
 - Rà soát độc lập đợt này tìm được 195 mã duy nhất. 47 nhãn PASS lịch sử chỉ có tên tệp bằng chứng, cần bổ sung fixture, expected/actual, môi trường, SHA và run theo chuẩn trước khi chốt. Nguồn e595820 và issue #94 có nhắc 8 OWN nhưng chưa có định danh và expected gốc.
 
+## Cập nhật Windows QA 03/12/2026
+
+- Checkpoint `affc1402707d90dcbe678f7efa02b75778ba0326` đạt 5/5 job CI, gồm Windows native. Build Windows QA 46995133313 kiểm thành công nâng cấp từ v2.27.1 khi HAKDocs cũ đang chạy. Fixture SQLite xác minh bản ghi, integrity và định danh sau migration.
+- Đã tải lại artifact 15667353169 và kiểm đúng commit, dung lượng 2.609.845 byte và SHA-256 EXE `495b069df8ccc8c1188d379cacbd9c714bfb258b0ba0dc4885edfa6d53914d96`.
+- Candidate tiếp theo thêm mutex cho Setup và trình gỡ trong cùng phiên Windows. Test giữ trước mutex rồi chạy hai đường cài/gỡ, yêu cầu trả lỗi và giữ ứng dụng. Tính năng không thay thế khóa giữa các phiên Windows hoặc ca kiểm thử đầy đĩa. Đọc CI và artifact theo HEAD mới trước khi kết luận.
+- [Bộ cài QA tại affc140](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/46995133313/artifacts/15667353169) · [Full CI tại affc140](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/46995134173).
+
 ## Mốc bàn giao
 
 - Repository `saoluucvhak-pixel/HAK_XUATHANG_APP`, nhánh `hak/v2.28.0-integration-candidate`, issue #94. Commit mã ứng dụng và quy trình đóng gói đã kiểm tại checkpoint này: `2f14ebb07dff5a1879434414bdc7bd749847d87c`. Commit bàn giao bổ sung kiểm thử RC2 và tài liệu. Đọc HEAD từ GitHub trước khi tiếp tục.

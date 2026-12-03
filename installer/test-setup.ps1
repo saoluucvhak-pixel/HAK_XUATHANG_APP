@@ -93,6 +93,24 @@ try {
   $modeFile=Join-Path $install 'js\install-mode.js'
   if((Get-Content -LiteralPath $modeFile -Raw) -notmatch '"mode":"new"'){throw 'Fresh install did not record the new-install mode'}
   'PASS fresh install, shortcuts, version and uninstall metadata'
+  # Hold the same kernel object as an active Setup, with no race against extraction time.
+  $created=$false
+  $mutex=[Threading.Mutex]::new($false,'Local\HAK.QuanLyXuatHang.Setup',[ref]$created)
+  try {
+    if(!$created){throw 'An unexpected concurrent Setup is already running'}
+    $versionFile=Join-Path $install 'js/version.js'
+    $versionHash=(Get-FileHash -LiteralPath $versionFile).Hash
+    $blocked=Start-Process -FilePath $setup -ArgumentList "/S /D=$install" -WorkingDirectory $root -WindowStyle Hidden -Wait -PassThru
+    if($blocked.ExitCode -eq 0){throw 'Concurrent Setup reported success'}
+    $blockedUninstall=Start-Process -FilePath (Join-Path $install 'Uninstall.exe') -ArgumentList "/S _?=$install" -WorkingDirectory $root -WindowStyle Hidden -Wait -PassThru
+    if($blockedUninstall.ExitCode -eq 0){throw 'Uninstaller ran while Setup was active'}
+    Verify-Install
+    if((Get-FileHash -LiteralPath $versionFile).Hash -ne $versionHash){throw 'Concurrent Setup changed application files'}
+    if(@(Get-ChildItem -LiteralPath $root -Directory -Filter 'app.hak-stage-*').Count){throw 'Concurrent Setup staged changes'}
+    'PASS Setup and uninstall reject an active Setup mutex and preserve the installed app'
+  } finally {
+    $mutex.Dispose()
+  }
   [IO.File]::WriteAllText((Join-Path $install 'user-note.txt'),'preserve user-added files')
   $pendingLogin='window.HAK_INSTALL_LOGIN = {"id":"11111111111111111111111111111111","state":{"v":2,"mode":"single","profileId":"local","users":[]}};'
   $loginFile=Join-Path $install 'js\install-login.js'
