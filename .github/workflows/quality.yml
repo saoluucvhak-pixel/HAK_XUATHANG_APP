@@ -299,7 +299,7 @@ jobs:
             $j = $r.Content | ConvertFrom-Json
             $adminA = $j.session
             if ($adminA -cnotmatch '^native\.[0-9a-f]{64}$') { throw 'Phiên không đúng định dạng' }
-            if ($j.account.role -ne 'admin' -or $j.company -ne 'hak' -or ($j.companies -join ',') -ne 'hak,dh') { throw "Công ty/quyền sai: $($r.Content)" }
+            if ($j.account.role -ne 'admin' -or $j.company -ne 'hak' -or ((@($j.companies) | Sort-Object) -join ',') -ne 'dh,hak') { throw "Công ty/quyền sai: $($r.Content)" }
             Expect (Login 'qa_admin' $good 'qn') 403 'Công ty ngoài danh sách bị từ chối'
             $r = Call 'GET' '/db/native/session' $null $adminA
             Expect $r 200 'Phiên còn hiệu lực'
