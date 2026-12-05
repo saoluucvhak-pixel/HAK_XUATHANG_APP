@@ -109,6 +109,21 @@ class HAKDocs {
   foreach(var prefix in BootstrapPrefixes)if(key.StartsWith(prefix,StringComparison.Ordinal))return true;
   return false;
  }
+ // Personal UI preferences any signed-in account may save (last company, theme...). Business data and credentials are never in this list.
+ static readonly string[] PreferencePrefixes=new[]{"hak.auth.lastco","hak.design.","hak.theme","hak.workingYear","hak.expiry.notice.","hak.backup.snooze","hak.sf.presets","hak.draftFilter."};
+ static bool PreferenceOnly(object opsObj){
+  var ops=opsObj as System.Collections.IList;
+  if(ops==null||ops.Count==0)return false;
+  foreach(var o in ops){
+   var op=o as Dictionary<string,object>;
+   if(op==null||!String.Equals(Get(op,"table","") as string,"kv",StringComparison.Ordinal))return false;
+   var kind=Get(op,"op","") as string;
+   if(kind!="put"&&kind!="del")return false;
+   var key=KvKeyOf(op);
+   if(String.IsNullOrEmpty(key)||!PreferencePrefixes.Any(prefix=>key.StartsWith(prefix,StringComparison.Ordinal)))return false;
+  }
+  return true;
+ }
  static string KvKeyOf(Dictionary<string,object> op){
   var row=Get(op,"row",null) as Dictionary<string,object>;
   if(row!=null)return Get(row,"key",null) as string;
@@ -913,7 +928,7 @@ class HAKDocs {
     else{
      DbSession ses=null;string sk=headers.ContainsKey("X-HAK-Session")?headers["X-HAK-Session"]:"";
      // Native session: scope and permission come from the DPAPI store, never from the request body.
-     if(sk.StartsWith("native.",StringComparison.Ordinal)){object nativeErr;int nativeCode;ses=NativeAccounts.Value.DataSession(sk,path,out nativeCode,out nativeErr);if(ses==null){code=nativeCode;resp=nativeErr;}}
+     if(sk.StartsWith("native.",StringComparison.Ordinal)){object nativeErr;int nativeCode;ses=NativeAccounts.Value.DataSession(sk,path,Get(data,"ops",null),out nativeCode,out nativeErr);if(ses==null){code=nativeCode;resp=nativeErr;}}
      else lock(DbSessions){PruneDbSessions(DateTime.UtcNow);if(!DbSessions.TryGetValue(sk,out ses))ses=null;}
      if(ses==null){if(resp==null){code=401;resp=DbErr("no-session","Chưa đăng nhập hoặc phiên đã hết hạn",null);}}
      else if(path!="/db/tx"&&path!="/db/query"&&path!="/db/check"&&path!="/db/activate"&&path!="/db/deactivate"&&path!="/db/reset"&&path!="/db/backup"){code=404;resp=DbErr("bad-request","Không có điểm cuối "+path,null);}
@@ -1390,7 +1405,7 @@ class HAKDocs {
   static int OwnedCode(HakDbException e){return e.Code=="conflict"||e.Code=="fk"||e.Code=="unique"?409:e.Code=="scope"?403:e.Code=="bad-request"?400:500;}
   // Maps a native session onto the legacy data endpoints. Reads span the companies the account
   // may use; writes are limited to the active company. Role permissions are enforced here.
-  internal DbSession DataSession(string token,string path,out int code,out object err){
+  internal DbSession DataSession(string token,string path,object opsObj,out int code,out object err){
    err=null;
    if(String.IsNullOrEmpty(token)||!token.StartsWith(Prefix,StringComparison.Ordinal)||token.Length!=Prefix.Length+64){err=Deny(out code);return null;}
    string id=token.Substring(Prefix.Length);
@@ -1398,7 +1413,7 @@ class HAKDocs {
    if(account==null||!StillValid(id,account)){err=Deny(out code);return null;}
    var context=sessions.ContextOf(id);
    if(context==null){code=403;err=DbErr("scope","Tài khoản chưa được cấp công ty.",null);return null;}
-   bool write=path=="/db/tx";
+   bool write=path=="/db/tx"&&!PreferenceOnly(opsObj); // personal UI preferences need only a signed-in account
    string permission=write?"biz.write":path=="/db/backup"?"backup.run":"report.read";
    if(!NativeCan(account,permission)){code=403;err=DbErr("scope","Vai trò của tài khoản không cho phép thao tác này.",null);return null;}
    code=200;

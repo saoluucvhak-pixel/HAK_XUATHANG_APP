@@ -397,6 +397,8 @@ jobs:
             Expect (Call 'POST' '/db/session/close' @{} $boot.session) 200 'Đóng phiên khởi động'
 
             # 6c. Hồ sơ tài khoản chỉ quản trị native sửa được; người nhập liệu ghi được dữ liệu nghiệp vụ nhưng không đổi hồ sơ tài khoản.
+            Expect (Call 'POST' '/db/tx' (& $kvPut 'hak.theme') $viewer) 200 'Người chỉ xem lưu được tùy chọn giao diện'
+            Expect (Call 'POST' '/db/tx' (& $kvPut 'hak.zzz.view') $viewer) 403 'Người chỉ xem không ghi được khóa nghiệp vụ'
             $entry2 = ((Login 'qa_entry' $good $null).Content | ConvertFrom-Json).session
             Expect (Call 'POST' '/db/tx' (& $kvPut 'hak.auth.v1') $entry2) 403 'Người nhập liệu không ghi được hồ sơ tài khoản'
             Expect (Call 'POST' '/db/tx' @{ ops = @(@{ op = 'clear'; table = 'kv'; confirm = $true }) } $entry2) 403 'Người nhập liệu không xóa được kv'
