@@ -758,6 +758,26 @@ class HAKDocs {
   }
   return done;
  }
+// QA only: provisions synthetic accounts in an EMPTY directory under the OS temp folder. Never touches real data.
+ static int RunProvisionNativeFixture(string dir){
+  if(Environment.GetEnvironmentVariable("HAK_NATIVE_TEST_FIXTURE")!="1")return 2;
+  try{
+   var full=Path.GetFullPath(dir);
+   var temp=Path.GetFullPath(Path.GetTempPath()).TrimEnd('\\')+"\\";
+   if(!full.StartsWith(temp,StringComparison.OrdinalIgnoreCase)||!Path.GetFileName(full).StartsWith("hak-native-fx-",StringComparison.Ordinal))return 2;
+   if(Directory.Exists(full)&&Directory.EnumerateFileSystemEntries(full).Any())return 2;
+   Directory.CreateDirectory(full);
+   const string secret="synthetic-fixture-secret-1",salt="fixture-salt-hak-1";
+   string hash;
+   using(var kdf=new Rfc2898DeriveBytes(secret,Encoding.UTF8.GetBytes(salt),210000,HashAlgorithmName.SHA256))hash=PasswordHex(kdf.GetBytes(32));
+   Func<string,string,string[],NativeAccount> make=(name,role,companies)=>new NativeAccount{Id="fx-"+name,Username=name,Role=role,Salt=salt,Hash=hash,Alg="p2",Iter=210000,Companies=new List<string>(companies)};
+   var users=new List<NativeAccount>{make("qa_admin","admin",new[]{"CO_A","CO_B"}),make("qa_viewer","view",new[]{"CO_A"}),make("qa_entry","entry",new[]{"CO_B"})};
+   var file=Path.Combine(full,"native-credentials.bin");
+   CreateCredentialStore(file,new CredentialSnapshot{Version=1,PrimaryId="fx-qa_admin",Users=users});
+   new PersistentLoginThrottle(file+".lockout").Enroll();
+   return 0;
+  }catch(Exception){return 1;}
+ }
  static int RunApplyPreparedSqliteRestore(string operation){
   if(InstallAdminAuth.RunInteractive(DataDir,false)!=0)return 2;
   try{
@@ -880,10 +900,12 @@ class HAKDocs {
   ()=>new NativeAccountRoutes(Path.Combine(DataDir,"native-credentials.bin")));
  static async Task HandleNativeAccount(Stream stream,string method,string path,Dictionary<string,string> headers,bool cors){
   Dictionary<string,object> request=null;
-  if(method=="POST"&&path=="/db/native/login"){
+  bool hasBody=method=="POST"&&(path=="/db/native/login"||path=="/db/native/switch"||path=="/db/native/query"||path=="/db/native/tx");
+  if(hasBody){
    int length;string count;
-   if(!headers.TryGetValue("Content-Length",out count)||!Int32.TryParse(count,out length)||length<1||length>4096){
-    await Reply(stream,400,DbErr("bad-request","Yêu cầu đăng nhập không hợp lệ.",null),cors);return;
+   int limit=path=="/db/native/tx"?8*1024*1024:path=="/db/native/query"?1024*1024:4096;
+   if(!headers.TryGetValue("Content-Length",out count)||!Int32.TryParse(count,out length)||length<1||length>limit){
+    await Reply(stream,400,DbErr("bad-request","Yêu cầu không hợp lệ.",null),cors);return;
    }
    var body=new byte[length];
    try{
@@ -899,7 +921,11 @@ class HAKDocs {
   }
   int code;
   string token;headers.TryGetValue("X-HAK-Session",out token);
-  var response=NativeAccounts.Value.Dispatch(method,path,token,request,out code);
+  object response;
+  if(path=="/db/native/query"||path=="/db/native/tx"){
+   if(method!="POST"){code=405;response=DbErr("method","Phương thức không hỗ trợ.",null);}
+   else response=NativeAccounts.Value.Owned(path=="/db/native/query"?"query":"tx",token,request,GetDb,out code);
+  }else response=NativeAccounts.Value.Dispatch(method,path,token,request,out code);
   await Reply(stream,code,response,cors);
  }
  static object Get(Dictionary<string,object> d,string k,object fallback){object v;return d.TryGetValue(k,out v)?v:fallback;}
@@ -1008,6 +1034,8 @@ class HAKDocs {
   public string Id,Username,Role,Salt,Hash,Alg;
   public int Iter;
   public bool Disabled;
+  // Companies this account may use; provisioned only inside the DPAPI store. Null = identity only (no data access).
+  public List<string> Companies;
  }
  internal static bool ValidNativeAccounts(IList<NativeAccount> users,string primaryId){
   if(users==null||users.Count<1||users.Count>50||String.IsNullOrWhiteSpace(primaryId))return false;
@@ -1020,6 +1048,11 @@ class HAKDocs {
    if(u.Role!="admin"&&u.Role!="entry"&&u.Role!="view")return false;
    if(u.Salt==null||u.Salt.Length<8||u.Salt.Length>256||u.Hash==null||!System.Text.RegularExpressions.Regex.IsMatch(u.Hash,@"^[0-9a-f]{64}\z"))return false;
    if(u.Alg=="p2"){if(u.Iter!=210000)return false;}else if(!String.IsNullOrEmpty(u.Alg)||u.Iter!=0)return false;
+   if(u.Companies!=null){
+    if(u.Companies.Count>100)return false;
+    var seenCompany=new HashSet<string>(StringComparer.Ordinal);
+    foreach(var c in u.Companies)if(String.IsNullOrWhiteSpace(c)||c!=c.Trim()||c.Length>64||!seenCompany.Add(c))return false;
+   }
    if(u.Id==primaryId){if(u.Disabled||u.Role!="admin")return false;primary=true;}
   }
   return primary;
@@ -1067,7 +1100,8 @@ class HAKDocs {
  // Login identity and role come exclusively from a validated native credential snapshot.
  internal sealed class NativePrincipal {
   internal readonly string Id,Username,Role,CredentialRevision;
-  internal NativePrincipal(NativeAccount a,string revision=null){Id=a.Id;Username=a.Username;Role=a.Role;CredentialRevision=revision;}
+  internal readonly List<string> Companies;
+  internal NativePrincipal(NativeAccount a,string revision=null){Id=a.Id;Username=a.Username;Role=a.Role;CredentialRevision=revision;Companies=a.Companies==null?null:new List<string>(a.Companies);}
  }
  // Persistent throttle for the isolated native login core. A durable state is
  // enrolled explicitly; a missing/corrupt state is not a fresh installation.
@@ -1174,9 +1208,38 @@ class HAKDocs {
   readonly NativeSessionRegistry sessions=new NativeSessionRegistry();
   internal NativeAccountRoutes(string credentialFile){file=credentialFile;login=new NativeLoginCore(file);}
   static object Account(NativePrincipal p){return new{id=p.Id,username=p.Username,role=p.Role};}
+  Dictionary<string,object> Result(string session,NativePrincipal p,NativeCompanyContext c){
+   return new Dictionary<string,object>{{"session",session},{"account",Account(p)},{"company",c==null?null:c.Active},{"companies",c==null?new List<string>():c.ReadScope(true)}};
+  }
+  bool StillValid(string id,NativePrincipal account){
+   try{
+    if(String.Equals(account.CredentialRevision,CipherRevision(ReadCredentialCipher(file)),StringComparison.Ordinal))return true;
+   }catch(Exception e){
+    if(!(e is IOException||e is InvalidDataException||e is UnauthorizedAccessException||e is CryptographicException))throw;
+   }
+   sessions.Close(id);return false;
+  }
+  static int OwnedCode(HakDbException e){return e.Code=="conflict"||e.Code=="fk"||e.Code=="unique"?409:e.Code=="scope"?403:e.Code=="bad-request"?400:500;}
+  // Data access of a native session. Ownership comes only from the session's trusted context.
+  internal object Owned(string kind,string token,Dictionary<string,object> data,Func<HakDb> openDb,out int code){
+   if(String.IsNullOrEmpty(token)||!token.StartsWith(Prefix,StringComparison.Ordinal)||token.Length!=Prefix.Length+64)return Deny(out code);
+   string id=token.Substring(Prefix.Length);
+   var account=sessions.Resolve(id);
+   if(account==null||!StillValid(id,account))return Deny(out code);
+   if(sessions.ContextOf(id)==null){code=403;return DbErr("scope","Tài khoản chưa được cấp công ty.",null);}
+   if(data==null){code=400;return DbErr("bad-request","Yêu cầu không hợp lệ.",null);}
+   try{
+    var db=openDb();
+    object result=kind=="query"?(object)sessions.QueryOwned(id,db,data):new Dictionary<string,object>{{"results",sessions.TxOwned(id,db,Get(data,"ops",null))}};
+    code=200;return result;
+   }catch(UnauthorizedAccessException){code=403;return DbErr("scope","Phiên hoặc quyền không cho phép thao tác này.",null);}
+   catch(HakDbException e){code=OwnedCode(e);return DbErr(e.Code,HidePaths(e.Message),e.Extra);}
+   catch(KeyNotFoundException){code=400;return DbErr("bad-request","Yêu cầu thiếu trường bắt buộc.",null);}
+   catch(InvalidCastException){code=400;return DbErr("bad-request","Yêu cầu sai kiểu dữ liệu.",null);}
+  }
   static object Deny(out int code){code=401;return DbErr("native-auth","Thông tin đăng nhập hoặc phiên không hợp lệ.",null);}
   internal object Dispatch(string method,string path,string token,Dictionary<string,object> data,out int code){
-   if(path!="/db/native/login"&&path!="/db/native/session"&&path!="/db/native/logout"){
+   if(path!="/db/native/login"&&path!="/db/native/session"&&path!="/db/native/logout"&&path!="/db/native/switch"){
     code=404;return DbErr("not-found","Không có điểm cuối này.",null);
    }
    if(method!=(path=="/db/native/session"?"GET":"POST")){
@@ -1185,7 +1248,9 @@ class HAKDocs {
    if(path=="/db/native/login"){
     var user=data==null?null:Get(data,"username",null) as string;
     var password=data==null?null:Get(data,"password",null) as string;
-    if(data==null||data.Count!=2||String.IsNullOrWhiteSpace(user)||user.Length>64||String.IsNullOrEmpty(password)||password.Length>256){
+    bool hasCompany=data!=null&&data.ContainsKey("company");
+    var wantCompany=hasCompany?Get(data,"company",null) as string:null;
+    if(data==null||data.Count!=(hasCompany?3:2)||(hasCompany&&String.IsNullOrWhiteSpace(wantCompany))||String.IsNullOrWhiteSpace(user)||user.Length>64||String.IsNullOrEmpty(password)||password.Length>256){
      code=400;return DbErr("bad-request","Yêu cầu đăng nhập không hợp lệ.",null);
     }
     try{
@@ -1193,8 +1258,14 @@ class HAKDocs {
      var principal=login.Login(user,password,out blocked);
      if(principal==null)return Deny(out code);
      // Ignore any supplied session. Security context begins at successful native login.
-     string session=Prefix+sessions.Issue(principal);
-     code=200;return new{session,account=Account(principal)};
+     if(principal.Companies!=null&&principal.Companies.Count>0){
+      NativeCompanyContext context;
+      try{context=new NativeCompanyContext(principal.Companies,hasCompany?wantCompany:principal.Companies[0]);}
+      catch(UnauthorizedAccessException){code=403;return DbErr("scope","Công ty không được phép cho tài khoản này.",null);}
+      code=200;return Result(Prefix+sessions.IssueOwned(principal,context),principal,context);
+     }
+     if(hasCompany){code=403;return DbErr("scope","Tài khoản chưa được cấp công ty.",null);}
+     code=200;return Result(Prefix+sessions.Issue(principal),principal,null);
     }catch(Exception e){
      if(!(e is IOException||e is InvalidDataException||e is UnauthorizedAccessException||e is CryptographicException||e is InvalidOperationException))throw;
      code=503;return DbErr("native-auth-unavailable","Đăng nhập native chưa khả dụng. Hãy kiểm tra cấu hình bản cài.",null);
@@ -1207,15 +1278,18 @@ class HAKDocs {
    }
    var account=sessions.Resolve(id);
    if(account==null)return Deny(out code);
-   try{
-    if(String.Equals(account.CredentialRevision,CipherRevision(ReadCredentialCipher(file)),StringComparison.Ordinal)){
-     code=200;return new{account=Account(account)};
-    }
-   }catch(Exception e){
-    if(!(e is IOException||e is InvalidDataException||e is UnauthorizedAccessException||e is CryptographicException))throw;
-    // Reject and revoke if the store cannot be verified.
+   if(!StillValid(id,account))return Deny(out code);
+   if(path=="/db/native/switch"){
+    var next=data==null||data.Count!=1?null:Get(data,"company",null) as string;
+    if(String.IsNullOrWhiteSpace(next)){code=400;return DbErr("bad-request","Yêu cầu đổi công ty không hợp lệ.",null);}
+    try{
+     string token2=Prefix+sessions.SwitchOwned(id,next);
+     code=200;return Result(token2,account,sessions.ContextOf(token2.Substring(Prefix.Length)));
+    }catch(UnauthorizedAccessException){code=403;return DbErr("scope","Công ty không được phép hoặc phiên chưa gắn công ty.",null);}
    }
-   sessions.Close(id);return Deny(out code);
+   code=200;
+   var current=sessions.ContextOf(id);
+   var info=Result(null,account,current);info.Remove("session");return info;
   }
   internal static bool SelfTest(){
    string dir=Path.Combine(Path.GetTempPath(),"hak-native-route-"+Guid.NewGuid().ToString("N"));
@@ -1276,6 +1350,10 @@ class HAKDocs {
     string id;do{id=NewDbSessionId();}while(sessions.ContainsKey(id));
     sessions.Add(id,new Entry{Principal=principal,Context=context,Expires=now+Lifetime});return id;
    }
+  }
+  internal NativeCompanyContext ContextOf(string id){
+   if(String.IsNullOrEmpty(id))return null;
+   lock(gate){Prune(elapsed());Entry e;return sessions.TryGetValue(id,out e)?e.Context:null;}
   }
   internal NativePrincipal Resolve(string id){
    if(String.IsNullOrEmpty(id))return null;
@@ -1484,6 +1562,7 @@ class HAKDocs {
   if(args.Length==2&&args[0]=="--preflight-sqlite-restore")return RunSqliteRestorePreflight(args[1]);
   if(args.Length==2&&args[0]=="--prepare-sqlite-restore")return RunSqliteRestorePreparation(args[1]);
   if(args.Length==2&&args[0]=="--verify-prepared-sqlite-restore")return RunVerifyPreparedSqliteRestore(args[1]);
+  if(args.Length==2&&args[0]=="--provision-native-fixture")return RunProvisionNativeFixture(args[1]);
   if(args.Length==2&&args[0]=="--apply-sqlite-restore")return RunApplyPreparedSqliteRestore(args[1]);
   if(args.Length==1&&args[0]=="--recover-sqlite-restore")return RunRecoverSqliteRestore();
   if(args.Length==1&&args[0]=="--setup-login")return InstallLogin.Configure(Root);

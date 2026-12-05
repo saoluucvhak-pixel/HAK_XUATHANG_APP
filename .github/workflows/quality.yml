@@ -239,6 +239,145 @@ jobs:
           if (-not (Test-Path (Join-Path $env:HAK_DATA_DIR 'hak.db'))) { throw 'không thấy hak.db trong thư mục dữ liệu có dấu' }
           Stop-Process -Id $p.Id -Force
           if ($code -ne 0) { throw 'Hợp đồng cơ sở dữ liệu trên HAKDocs.exe có ca lỗi' }
+      - name: Đăng nhập native thật qua HTTP (HAKDocs.exe, DPAPI, tài khoản và dữ liệu giả)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $base = 'http://127.0.0.1:31879'
+          $fx = Join-Path ([IO.Path]::GetTempPath()) ('hak-native-fx-' + [guid]::NewGuid().ToString('N'))
+          $env:HAK_NATIVE_TEST_FIXTURE = '1'
+          $prov = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--provision-native-fixture', $fx -Wait -PassThru
+          Remove-Item Env:HAK_NATIVE_TEST_FIXTURE
+          if ($prov.ExitCode -ne 0) { throw "Không tạo được dữ liệu giả (mã $($prov.ExitCode))" }
+          $env:HAK_DATA_DIR = $fx
+          function Start-Hak {
+            $proc = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--serve' -PassThru -WindowStyle Hidden
+            $up = $false
+            for ($i = 0; $i -lt 40 -and -not $up; $i++) { try { Invoke-RestMethod "$base/status" -TimeoutSec 2 | Out-Null; $up = $true } catch { Start-Sleep -Milliseconds 500 } }
+            if (-not $up) { throw 'HAKDocs không trả lời' }
+            return $proc
+          }
+          $script:tok = ''
+          function Call($method, $path, $body, $session) {
+            $h = @{ 'X-HAK-Client' = 'documents-v1'; 'X-HAK-Token' = $script:tok }
+            if ($session) { $h['X-HAK-Session'] = $session }
+            $a = @{ Uri = "$base$path"; Method = $method; Headers = $h; SkipHttpErrorCheck = $true }
+            if ($null -ne $body) { $a.ContentType = 'application/json'; $a.Body = ($body | ConvertTo-Json -Compress -Depth 8) }
+            return Invoke-WebRequest @a
+          }
+          function Expect($res, $code, $what) {
+            if ([int]$res.StatusCode -ne $code) { throw "$what: cần $code nhưng nhận $($res.StatusCode) $($res.Content)" }
+            Write-Host "ĐẠT: $what ($code)"
+          }
+          function Rows($session, $table) {
+            $r = Call 'POST' '/db/native/query' @{ table = $table; count = $true; cols = @('id', 'company_id') } $session
+            Expect $r 200 "Đọc $table"
+            return ($r.Content | ConvertFrom-Json)
+          }
+          function Login($user, $pw, $co) {
+            $b = @{ username = $user; password = $pw }
+            if ($co) { $b.company = $co }
+            return Call 'POST' '/db/native/login' $b $null
+          }
+          $good = 'synthetic-fixture-secret-1'
+          $p = Start-Hak
+          try {
+            $script:tok = [regex]::Match((Get-Content app/native/hakdocs-token.js -Raw), "HAK_DOCS_TOKEN='([0-9a-f]{32})'").Groups[1].Value
+            if (-not $script:tok) { throw 'Thiếu mã bảo vệ' }
+            $dbFile = Join-Path $fx 'hak.db'
+
+            # 1. Sai mật khẩu / sai tên: không cấp phiên.
+            $r = Login 'qa_admin' 'wrong-password-1' $null
+            Expect $r 401 'Sai mật khẩu bị từ chối'
+            if ($r.Content -match 'native\.') { throw 'Phản hồi lỗi không được chứa phiên' }
+            Expect (Login 'khong_co' $good $null) 401 'Tên không tồn tại bị từ chối'
+            if (Test-Path $dbFile) { throw 'Đăng nhập lỗi không được tạo cơ sở dữ liệu' }
+
+            # 2. Đăng nhập hợp lệ: phiên đúng công ty và quyền.
+            $r = Login 'qa_admin' $good $null
+            Expect $r 200 'qa_admin đăng nhập'
+            $j = $r.Content | ConvertFrom-Json
+            $adminA = $j.session
+            if ($adminA -cnotmatch '^native\.[0-9a-f]{64}$') { throw 'Phiên không đúng định dạng' }
+            if ($j.account.role -ne 'admin' -or $j.company -ne 'CO_A' -or ($j.companies -join ',') -ne 'CO_A,CO_B') { throw "Công ty/quyền sai: $($r.Content)" }
+            Expect (Login 'qa_admin' $good 'CO_C') 403 'Công ty ngoài danh sách bị từ chối'
+            $r = Call 'GET' '/db/native/session' $null $adminA
+            Expect $r 200 'Phiên còn hiệu lực'
+            if (($r.Content | ConvertFrom-Json).company -ne 'CO_A') { throw 'Phiên không báo đúng công ty' }
+
+            # 3. Ghi/đọc đúng công ty đang làm việc.
+            $rowA = @{ ops = @(@{ op = 'put'; table = 'archive_records'; row = @{ id = 'rec-a'; company_id = 'CO_A'; meta = '{}' } }) }
+            Expect (Call 'POST' '/db/native/tx' $rowA $adminA) 200 'Ghi bản ghi CO_A khi đang ở CO_A'
+            $rowBwrong = @{ ops = @(@{ op = 'put'; table = 'archive_records'; row = @{ id = 'rec-x'; company_id = 'CO_B'; meta = '{}' } }) }
+            Expect (Call 'POST' '/db/native/tx' $rowBwrong $adminA) 403 'Ghi sang CO_B khi đang ở CO_A bị chặn'
+            $rows = Rows $adminA 'archive_records'
+            if ($rows.total -ne 1 -or $rows.rows[0].id -ne 'rec-a') { throw "Đọc ở CO_A phải chỉ thấy rec-a: $($rows | ConvertTo-Json -Compress)" }
+
+            # 4. Đổi công ty: cấp phiên mới, phiên cũ chết; công ty lạ bị chặn.
+            $r = Call 'POST' '/db/native/switch' @{ company = 'CO_B' } $adminA
+            Expect $r 200 'Đổi sang CO_B'
+            $adminB = ($r.Content | ConvertFrom-Json).session
+            if ($adminB -eq $adminA) { throw 'Đổi công ty phải cấp phiên mới' }
+            Expect (Call 'GET' '/db/native/session' $null $adminA) 401 'Phiên CO_A cũ không còn dùng được sau đổi công ty'
+            Expect (Call 'POST' '/db/native/query' @{ table = 'archive_records' } $adminA) 401 'Phiên CO_A cũ không đọc được dữ liệu'
+            $rowB = @{ ops = @(@{ op = 'put'; table = 'archive_records'; row = @{ id = 'rec-b'; company_id = 'CO_B'; meta = '{}' } }) }
+            Expect (Call 'POST' '/db/native/tx' $rowB $adminB) 200 'Ghi bản ghi CO_B khi đang ở CO_B'
+            $rows = Rows $adminB 'archive_records'
+            if ($rows.total -ne 1 -or $rows.rows[0].id -ne 'rec-b') { throw 'Đọc ở CO_B phải chỉ thấy rec-b' }
+            Expect (Call 'POST' '/db/native/switch' @{ company = 'CO_C' } $adminB) 403 'Đổi sang công ty chưa được cấp bị chặn'
+            Expect (Call 'GET' '/db/native/session' $null $adminB) 200 'Đổi công ty thất bại không làm mất phiên hiện tại'
+
+            # 5. Quyền: người chỉ xem chỉ đọc được CO_A, không ghi, không đổi sang CO_B.
+            $r = Login 'qa_viewer' $good $null
+            Expect $r 200 'qa_viewer đăng nhập'
+            $viewer = ($r.Content | ConvertFrom-Json).session
+            Expect (Call 'POST' '/db/native/tx' $rowA $viewer) 403 'Người chỉ xem không được ghi'
+            $rows = Rows $viewer 'archive_records'
+            if ($rows.total -ne 1 -or $rows.rows[0].id -ne 'rec-a') { throw 'Người chỉ xem phải chỉ thấy dữ liệu CO_A' }
+            Expect (Call 'POST' '/db/native/switch' @{ company = 'CO_B' } $viewer) 403 'Người chỉ xem không đổi sang CO_B được'
+            Expect (Login 'qa_viewer' $good 'CO_B') 403 'Đăng nhập thẳng vào CO_B bị chặn'
+
+            # 6. Đăng xuất: phiên cũ vô hiệu ở mọi điểm cuối.
+            Expect (Call 'POST' '/db/native/logout' $null $adminB) 200 'Đăng xuất'
+            Expect (Call 'GET' '/db/native/session' $null $adminB) 401 'Phiên sau đăng xuất: kiểm tra phiên'
+            Expect (Call 'POST' '/db/native/query' @{ table = 'archive_records' } $adminB) 401 'Phiên sau đăng xuất: đọc'
+            Expect (Call 'POST' '/db/native/tx' $rowB $adminB) 401 'Phiên sau đăng xuất: ghi'
+            Expect (Call 'POST' '/db/native/switch' @{ company = 'CO_A' } $adminB) 401 'Phiên sau đăng xuất: đổi công ty'
+            Expect (Call 'POST' '/db/session/close' @{} $viewer) 200 'Đóng phiên cũ không ảnh hưởng phiên native'
+            Expect (Call 'GET' '/db/native/session' $null $viewer) 200 'Phiên native của người khác vẫn dùng được'
+          } finally { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+
+          # 7. Mở lại ứng dụng: phiên cũ mất, dữ liệu còn, đăng nhập lại vào đúng công ty.
+          Start-Sleep -Seconds 2
+          $p = Start-Hak
+          try {
+            $script:tok = [regex]::Match((Get-Content app/native/hakdocs-token.js -Raw), "HAK_DOCS_TOKEN='([0-9a-f]{32})'").Groups[1].Value
+            Expect (Call 'GET' '/db/native/session' $null $viewer) 401 'Sau khi mở lại app phiên cũ không còn'
+            $r = Login 'qa_admin' $good 'CO_B'
+            Expect $r 200 'Đăng nhập lại vào CO_B sau khi mở lại app'
+            $again = ($r.Content | ConvertFrom-Json).session
+            $rows = Rows $again 'archive_records'
+            if ($rows.total -ne 1 -or $rows.rows[0].id -ne 'rec-b') { throw 'Dữ liệu CO_B phải còn sau khi mở lại app' }
+            # Người nhập liệu chỉ có CO_B: đọc/ghi được, không thấy CO_A.
+            $r = Login 'qa_entry' $good $null
+            Expect $r 200 'qa_entry đăng nhập'
+            $entry = ($r.Content | ConvertFrom-Json).session
+            Expect (Call 'POST' '/db/native/tx' $rowB $entry) 200 'qa_entry (nhập liệu) được ghi ở CO_B'
+            Expect (Login 'qa_entry' $good 'CO_A') 403 'qa_entry không vào được CO_A'
+            Expect (Call 'POST' '/db/native/logout' $null $again) 200 'Đăng xuất sau khi mở lại'
+
+            # 8. Khóa khi nhập sai: 5 lần sai thì ngay cả mật khẩu đúng cũng bị từ chối, và vẫn khóa sau khi mở lại app.
+            for ($i = 1; $i -le 5; $i++) { Expect (Login 'qa_admin' "sai-lan-$i-xxxx" $null) 401 "Nhập sai lần $i" }
+            Expect (Login 'qa_admin' $good $null) 401 'Đang khóa: mật khẩu đúng vẫn bị từ chối'
+          } finally { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+          Start-Sleep -Seconds 2
+          $p = Start-Hak
+          try {
+            $script:tok = [regex]::Match((Get-Content app/native/hakdocs-token.js -Raw), "HAK_DOCS_TOKEN='([0-9a-f]{32})'").Groups[1].Value
+            Expect (Login 'qa_admin' $good $null) 401 'Khóa còn hiệu lực sau khi mở lại app'
+            Start-Sleep -Seconds 33
+            Expect (Login 'qa_admin' $good $null) 200 'Hết thời gian khóa: đăng nhập lại được'
+          } finally { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; Remove-Item -Recurse -Force $fx -ErrorAction SilentlyContinue }
       - name: Biên dịch và kiểm tra bộ cài Windows
         shell: pwsh
         run: |
