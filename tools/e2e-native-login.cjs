@@ -44,6 +44,15 @@ async function enterApp(page) {
   await page.locator('#authGate').waitFor({ state: 'hidden' });
 }
 
+// Đổi công ty bằng chính nút "đổi công ty" của app (ghi công ty vào phiên đăng nhập rồi tải lại; phiên native được chuyển khi vào lại).
+async function switchCompany(page, co) {
+  await page.locator('#btnCompany').click();
+  await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.locator('#auCos button[data-co="' + co + '"]').click()]);
+  await page.evaluate(() => HAK.Storage.whenReady());
+  await enterApp(page);
+  await page.locator('#btnLogout').waitFor();
+}
+
 async function main() {
   const browser = await chromium.launch(
     process.env.HAK_CHROMIUM ? { executablePath: process.env.HAK_CHROMIUM, args: ['--no-sandbox'] } : {}
@@ -93,13 +102,13 @@ async function main() {
     await page.locator('#btnLogout').waitFor();
     st = await nativeState(page);
     assert.equal(st.state, 'active');
-    assert.equal(st.company, 'CO_A');
+    assert.equal(st.company, 'hak');
     assert.match(st.session, /^native\.[0-9a-f]{64}$/);
     assert.equal(st.saved, st.session);
     const first = st.session;
     let r = await http('/db/native/session', undefined, first);
     assert.equal(r.status, 200);
-    assert.equal(r.json.company, 'CO_A');
+    assert.equal(r.json.company, 'hak');
     assert.equal(r.json.account.role, 'admin');
 
     // 3. Ứng dụng ghi dữ liệu bằng phiên native (đường /db/tx thật) và đọc lại được.
@@ -118,19 +127,20 @@ async function main() {
     await page.locator('#btnLogout').waitFor();
     st = await nativeState(page);
     assert.equal(st.state, 'active');
-    assert.equal(st.company, 'CO_A');
+    assert.equal(st.company, 'hak');
     assert.equal(st.session, first);
 
     // 5. Đổi công ty: mã mới, mã cũ chết, công ty lạ bị từ chối mà phiên hiện tại giữ nguyên.
-    await page.evaluate(() => HAK.NativeSession.activate('CO_B'));
+    await switchCompany(page, 'dh');
     st = await nativeState(page);
-    assert.equal(st.company, 'CO_B');
+    assert.equal(st.state, 'active');
+    assert.equal(st.company, 'dh');
     assert.notEqual(st.session, first);
     assert.equal((await http('/db/native/session', undefined, first)).status, 401);
     assert.equal((await http('/db/query', { table: 'kv' }, first)).status, 401);
     const second = st.session;
     const denied = await page.evaluate(() =>
-      HAK.NativeSession.activate('CO_C').then(
+      HAK.NativeSession.activate('qn').then(
         () => 'allowed',
         (e) => 'denied:' + (e.status || e.code)
       )
@@ -141,13 +151,14 @@ async function main() {
     await page.evaluate(() => HAK.Storage.whenReady());
     await enterApp(page);
     st = await nativeState(page);
-    assert.equal(st.company, 'CO_B');
+    assert.equal(st.company, 'dh');
     assert.equal(st.session, second);
 
     // 6. Trở về công ty ban đầu: dữ liệu cũ còn, mã trung gian bị thu hồi.
-    await page.evaluate(() => HAK.NativeSession.activate('CO_A'));
+    await switchCompany(page, 'hak');
     st = await nativeState(page);
-    assert.equal(st.company, 'CO_A');
+    assert.equal(st.state, 'active');
+    assert.equal(st.company, 'hak');
     assert.notEqual(st.session, second);
     assert.equal((await http('/db/native/session', undefined, second)).status, 401);
     const third = st.session;

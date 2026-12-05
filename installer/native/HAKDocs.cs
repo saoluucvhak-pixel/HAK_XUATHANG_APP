@@ -771,7 +771,7 @@ class HAKDocs {
    string hash;
    using(var kdf=new Rfc2898DeriveBytes(secret,Encoding.UTF8.GetBytes(salt),210000,HashAlgorithmName.SHA256))hash=PasswordHex(kdf.GetBytes(32));
    Func<string,string,string[],NativeAccount> make=(name,role,companies)=>new NativeAccount{Id="fx-"+name,Username=name,Role=role,Salt=salt,Hash=hash,Alg="p2",Iter=210000,Companies=new List<string>(companies)};
-   var users=new List<NativeAccount>{make("qa_admin","admin",new[]{"CO_A","CO_B"}),make("qa_viewer","view",new[]{"CO_A"}),make("qa_entry","entry",new[]{"CO_B"})};
+   var users=new List<NativeAccount>{make("qa_admin","admin",new[]{"hak","dh"}),make("qa_viewer","view",new[]{"hak"}),make("qa_entry","entry",new[]{"dh"})};
    var file=Path.Combine(full,"native-credentials.bin");
    CreateCredentialStore(file,new CredentialSnapshot{Version=1,PrimaryId="fx-qa_admin",Users=users});
    new PersistentLoginThrottle(file+".lockout").Enroll();

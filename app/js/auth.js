@@ -105,12 +105,17 @@
     return st && Array.isArray(st.cos) && st.cos.length ? st.cos.slice() : null;
   };
   const companies = () => (HAK.Config && HAK.Config.data && HAK.Config.data.companies) || [];
+  const nativeCompanies = () => {
+    const n = HAK.NativeSession;
+    return n && n.state === 'active' && Array.isArray(n.companies) && n.companies.length ? n.companies : null;
+  };
   function allowedCos() {
     const st = station();
     const licensed = HAK.License && HAK.License.companyIds ? HAK.License.companyIds() : []; // giấy phép HAK: chỉ làm các công ty có giấy phép
     return companies()
       .map((c) => c.id)
-      .filter((id) => (!st || st.includes(id)) && (!licensed.length || licensed.includes(id)));
+      .filter((id) => (!st || st.includes(id)) && (!licensed.length || licensed.includes(id)))
+      .filter((id) => !nativeCompanies() || nativeCompanies().includes(id)); // phiên native: chỉ các công ty được cấp trong kho native
   }
   let cur = null,
     curCo = '',
@@ -907,8 +912,9 @@
     const session = sessGet(),
       account = d.v === 2 && d.mode === 'account' && session ? d.users.find((u) => u.id === session.uid && !u.disabled) : null;
     if (account && session && session.uid === account.id && session.stamp === account.stamp) {
+      const nativeResume = await HAK.NativeSession?.resume?.(); // trước allowedCos(): danh sách công ty theo phiên native
       const allowed = allowedCos();
-      if ((allowed.includes(session.co) || !allowed.length) && (await HAK.NativeSession?.resume?.()) !== 'invalid') {
+      if ((allowed.includes(session.co) || !allowed.length) && nativeResume !== 'invalid') {
         cur = account;
         loggedIn = true;
         return enter(allowed.includes(session.co) ? session.co : '');
