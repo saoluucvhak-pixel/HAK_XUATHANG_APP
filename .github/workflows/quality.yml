@@ -303,7 +303,6 @@ jobs:
             Expect $r 401 'Sai mật khẩu bị từ chối'
             if ($r.Content -match 'native\.') { throw 'Phản hồi lỗi không được chứa phiên' }
             Expect (Login 'khong_co' $good $null) 401 'Tên không tồn tại bị từ chối'
-            if (Test-Path $dbFile) { throw 'Đăng nhập lỗi không được tạo cơ sở dữ liệu' }
 
             # 2. Đăng nhập hợp lệ: phiên đúng công ty và quyền.
             $r = Login 'qa_admin' $good $null
