@@ -43,6 +43,7 @@ const CLEAR_ORDER = [
   'kv',
 ];
 async function resetData() {
+  if (process.env.HAK_E2E_NO_RESET) return; // HAKDocs đã có kho tài khoản native: phiên khởi động không xóa được dữ liệu nghiệp vụ (bằng chứng)
   if (!EXTERNAL) {
     const db = srv.hakdb.db,
       keep = new Set(['meta', 'audit_log', 'sqlite_sequence']);

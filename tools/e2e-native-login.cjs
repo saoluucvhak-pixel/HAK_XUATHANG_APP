@@ -3,7 +3,6 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { pbkdf2Sync } = require('node:crypto');
 const { chromium } = require('playwright');
 
 const url = process.env.HAK_APP_URL || pathToFileURL(path.resolve(__dirname, '../app/index.html')).href;
@@ -58,25 +57,7 @@ async function main() {
     process.env.HAK_CHROMIUM ? { executablePath: process.env.HAK_CHROMIUM, args: ['--no-sandbox'] } : {}
   );
   try {
-    const context = await browser.newContext();
-    const salt = 'native-e2e-seed-salt';
-    const user = {
-      id: 'native-e2e',
-      username: USER,
-      name: 'Tài khoản thử native',
-      stamp: 'native-e2e-stamp',
-      alg: 'p2',
-      iter: 210000,
-      salt,
-      hash: pbkdf2Sync(PASSWORD, salt, 210000, 32, 'sha256').toString('hex'),
-    };
-    const seed = { v: 2, mode: 'account', profileId: user.id, users: [user] };
-    await context.route('**/js/install-login.js', (route) =>
-      route.fulfill({
-        contentType: 'application/javascript',
-        body: 'window.HAK_INSTALL_LOGIN = ' + JSON.stringify({ id: 'native-e2e', state: seed }) + ';',
-      })
-    );
+    const context = await browser.newContext(); // tài khoản của app đã được ghi sẵn vào cơ sở dữ liệu thử (tools/native-fixture.cjs)
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
@@ -84,6 +65,25 @@ async function main() {
     await page.evaluate(() => HAK.Storage.whenReady());
     assert.equal(await page.evaluate(() => HAK.Storage.isSqlite()), true, 'Phải chạy trên SQLite của HAKDocs');
     await page.locator('#auPw').waitFor();
+
+    // 0. Trước đăng nhập: phiên khởi động chỉ đọc được khóa tối thiểu; dữ liệu nghiệp vụ và khóa tài khoản không ghi được.
+    assert.equal(await page.evaluate(() => HAK.Storage.bootstrapOnly), true);
+    const pre = await page.evaluate(async () => {
+      const out = {};
+      for (const [name, body, path] of [
+        ['archive', { table: 'archive_records' }, '/db/query'],
+        ['contracts', { table: 'contracts' }, '/db/query'],
+        ['writeAuth', { ops: [{ op: 'put', table: 'kv', row: { key: 'hak.auth.v1', val: '{}', updated_at: 1 } }] }, '/db/tx'],
+        ['writeOther', { ops: [{ op: 'put', table: 'kv', row: { key: 'hak.zzz.pre', val: '1', updated_at: 1 } }] }, '/db/tx'],
+        ['backup', { name: 'x' }, '/db/backup'],
+      ])
+        out[name] = await HAK.Storage.call(path, body).then(
+          () => 'allowed',
+          (e) => 'denied:' + e.status
+        );
+      return out;
+    });
+    for (const [name, result] of Object.entries(pre)) assert.equal(result, 'denied:403', 'Trước đăng nhập phải bị chặn: ' + name);
 
     // 1. Sai mật khẩu: không có phiên native.
     await page.fill('#auUser', USER);
@@ -98,8 +98,12 @@ async function main() {
     // 2. Đăng nhập đúng: phiên native đúng công ty, mọi yêu cầu dữ liệu mang phiên đó.
     await page.fill('#auPw', PASSWORD);
     await page.locator('#authForm button[type=submit]').click();
-    await enterApp(page);
-    await page.locator('#btnLogout').waitFor();
+    // Lần đăng nhập đầu: chọn công ty rồi app tải lại để đọc toàn bộ dữ liệu bằng phiên native.
+    await page.locator('#auCos button').first().click();
+    await page.locator('#btnLogout').waitFor({ timeout: 60000 });
+    await page.evaluate(() => HAK.Storage.whenReady());
+    assert.equal(await page.evaluate(() => HAK.Storage.bootstrapOnly), false);
+    assert.equal(await page.evaluate(() => HAK.Storage.nativeBoot), true);
     st = await nativeState(page);
     assert.equal(st.state, 'active');
     assert.equal(st.company, 'hak');

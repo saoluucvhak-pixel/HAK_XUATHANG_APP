@@ -117,6 +117,8 @@
     S.session = null;
     const j = await call('/db/session', { scope, user: user || '' }, { noSession: true });
     S.session = j.session;
+    // Bản cài đã có kho tài khoản native: phiên khởi động chỉ đọc được vài khóa tối thiểu để xác thực; dữ liệu nghiệp vụ cần đăng nhập native.
+    if (user === 'boot') S.bootstrapOnly = !!j.bootstrap;
     S.scope = scope;
     S.user = user || '';
     return j;
@@ -202,7 +204,26 @@
     S.status = st;
     if (st.active === 'sqlite') {
       try {
-        await openSession(null, 'boot');
+        // Đã đăng nhập native trong cửa sổ này (tải lại sau đăng nhập/đổi công ty): dùng lại phiên đó, không mở phiên khởi động.
+        let resumed = false;
+        try {
+          const saved = JSON.parse(root.sessionStorage.getItem('hak.native.v1') || 'null');
+          if (saved && /^native\.[0-9a-f]{64}$/.test(saved.session || '')) {
+            S.session = saved.session;
+            await call('/db/native/session');
+            S.bootstrapOnly = false;
+            S.nativeBoot = true;
+            resumed = true;
+          }
+        } catch (e) {
+          S.session = null;
+          try {
+            root.sessionStorage.removeItem('hak.native.v1');
+          } catch (e2) {
+            /* sessionStorage bị chặn */
+          }
+        }
+        if (!resumed) await openSession(null, 'boot');
         await hydrate();
         S.mode = 'sqlite';
         hint.set('sqlite');

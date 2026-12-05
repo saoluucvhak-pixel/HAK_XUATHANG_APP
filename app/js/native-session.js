@@ -6,7 +6,8 @@
   'use strict';
   const HAK = (root.HAK = root.HAK || {});
   const KEY = 'hak.native.v1';
-  const N = { state: 'off', company: null, companies: [], account: null };
+  const N = { state: 'off', company: null, companies: [], account: null, needsReload: false };
+  const pending = { username: null, password: null }; // chỉ trong RAM, xóa ngay sau khi dùng
   const S = () => HAK.Storage;
   const usable = () => !!(S() && S().isSqlite && S().isSqlite() && S().call);
   const read = () => {
@@ -51,6 +52,7 @@
         { username: String(username || ''), password: String(password || '') },
         { noSession: true }
       );
+      N.needsReload = !!S().bootstrapOnly;
       await closeLegacy();
       return adopt(j);
     } catch (e) {
@@ -59,6 +61,44 @@
       write(null);
       return N.state;
     }
+  }
+  const companyIds = () => ((HAK.Config && HAK.Config.data && HAK.Config.data.companies) || []).map((c) => c.id).filter(Boolean);
+  /** Ghi tạm thông tin vừa được màn hình đăng nhập chấp nhận (RAM); establish() dùng rồi xóa. */
+  function remember(username, password) {
+    pending.username = username;
+    pending.password = password;
+  }
+  /** Sau khi chọn công ty: đăng nhập native bằng thông tin đã nhớ (và chuyển tài khoản vào kho native lần đầu nếu là quản trị), rồi chuyển phiên sang công ty co. */
+  async function signIn() {
+    const { username, password } = pending;
+    pending.username = pending.password = null;
+    if (username && usable()) {
+      let st = await login(username, password);
+      if (st !== 'active' && N.reason === 'native-auth-unavailable' && !S().bootstrapOnly) {
+        // Chưa có kho native: quản trị đăng nhập đầu tiên chứng minh mật khẩu để HAKDocs tạo kho từ danh sách tài khoản hiện có.
+        try {
+          await S().call('/db/native/enroll', { username, password, companies: companyIds() }, { noSession: true });
+          st = await login(username, password);
+        } catch (e) {
+          N.reason = e && (e.code || e.status) ? String(e.code || e.status) : 'unknown';
+        }
+      }
+    }
+    return N.state;
+  }
+  async function establish(co) {
+    await signIn();
+    return activate(co);
+  }
+  /** Sau khi quản trị đổi danh sách tài khoản: HAKDocs dựng lại kho native, cấp lại phiên cho người gọi và thu hồi các phiên khác. */
+  async function syncAccounts() {
+    if (N.state !== 'active') return N.state;
+    try {
+      adopt(await S().call('/db/native/sync', {}));
+    } catch (e) {
+      N.syncError = e && (e.code || e.status) ? String(e.code || e.status) : 'unknown';
+    }
+    return N.state;
   }
   /** Khôi phục phiên native sau khi tải lại trang (đổi công ty / mở lại). 'none' = chưa từng có; 'ok' = còn hiệu lực; 'invalid' = đã bị thu hồi. */
   async function resume() {
@@ -98,5 +138,5 @@
       S().session = null;
     }
   }
-  HAK.NativeSession = Object.assign(N, { login, resume, activate, logout });
+  HAK.NativeSession = Object.assign(N, { login, resume, activate, logout, remember, signIn, establish, syncAccounts });
 })(typeof window !== 'undefined' ? window : globalThis);

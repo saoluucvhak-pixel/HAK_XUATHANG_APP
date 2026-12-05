@@ -99,8 +99,40 @@ class HAKDocs {
   }
  }
  /* ===== SQLite (HAKDB): cùng hợp đồng với tools/hakdb/server.cjs. Tệp dữ liệu nằm NGOÀI thư mục cài. ===== */
- class DbSession{public List<string> Scope;public string User;public DateTime Exp;}
+ class DbSession{public List<string> Scope;public string User;public DateTime Exp;public bool Bootstrap;public string Role;}
  static readonly Dictionary<string,DbSession> DbSessions=new Dictionary<string,DbSession>();
+ // Pre-login (bootstrap) sessions may use only the few kv keys the sign-in gate needs. Credentials are never writable here.
+ static readonly string[] BootstrapPrefixes=new[]{"hak.auth.","hak.license","hak.config.v1","hak.scope.","hak.design.","hak.theme","hak.workingYear","hak.backup.","hak.install","hak.expiry."};
+ static bool BootstrapKey(string key,bool write){
+  if(String.IsNullOrEmpty(key))return false;
+  if(write&&String.Equals(key,"hak.auth.v1",StringComparison.Ordinal))return false;
+  foreach(var prefix in BootstrapPrefixes)if(key.StartsWith(prefix,StringComparison.Ordinal))return true;
+  return false;
+ }
+ static string KvKeyOf(Dictionary<string,object> op){
+  var row=Get(op,"row",null) as Dictionary<string,object>;
+  if(row!=null)return Get(row,"key",null) as string;
+  var key=Get(op,"key",null);
+  var keyed=key as Dictionary<string,object>;
+  return keyed!=null?Get(keyed,"key",null) as string:key as string;
+ }
+ // True when the write must be refused: bootstrap sessions are limited to allow-listed kv keys;
+ // changing the account record (hak.auth.v1) needs a native administrator.
+ static bool TxForbidden(DbSession ses,object opsObj){
+  var ops=opsObj as System.Collections.IList;
+  if(ops==null)return false;
+  bool admin=ses.Role!=null&&NativeCan(new NativePrincipal(new NativeAccount{Role=ses.Role}),"users.manage");
+  foreach(var o in ops){
+   var op=o as Dictionary<string,object>;
+   if(op==null)return true;
+   bool kv=String.Equals(Get(op,"table","") as string,"kv",StringComparison.Ordinal);
+   string kind=Get(op,"op","") as string;
+   if(ses.Bootstrap){
+    if(!kv||(kind!="put"&&kind!="del")||!BootstrapKey(KvKeyOf(op),true))return true;
+   }else if(ses.Role!=null&&kv&&!admin&&(kind=="clear"||String.Equals(KvKeyOf(op),"hak.auth.v1",StringComparison.Ordinal)))return true;
+  }
+  return false;
+ }
  static string NewDbSessionId(){var bytes=new byte[32];using(var rng=System.Security.Cryptography.RandomNumberGenerator.Create())rng.GetBytes(bytes);return BitConverter.ToString(bytes).Replace("-","").ToLowerInvariant();}
  static void PruneDbSessions(DateTime now){foreach(var id in DbSessions.Where(kv=>kv.Value.Exp<=now).Select(kv=>kv.Key).ToArray())DbSessions.Remove(id);}
  static HakDb dbInstance=null;static readonly object dbLock=new object();
@@ -765,15 +797,15 @@ class HAKDocs {
    var full=Path.GetFullPath(dir);
    var temp=Path.GetFullPath(Path.GetTempPath()).TrimEnd('\\')+"\\";
    if(!full.StartsWith(temp,StringComparison.OrdinalIgnoreCase)||!Path.GetFileName(full).StartsWith("hak-native-fx-",StringComparison.Ordinal))return 2;
-   if(Directory.Exists(full)&&Directory.EnumerateFileSystemEntries(full).Any())return 2;
+   if(File.Exists(Path.Combine(full,"native-credentials.bin")))return 2; // refuse to overwrite an existing native store
    Directory.CreateDirectory(full);
    const string secret="synthetic-fixture-secret-1",salt="fixture-salt-hak-1";
    string hash;
    using(var kdf=new Rfc2898DeriveBytes(secret,Encoding.UTF8.GetBytes(salt),210000,HashAlgorithmName.SHA256))hash=PasswordHex(kdf.GetBytes(32));
    Func<string,string,string[],NativeAccount> make=(name,role,companies)=>new NativeAccount{Id="fx-"+name,Username=name,Role=role,Salt=salt,Hash=hash,Alg="p2",Iter=210000,Companies=new List<string>(companies)};
-   var users=new List<NativeAccount>{make("qa_admin","admin",new[]{"hak","dh"}),make("qa_viewer","view",new[]{"hak"}),make("qa_entry","entry",new[]{"dh"})};
+   var users=new List<NativeAccount>{make("qa_install","admin",new[]{"hak","dh"}),make("qa_admin","admin",new[]{"hak","dh"}),make("qa_viewer","view",new[]{"hak"}),make("qa_entry","entry",new[]{"dh"})};
    var file=Path.Combine(full,"native-credentials.bin");
-   CreateCredentialStore(file,new CredentialSnapshot{Version=1,PrimaryId="fx-qa_admin",Users=users});
+   CreateCredentialStore(file,new CredentialSnapshot{Version=1,PrimaryId="fx-qa_install",Users=users});
    new PersistentLoginThrottle(file+".lockout").Enroll();
    return 0;
   }catch(Exception){return 1;}
@@ -876,7 +908,7 @@ class HAKDocs {
     var body=new byte[length];int count=0;while(count<length){int n=await stream.ReadAsync(body,count,length-count);if(n==0)throw new HakDbException("bad-request","Yêu cầu không đầy đủ");count+=n;}
     Dictionary<string,object> data;try{data=Json.Deserialize<Dictionary<string,object>>(Encoding.UTF8.GetString(body));}catch{throw new HakDbException("bad-request","JSON không hợp lệ");}
     if(data==null)throw new HakDbException("bad-request","JSON phải là đối tượng.");
-    if(path=="/db/session"){var id=NewDbSessionId();List<string> scope=null;object sc=Get(data,"scope",null);if(sc!=null){scope=new List<string>();var arr=sc as System.Collections.IList;if(arr==null)throw new HakDbException("bad-request","Phạm vi công ty phải là danh sách.");foreach(var x in arr){var company=x as string;if(String.IsNullOrWhiteSpace(company))throw new HakDbException("bad-request","Mã công ty trong phạm vi không hợp lệ.");if(!scope.Contains(company))scope.Add(company);}}lock(DbSessions){PruneDbSessions(DateTime.UtcNow);DbSessions[id]=new DbSession{Scope=scope,User=Convert.ToString(Get(data,"user","")),Exp=DateTime.UtcNow.AddHours(8)};}resp=new Dictionary<string,object>{{"session",id},{"scope",scope}};}
+    if(path=="/db/session"){var id=NewDbSessionId();List<string> scope=null;object sc=Get(data,"scope",null);if(sc!=null){scope=new List<string>();var arr=sc as System.Collections.IList;if(arr==null)throw new HakDbException("bad-request","Phạm vi công ty phải là danh sách.");foreach(var x in arr){var company=x as string;if(String.IsNullOrWhiteSpace(company))throw new HakDbException("bad-request","Mã công ty trong phạm vi không hợp lệ.");if(!scope.Contains(company))scope.Add(company);}}bool bootstrap=NativeAccounts.Value.Enrolled();if(bootstrap)scope=new List<string>(); /* ignore any client scope */ lock(DbSessions){PruneDbSessions(DateTime.UtcNow);DbSessions[id]=new DbSession{Scope=scope,User=Convert.ToString(Get(data,"user","")),Exp=DateTime.UtcNow.AddHours(8),Bootstrap=bootstrap};}resp=new Dictionary<string,object>{{"session",id},{"scope",scope},{"bootstrap",bootstrap}};}
     else if(path=="/db/session/close"){string sid=headers.ContainsKey("X-HAK-Session")?headers["X-HAK-Session"]:"";lock(DbSessions)DbSessions.Remove(sid);resp=new{ok=true};}
     else{
      DbSession ses=null;string sk=headers.ContainsKey("X-HAK-Session")?headers["X-HAK-Session"]:"";
@@ -886,8 +918,12 @@ class HAKDocs {
      if(ses==null){if(resp==null){code=401;resp=DbErr("no-session","Chưa đăng nhập hoặc phiên đã hết hạn",null);}}
      else if(path!="/db/tx"&&path!="/db/query"&&path!="/db/check"&&path!="/db/activate"&&path!="/db/deactivate"&&path!="/db/reset"&&path!="/db/backup"){code=404;resp=DbErr("bad-request","Không có điểm cuối "+path,null);}
      else{
+     if(ses.Bootstrap&&path!="/db/check"&&path!="/db/query"&&path!="/db/tx")throw new HakDbException("scope","Cần đăng nhập để dùng dữ liệu nghiệp vụ.");
+     if(ses.Bootstrap&&path=="/db/query"&&!String.Equals(Get(data,"table","") as string,"kv",StringComparison.Ordinal))throw new HakDbException("scope","Cần đăng nhập để đọc dữ liệu nghiệp vụ.");
+     if(path=="/db/tx"&&TxForbidden(ses,Get(data,"ops",null)))throw new HakDbException("scope","Thao tác ghi này cần quyền cao hơn hoặc phải đăng nhập.");
      var db=GetDb();
-     if(path=="/db/tx")resp=new Dictionary<string,object>{{"results",db.Tx(Get(data,"ops",null),ses.Scope)}};
+     if(ses.Bootstrap&&path=="/db/query"){var kvRows=db.Query(data,ses.Scope);var kept=new List<Dictionary<string,object>>();foreach(var r in (List<Dictionary<string,object>>)kvRows["rows"])if(BootstrapKey(Convert.ToString(r.ContainsKey("key")?r["key"]:null),false))kept.Add(r);kvRows["rows"]=kept;if(kvRows.ContainsKey("total"))kvRows["total"]=(long)kept.Count;resp=kvRows;}
+     else if(path=="/db/tx")resp=new Dictionary<string,object>{{"results",db.Tx(Get(data,"ops",null),ses.Scope)}};
      else if(path=="/db/query")resp=db.Query(data,ses.Scope);
      else if(path=="/db/check")resp=db.Check();
      else if(path=="/db/activate"||path=="/db/deactivate"||path=="/db/reset"){if(ses.Scope!=null)throw new HakDbException("scope","Chỉ tài khoản toàn quyền được đổi nguồn dữ liệu");resp=path=="/db/activate"?db.Activate(Get(data,"expected",null) as Dictionary<string,object>):path=="/db/deactivate"?db.Deactivate():db.Reset();}
@@ -903,10 +939,10 @@ class HAKDocs {
   ()=>new NativeAccountRoutes(Path.Combine(DataDir,"native-credentials.bin")));
  static async Task HandleNativeAccount(Stream stream,string method,string path,Dictionary<string,string> headers,bool cors){
   Dictionary<string,object> request=null;
-  bool hasBody=method=="POST"&&(path=="/db/native/login"||path=="/db/native/switch"||path=="/db/native/query"||path=="/db/native/tx");
+  bool hasBody=method=="POST"&&(path=="/db/native/login"||path=="/db/native/enroll"||path=="/db/native/switch"||path=="/db/native/query"||path=="/db/native/tx");
   if(hasBody){
    int length;string count;
-   int limit=path=="/db/native/tx"?8*1024*1024:path=="/db/native/query"?1024*1024:4096;
+   int limit=path=="/db/native/tx"?8*1024*1024:path=="/db/native/query"?1024*1024:path=="/db/native/enroll"?65536:4096;
    if(!headers.TryGetValue("Content-Length",out count)||!Int32.TryParse(count,out length)||length<1||length>limit){
     await Reply(stream,400,DbErr("bad-request","Yêu cầu không hợp lệ.",null),cors);return;
    }
@@ -928,6 +964,10 @@ class HAKDocs {
   if(path=="/db/native/query"||path=="/db/native/tx"){
    if(method!="POST"){code=405;response=DbErr("method","Phương thức không hỗ trợ.",null);}
    else response=NativeAccounts.Value.Owned(path=="/db/native/query"?"query":"tx",token,request,GetDb,out code);
+  }else if(path=="/db/native/enroll"||path=="/db/native/sync"){
+   if(method!="POST"){code=405;response=DbErr("method","Phương thức không hỗ trợ.",null);}
+   else if(path=="/db/native/enroll")response=NativeAccounts.Value.Enroll(request,GetDb,Path.Combine(DataDir,"hak.db"),out code);
+   else response=NativeAccounts.Value.Sync(token,GetDb,out code);
   }else response=NativeAccounts.Value.Dispatch(method,path,token,request,out code);
   await Reply(stream,code,response,cors);
  }
@@ -1087,6 +1127,18 @@ class HAKDocs {
    return snapshot;
   }finally{Array.Clear(raw,0,raw.Length);}
  }
+ internal static void ReplaceCredentialStore(string file,CredentialSnapshot snapshot){
+  if(snapshot==null||snapshot.Version!=1||!ValidNativeAccounts(snapshot.Users,snapshot.PrimaryId))throw new InvalidDataException("Cau truc tai khoan khong hop le.");
+  byte[] raw=Encoding.UTF8.GetBytes(new JavaScriptSerializer().Serialize(snapshot));
+  try{
+   var encrypted=System.Security.Cryptography.ProtectedData.Protect(raw,CredentialEntropy,System.Security.Cryptography.DataProtectionScope.CurrentUser);
+   var temp=file+"."+Guid.NewGuid().ToString("N")+".tmp";
+   try{
+    using(var stream=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){stream.Write(encrypted,0,encrypted.Length);stream.Flush(true);}
+    File.Replace(temp,file,null); // atomic: readers see the old or the new store, never a partial one
+   }finally{if(File.Exists(temp))File.Delete(temp);}
+  }finally{Array.Clear(raw,0,raw.Length);}
+ }
  internal static void CreateCredentialStore(string file,CredentialSnapshot snapshot){
   if(snapshot==null||snapshot.Version!=1||!ValidNativeAccounts(snapshot.Users,snapshot.PrimaryId))throw new InvalidDataException("Cau truc tai khoan khong hop le.");
   byte[] raw=Encoding.UTF8.GetBytes(new JavaScriptSerializer().Serialize(snapshot));
@@ -1104,6 +1156,7 @@ class HAKDocs {
  internal sealed class NativePrincipal {
   internal readonly string Id,Username,Role,CredentialRevision;
   internal readonly List<string> Companies;
+  internal bool Primary;
   internal NativePrincipal(NativeAccount a,string revision=null){Id=a.Id;Username=a.Username;Role=a.Role;CredentialRevision=revision;Companies=a.Companies==null?null:new List<string>(a.Companies);}
  }
  // Persistent throttle for the isolated native login core. A durable state is
@@ -1198,7 +1251,7 @@ class HAKDocs {
      return false;
     }
     if(!VerifyPasswordRecord(secret,account.Salt,account.Hash,account.Alg,account.Iter))return false;
-    principal=new NativePrincipal(account,revision);return true;
+    principal=new NativePrincipal(account,revision);principal.Primary=String.Equals(account.Id,snapshot.PrimaryId,StringComparison.Ordinal);return true;
    },out blocked);
    return ok?principal:null;
   }
@@ -1222,6 +1275,117 @@ class HAKDocs {
    }
    sessions.Close(id);return false;
   }
+  internal bool Enrolled(){return File.Exists(file);}
+  static readonly object EnrollGate=new object();
+  static int enrollFailures;static DateTime enrollBlockedUntil=DateTime.MinValue;
+  static string JsText(Dictionary<string,object> d,string k){return Get(d,k,null) as string;}
+  static Dictionary<string,object> KvJson(HakDb db,string key){
+   var rows=(List<Dictionary<string,object>>)db.Query(new Dictionary<string,object>{{"table","kv"},{"where",new Dictionary<string,object>{{"key",key}}}},null)["rows"];
+   if(rows.Count!=1)return null;
+   try{return new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(Convert.ToString(rows[0]["val"]));}catch(Exception e){if(e is ArgumentException||e is InvalidOperationException)return null;throw;}
+  }
+  // Maps the application's account record to native accounts. Never raises a role; users that cannot be mapped are reported.
+  static List<NativeAccount> MapJsAccounts(Dictionary<string,object> auth,List<string> companies,out int blocked){
+   blocked=0;
+   var list=new List<NativeAccount>();
+   var users=auth==null?null:Get(auth,"users",null) as System.Collections.IList;
+   if(users==null)return null;
+   foreach(var item in users){
+    var u=item as Dictionary<string,object>;
+    if(u==null){blocked++;continue;}
+    bool disabled=Get(u,"disabled",false) is bool&&(bool)Get(u,"disabled",false);
+    var role=u.ContainsKey("role")?JsText(u,"role"):"admin"; // same default as HAK.Permissions.roleOf
+    var name=(JsText(u,"username")??"").Trim().ToLowerInvariant();
+    int iter=0;object it=Get(u,"iter",null);if(it!=null)try{iter=Convert.ToInt32(it);}catch(Exception){iter=-1;}
+    var a=new NativeAccount{Id=JsText(u,"id"),Username=name,Role=role,Salt=JsText(u,"salt"),Hash=JsText(u,"hash"),Alg=JsText(u,"alg"),Iter=iter,Disabled=disabled,Companies=new List<string>(companies)};
+    list.Add(a);
+   }
+   return list;
+  }
+  static bool PlausibleAccount(NativeAccount a){
+   if(a==null||String.IsNullOrWhiteSpace(a.Id)||a.Id.Length>128)return false;
+   if(a.Username==null||!System.Text.RegularExpressions.Regex.IsMatch(a.Username,@"^[a-z0-9._-]{2,32}\z"))return false;
+   if(a.Role!="admin"&&a.Role!="entry"&&a.Role!="view")return false;
+   if(a.Salt==null||a.Salt.Length<8||a.Salt.Length>256||a.Hash==null||!System.Text.RegularExpressions.Regex.IsMatch(a.Hash,@"^[0-9a-f]{64}\z"))return false;
+   return a.Alg=="p2"?a.Iter==210000:String.IsNullOrEmpty(a.Alg)&&a.Iter==0;
+  }
+  List<string> EnrollCompanies(Dictionary<string,object> auth,Dictionary<string,object> data){
+   var station=Get(auth,"station",null) as Dictionary<string,object>;
+   var source=station!=null?Get(station,"cos",null) as System.Collections.IList:null;
+   if(source==null||source.Count==0)source=Get(data,"companies",null) as System.Collections.IList;
+   var result=new List<string>();
+   if(source==null)return result;
+   foreach(var c in source){var id=c as string;if(!String.IsNullOrWhiteSpace(id)&&id==id.Trim()&&id.Length<=64&&!result.Contains(id))result.Add(id);if(result.Count>100)break;}
+   return result;
+  }
+  // One-time creation of the native store from the application's accounts. The caller must prove the password of an active administrator.
+  internal object Enroll(Dictionary<string,object> data,Func<HakDb> openDb,string dbFile,out int code){
+   var user=data==null?null:Get(data,"username",null) as string;
+   var password=data==null?null:Get(data,"password",null) as string;
+   if(data==null||String.IsNullOrWhiteSpace(user)||user.Length>64||String.IsNullOrEmpty(password)||password.Length>256){code=400;return DbErr("bad-request","Yêu cầu không hợp lệ.",null);}
+   lock(EnrollGate){
+    if(enrollBlockedUntil>DateTime.UtcNow){code=429;return DbErr("rate","Thử lại sau ít giây.",null);}
+    if(File.Exists(file)){code=409;return DbErr("conflict","Kho tài khoản native đã được thiết lập.",null);}
+    if(!File.Exists(dbFile)){code=422;return DbErr("no-accounts","Chưa có tài khoản để chuyển sang kho native.",null);}
+    var auth=KvJson(openDb(),"hak.auth.v1");
+    if(auth==null||!Object.Equals(Get(auth,"v",null),2)||!String.Equals(JsText(auth,"mode"),"account",StringComparison.Ordinal)){code=422;return DbErr("no-accounts","Chưa có tài khoản để chuyển sang kho native.",null);}
+    var companies=EnrollCompanies(auth,data);
+    if(companies.Count==0){code=422;return DbErr("no-companies","Chưa có danh sách công ty cho tài khoản.",null);}
+    int blocked;var mapped=MapJsAccounts(auth,companies,out blocked);
+    if(mapped==null||mapped.Count==0){code=422;return DbErr("no-accounts","Chưa có tài khoản để chuyển sang kho native.",null);}
+    var active=new List<NativeAccount>();
+    foreach(var a in mapped){
+     if(a.Disabled){a.Companies=new List<string>(companies);if(PlausibleAccount(a))active.Add(a);continue;}
+     if(!PlausibleAccount(a)){code=422;return DbErr("migrate-incompatible","Có tài khoản chưa chuyển được sang kho native (tên đăng nhập, vai trò hoặc mật khẩu cũ). Dữ liệu được giữ nguyên.",null);}
+     active.Add(a);
+    }
+    var caller=active.FirstOrDefault(a=>a.Username==user.Trim().ToLowerInvariant()&&!a.Disabled&&a.Role=="admin");
+    if(caller==null||!VerifyPasswordRecord(password,caller.Salt,caller.Hash,caller.Alg,caller.Iter)){
+     if(++enrollFailures>=5){enrollFailures=0;enrollBlockedUntil=DateTime.UtcNow.AddSeconds(30);}
+     code=401;return Deny(out code);
+    }
+    enrollFailures=0;
+    // The lockout state goes first and may already exist from an interrupted run; the store is created last (create-only, atomic),
+    // so an interruption never leaves a store without its lockout state.
+    try{new PersistentLoginThrottle(file+".lockout").Enroll();}catch(IOException){}
+    try{CreateCredentialStore(file,new CredentialSnapshot{Version=1,PrimaryId=caller.Id,Users=active});}
+    catch(IOException){code=409;return DbErr("conflict","Kho tài khoản native đã được thiết lập.",null);}
+    code=200;return new Dictionary<string,object>{{"ok",true},{"accounts",active.Count}};
+   }
+  }
+  // Rebuilds the native store from the application's account record. Only a native administrator may call it;
+  // every other session is revoked and the caller receives a fresh session.
+  internal object Sync(string token,Func<HakDb> openDb,out int code){
+   if(String.IsNullOrEmpty(token)||!token.StartsWith(Prefix,StringComparison.Ordinal)||token.Length!=Prefix.Length+64)return Deny(out code);
+   string id=token.Substring(Prefix.Length);
+   var account=sessions.Resolve(id);
+   if(account==null||!StillValid(id,account))return Deny(out code);
+   var context=sessions.ContextOf(id);
+   if(context==null||!NativeCan(account,"users.manage")){code=403;return DbErr("scope","Chỉ quản trị mới đồng bộ tài khoản.",null);}
+   lock(EnrollGate){
+    var auth=KvJson(openDb(),"hak.auth.v1");
+    string revision;var current=ReadCredentialStore(file,out revision);
+    if(auth==null||!String.Equals(JsText(auth,"mode"),"account",StringComparison.Ordinal)){code=422;return DbErr("no-accounts","Không đọc được danh sách tài khoản.",null);}
+    var companies=account.Companies!=null?new List<string>(account.Companies):new List<string>();
+    var station=Get(auth,"station",null) as Dictionary<string,object>;
+    var stationCos=station!=null?Get(station,"cos",null) as System.Collections.IList:null;
+    if(stationCos!=null&&stationCos.Count>0)companies=EnrollCompanies(auth,new Dictionary<string,object>());
+    int blocked;var mapped=MapJsAccounts(auth,companies,out blocked);
+    if(mapped==null||mapped.Count==0||mapped.Any(a=>!PlausibleAccount(a))){code=422;return DbErr("migrate-incompatible","Có tài khoản chưa chuyển được sang kho native; kho cũ được giữ nguyên.",null);}
+    // never widen a company list or raise a role beyond the JS record; keep an existing account's list when it is narrower
+    foreach(var a in mapped){var old=current.Users.FirstOrDefault(x=>x.Id==a.Id);if(old!=null&&old.Companies!=null&&old.Companies.Count>0)a.Companies=old.Companies.Where(c=>companies.Contains(c)).ToList();}
+    var snapshot=new CredentialSnapshot{Version=1,PrimaryId=current.PrimaryId,Users=mapped};
+    if(!ValidNativeAccounts(snapshot.Users,snapshot.PrimaryId)){code=409;return DbErr("last-admin","Danh sách tài khoản sẽ làm mất quản trị chính; kho cũ được giữ nguyên.",null);}
+    var me=mapped.FirstOrDefault(a=>a.Id==account.Id&&!a.Disabled&&a.Role=="admin");
+    if(me==null){code=409;return DbErr("last-admin","Tài khoản đang đăng nhập không còn là quản trị; kho cũ được giữ nguyên.",null);}
+    ReplaceCredentialStore(file,snapshot);
+    string newRevision;ReadCredentialStore(file,out newRevision);
+    sessions.Clear();
+    var refreshed=new NativePrincipal(me,newRevision);refreshed.Primary=account.Primary;
+    var newContext=new NativeCompanyContext(refreshed.Companies!=null&&refreshed.Companies.Count>0?refreshed.Companies:new List<string>{context.Active},context.Active);
+    code=200;return Result(Prefix+sessions.IssueOwned(refreshed,newContext),refreshed,newContext);
+   }
+  }
   static int OwnedCode(HakDbException e){return e.Code=="conflict"||e.Code=="fk"||e.Code=="unique"?409:e.Code=="scope"?403:e.Code=="bad-request"?400:500;}
   // Maps a native session onto the legacy data endpoints. Reads span the companies the account
   // may use; writes are limited to the active company. Role permissions are enforced here.
@@ -1237,7 +1401,9 @@ class HAKDocs {
    string permission=write?"biz.write":path=="/db/backup"?"backup.run":"report.read";
    if(!NativeCan(account,permission)){code=403;err=DbErr("scope","Vai trò của tài khoản không cho phép thao tác này.",null);return null;}
    code=200;
-   return new DbSession{Scope=write?new List<string>{context.Active}:context.ReadScope(true),User=account.Username,Exp=DateTime.UtcNow.AddMinutes(1)};
+   // Install administrator (primary) is the only native account with all-company scope (B4); everyone else stays inside the account's companies.
+   List<string> scope=account.Primary?null:write?new List<string>{context.Active}:context.ReadScope(true);
+   return new DbSession{Scope=scope,User=account.Username,Role=account.Role,Exp=DateTime.UtcNow.AddMinutes(1)};
   }
   // Data access of a native session. Ownership comes only from the session's trusted context.
   internal object Owned(string kind,string token,Dictionary<string,object> data,Func<HakDb> openDb,out int code){
@@ -1370,6 +1536,7 @@ class HAKDocs {
     sessions.Add(id,new Entry{Principal=principal,Context=context,Expires=now+Lifetime});return id;
    }
   }
+  internal void Clear(){lock(gate)sessions.Clear();}
   internal NativeCompanyContext ContextOf(string id){
    if(String.IsNullOrEmpty(id))return null;
    lock(gate){Prune(elapsed());Entry e;return sessions.TryGetValue(id,out e)?e.Context:null;}

@@ -155,6 +155,7 @@
       if (JSON.stringify(rawData()) !== JSON.stringify(expected)) throw new Error('Cài đặt đăng nhập đã thay đổi. Hãy tải lại ứng dụng.');
       if (HAK.Store.set(KEY, next) === false) throw new Error('Không lưu được cấu hình đăng nhập.');
     }
+    await HAK.NativeSession?.syncAccounts?.(); // kho tài khoản native theo kịp thay đổi tài khoản (chỉ quản trị đồng bộ được)
   }
 
   /** Dữ liệu đăng nhập mới. Chế độ tài khoản giữ các tài khoản khác (thay đúng tài khoản `account` tại chỗ); về một người thì
@@ -493,6 +494,7 @@
       if (!name || name.length > 80) throw new Error('Nhập họ tên từ 1 đến 80 ký tự.');
       if (!/^[a-z0-9._-]{2,32}$/.test(username)) throw new Error('Tên đăng nhập 2–32 ký tự, gồm chữ không dấu, số hoặc dấu . _ -.');
       const password = newPassword(form);
+      HAK.NativeSession?.remember?.(username, password);
       const account = { id: (expected && expected.profileId) || 'u' + newStamp(), username, name, stamp: newStamp() };
       await setPassword(account, password);
       const next = modeData(expected || {}, 'account', account);
@@ -592,7 +594,7 @@
         rejected('Sai tên đăng nhập hoặc mật khẩu.', who);
       }
       clearAttempts(who);
-      await HAK.NativeSession?.login?.(normUser($('#auUser').value), password);
+      HAK.NativeSession?.remember?.(normUser($('#auUser').value), password);
       if (!legacyLogin(old)) return login(account);
       const next = migratedAccount(account);
       if (isLegacy(next) && subtleHas()) await setPassword(next, password);
@@ -766,10 +768,16 @@
     curCo = co;
     rememberCompany(co);
     try {
-      await HAK.NativeSession?.activate?.(co);
+      await HAK.NativeSession?.establish?.(co);
     } catch (e) {
       // Công ty không được cấp trong kho native: không vào app bằng phiên cũ.
       return logout();
+    }
+    if (HAK.NativeSession?.needsReload) {
+      // Đăng nhập native lần đầu trong cửa sổ này: nạp lại để toàn bộ dữ liệu được đọc bằng phiên native, không bằng phiên khởi động.
+      HAK.NativeSession.needsReload = false;
+      reload();
+      return new Promise(() => {});
     }
     hideGate();
     paintIdentity();
@@ -781,9 +789,10 @@
     }
   }
 
-  function login(account) {
+  async function login(account) {
     cur = account;
     loggedIn = true;
+    await HAK.NativeSession?.signIn?.(); // chọn công ty theo danh sách công ty của phiên native
     const allowed = allowedCos();
     if (allowed.length > 1) screenCompany(false);
     else enter(allowed[0] || '');
@@ -914,7 +923,9 @@
     if (account && session && session.uid === account.id && session.stamp === account.stamp) {
       const nativeResume = await HAK.NativeSession?.resume?.(); // trước allowedCos(): danh sách công ty theo phiên native
       const allowed = allowedCos();
-      if ((allowed.includes(session.co) || !allowed.length) && nativeResume !== 'invalid') {
+      // Đã có kho native: không có phiên native hợp lệ thì phải đăng nhập lại (không quay về phiên khởi động).
+      const nativeOk = nativeResume === 'ok' || (nativeResume === 'none' && !HAK.Storage?.bootstrapOnly);
+      if ((allowed.includes(session.co) || !allowed.length) && nativeOk) {
         cur = account;
         loggedIn = true;
         return enter(allowed.includes(session.co) ? session.co : '');
