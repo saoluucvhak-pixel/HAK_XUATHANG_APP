@@ -266,8 +266,8 @@ jobs:
             return Invoke-WebRequest @a
           }
           function Expect($res, $code, $what) {
-            if ([int]$res.StatusCode -ne $code) { throw "$what: cần $code nhưng nhận $($res.StatusCode) $($res.Content)" }
-            Write-Host "ĐẠT: $what ($code)"
+            if ([int]$res.StatusCode -ne $code) { throw "${what}: cần $code nhưng nhận $($res.StatusCode) $($res.Content)" }
+            Write-Host "ĐẠT: ${what} ($code)"
           }
           function Rows($session, $table) {
             $r = Call 'POST' '/db/native/query' @{ table = $table; count = $true; cols = @('id', 'company_id') } $session
