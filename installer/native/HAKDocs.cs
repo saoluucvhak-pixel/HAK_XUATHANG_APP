@@ -105,7 +105,7 @@ class HAKDocs {
  static void PruneDbSessions(DateTime now){foreach(var id in DbSessions.Where(kv=>kv.Value.Exp<=now).Select(kv=>kv.Key).ToArray())DbSessions.Remove(id);}
  static HakDb dbInstance=null;static readonly object dbLock=new object();
  static string DataDir{get{var e=Environment.GetEnvironmentVariable("HAK_DATA_DIR");return String.IsNullOrWhiteSpace(e)?Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"HAK_XUATHANG","data"):e;}}
- static HakDb GetDb(){lock(dbLock){if(dbInstance!=null)return dbInstance;string schema;using(var rs=Assembly.GetExecutingAssembly().GetManifestResourceStream("hak.schema.v1.sql"))using(var rd=new StreamReader(rs,Encoding.UTF8))schema=rd.ReadToEnd();var dbPath=Path.Combine(DataDir,"hak.db");var binding=Path.Combine(DataDir,"hak.db.identity");string expected=File.Exists(binding)?File.ReadAllText(binding,Encoding.UTF8).Trim():null;Guid parsed;if(expected!=null&&!Guid.TryParseExact(expected,"D",out parsed))throw new HakDbException("io","Tệp định danh DB không hợp lệ; cần kiểm tra dữ liệu.");var opened=HakDb.Open(dbPath,schema,expected);try{if(expected==null){var id=opened.Meta("database_id");if(!Guid.TryParseExact(id,"D",out parsed))throw new HakDbException("io","Danh tính DB không hợp lệ.");var temp=binding+"."+Guid.NewGuid().ToString("N")+".tmp";try{File.WriteAllText(temp,id,new UTF8Encoding(false));File.Move(temp,binding);}finally{if(File.Exists(temp))File.Delete(temp);}}dbInstance=opened;}catch{opened.Dispose();throw;}/* CHỈ để CI / thử nghiệm: kích hoạt SQLite khi có HAK_DB_ACTIVATE=1 VÀ thư mục dữ liệu thử HAK_DATA_DIR; bản dùng thật không bao giờ tự kích hoạt (phải qua di trú có đối chiếu). */if(Environment.GetEnvironmentVariable("HAK_DB_ACTIVATE")=="1"&&!String.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("HAK_DATA_DIR"))&&dbInstance.Meta("active_backend")==null)dbInstance.SetMeta("active_backend","sqlite");return dbInstance;}}
+ static HakDb GetDb(){lock(dbLock){if(dbInstance!=null)return dbInstance;RecoverInterruptedSqliteRestores(DataDir);string schema;using(var rs=Assembly.GetExecutingAssembly().GetManifestResourceStream("hak.schema.v1.sql"))using(var rd=new StreamReader(rs,Encoding.UTF8))schema=rd.ReadToEnd();var dbPath=Path.Combine(DataDir,"hak.db");var binding=Path.Combine(DataDir,"hak.db.identity");string expected=File.Exists(binding)?File.ReadAllText(binding,Encoding.UTF8).Trim():null;Guid parsed;if(expected!=null&&!Guid.TryParseExact(expected,"D",out parsed))throw new HakDbException("io","Tệp định danh DB không hợp lệ; cần kiểm tra dữ liệu.");var opened=HakDb.Open(dbPath,schema,expected);try{if(expected==null){var id=opened.Meta("database_id");if(!Guid.TryParseExact(id,"D",out parsed))throw new HakDbException("io","Danh tính DB không hợp lệ.");var temp=binding+"."+Guid.NewGuid().ToString("N")+".tmp";try{File.WriteAllText(temp,id,new UTF8Encoding(false));File.Move(temp,binding);}finally{if(File.Exists(temp))File.Delete(temp);}}dbInstance=opened;}catch{opened.Dispose();throw;}/* CHỈ để CI / thử nghiệm: kích hoạt SQLite khi có HAK_DB_ACTIVATE=1 VÀ thư mục dữ liệu thử HAK_DATA_DIR; bản dùng thật không bao giờ tự kích hoạt (phải qua di trú có đối chiếu). */if(Environment.GetEnvironmentVariable("HAK_DB_ACTIVATE")=="1"&&!String.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("HAK_DATA_DIR"))&&dbInstance.Meta("active_backend")==null)dbInstance.SetMeta("active_backend","sqlite");return dbInstance;}}
  static Dictionary<string,object> DbErr(string code,string message,Dictionary<string,object> extra){var e=new Dictionary<string,object>{{"code",code},{"message",message}};if(extra!=null)foreach(var kv in extra)e[kv.Key]=kv.Value;return new Dictionary<string,object>{{"error",e}};}
  static string SafeBackupName(string raw){var n=System.Text.RegularExpressions.Regex.Replace(String.IsNullOrEmpty(raw)?"hak-"+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss"):raw,"[^A-Za-z0-9._-]","_");n=System.Text.RegularExpressions.Regex.Replace(n,@"\.{2,}","_").TrimStart('.');if(n.Length>80)n=n.Substring(0,80);if(n.Length==0)n="backup";return n.EndsWith(".db")?n:n+".db";}
  /* Sao lưu vào THƯ MỤC NGƯỜI DÙNG CHỌN — cùng hợp đồng với tools/hakdb/server.cjs (backupToDir): dir tuyệt đối, không có "..", tên HAK_SQLite_<yyyymmdd-HHMMSS>.db, kiểm integrity_check bản vừa ghi, xoay vòng chỉ xóa tệp đúng mẫu đó. (C# 5: không dùng cú pháp mới.) */
@@ -279,6 +279,115 @@ class HAKDocs {
   return targetBytes.SequenceEqual(File.ReadAllBytes(target))&&originalSource.SequenceEqual(File.ReadAllBytes(source))&&
    originalProof.SequenceEqual(File.ReadAllBytes(RotationProofPath(source)))&&originalBinding.SequenceEqual(File.ReadAllBytes(target+".identity"))&&
    !new[]{"-wal","-shm","-journal"}.Any(suffix=>File.Exists(target+suffix));
+ }
+
+ // Synthetic SQLite only. Exercises cutover, post-check, rollback, injected faults, crash
+ // recovery and refusal while the database or the operation lock is held.
+ static bool SqliteRestoreCutoverSelfTest(){
+  string dir=Path.Combine(Path.GetTempPath(),"hak-cutover-"+Guid.NewGuid().ToString("N"));
+  Directory.CreateDirectory(dir);
+  RestoreFault=null;
+  try{
+   var data=Path.Combine(dir,"data");var backups=Path.Combine(dir,"backups");
+   Directory.CreateDirectory(data);Directory.CreateDirectory(backups);
+   var target=Path.Combine(data,"hak.db");
+   var source=Path.Combine(backups,"HAK_SQLite_20260105-000000.db");
+   var staging=Path.Combine(data,"restore-staging");
+   string dbid;
+   Func<string,Dictionary<string,object>> put=rid=>new Dictionary<string,object>{{"op","put"},{"table","archive_records"},{"row",new Dictionary<string,object>{{"id",rid},{"company_id","A"},{"meta","{}"}}}};
+   using(var work=HakDb.Open(Path.Combine(dir,"work.db"),SchemaSqlText())){
+    dbid=work.Meta("database_id");
+    work.Tx(new object[]{put("r1")},null);
+    work.Backup(target);
+    File.WriteAllText(target+".identity",dbid);
+    work.Tx(new object[]{put("r2"),put("r3")},null);
+    WriteRotationProof(source,work.Backup(source));
+   }
+   var original=File.ReadAllBytes(target);
+   var snapshot=File.ReadAllBytes(source);
+   Func<string,long> recordsOf=path=>{
+    var copy=Path.Combine(dir,"count-"+Guid.NewGuid().ToString("N")+".db");
+    File.Copy(path,copy);
+    try{using(var h=HakDb.Open(copy,SchemaSqlText(),dbid))return Convert.ToInt64(h.Counts()["archive_records"]);}
+    finally{foreach(var sfx in new[]{"","-wal","-shm"})try{File.Delete(copy+sfx);}catch(IOException){}}
+   };
+   if(recordsOf(target)!=1||recordsOf(source)!=3)return false;
+   Action reset=()=>{
+    RestoreFault=null;
+    foreach(var sfx in new[]{"-wal","-shm","-journal"})if(File.Exists(target+sfx))File.Delete(target+sfx);
+    File.WriteAllBytes(target,original);
+    foreach(var f in Directory.GetFiles(data,"hak.db.rollback-*"))File.Delete(f);
+    if(Directory.Exists(staging))Directory.Delete(staging,true);
+   };
+   Func<string,string> phaseOf=op=>Convert.ToString(Get(ReadRestoreJournalEntry(staging,Path.Combine(staging,op),op),"phase",null));
+   // 1) Success: swapped, checked, committed, original preserved, not repeatable.
+   reset();
+   var operation=PrepareSqliteRestore(data,source);
+   if(ApplyPreparedSqliteRestore(data,operation)!=dbid)return false;
+   if(!snapshot.SequenceEqual(File.ReadAllBytes(target))||recordsOf(target)!=3||phaseOf(operation)!="committed")return false;
+   if(File.Exists(RestoreRollbackPath(data,operation))||!original.SequenceEqual(File.ReadAllBytes(Path.Combine(staging,operation,"previous-database.db"))))return false;
+   try{ApplyPreparedSqliteRestore(data,operation);return false;}catch(Exception){}
+   if(!snapshot.SequenceEqual(File.ReadAllBytes(target)))return false;
+   // 2) Failure at every pre-commit point rolls back at once and keeps the rejected copy.
+   foreach(var point in new[]{"after-cutover-journal","after-target-moved","after-staged-moved","corrupt-after-swap","after-postcheck"}){
+    reset();
+    operation=PrepareSqliteRestore(data,source);
+    RestoreFault=point;
+    try{ApplyPreparedSqliteRestore(data,operation);return false;}catch(IOException){}catch(InvalidDataException){}
+    RestoreFault=null;
+    if(!original.SequenceEqual(File.ReadAllBytes(target))||phaseOf(operation)!="rolled-back"||File.Exists(RestoreRollbackPath(data,operation)))return false;
+    var movedStaged=point!="after-cutover-journal"&&point!="after-target-moved";
+    if(movedStaged&&!File.Exists(Path.Combine(staging,operation,"rejected.db")))return false;
+    if(RestoreHasSidecars(target))return false;
+   }
+   // 3) Simulated process death before the commit point: recovery restores the original.
+   foreach(var point in new[]{"after-cutover-journal","after-target-moved","after-staged-moved","after-postcheck"}){
+    reset();
+    operation=PrepareSqliteRestore(data,source);
+    RestoreFault="crash-"+point;
+    try{ApplyPreparedSqliteRestore(data,operation);return false;}catch(RestoreCrash){}
+    RestoreFault=null;
+    var recovered=RecoverInterruptedSqliteRestores(data);
+    if(recovered.Count!=1||recovered[0]!=operation+":rolled-back")return false;
+    if(!original.SequenceEqual(File.ReadAllBytes(target))||phaseOf(operation)!="rolled-back"||File.Exists(RestoreRollbackPath(data,operation)))return false;
+    if(RecoverInterruptedSqliteRestores(data).Count!=0)return false;
+   }
+   // 4) Process death after the commit point: the restored database stays, cleanup finishes.
+   reset();
+   operation=PrepareSqliteRestore(data,source);
+   RestoreFault="crash-after-commit";
+   try{ApplyPreparedSqliteRestore(data,operation);return false;}catch(RestoreCrash){}
+   RestoreFault=null;
+   if(phaseOf(operation)!="committed"||!File.Exists(RestoreRollbackPath(data,operation)))return false;
+   var finalized=RecoverInterruptedSqliteRestores(data);
+   if(finalized.Count!=1||finalized[0]!=operation+":finalized")return false;
+   if(!snapshot.SequenceEqual(File.ReadAllBytes(target))||File.Exists(RestoreRollbackPath(data,operation)))return false;
+   if(!original.SequenceEqual(File.ReadAllBytes(Path.Combine(staging,operation,"previous-database.db"))))return false;
+   // 5) Refusals leave the database untouched: operation lock held, database open, sidecar present, bad id.
+   reset();
+   operation=PrepareSqliteRestore(data,source);
+   using(var hold=new FileStream(RestorePreparationLockPath(data),FileMode.Open,FileAccess.ReadWrite,FileShare.None)){
+    try{ApplyPreparedSqliteRestore(data,operation);return false;}catch(IOException){}
+    if(RecoverInterruptedSqliteRestores(data).Count!=0)return false;
+   }
+   using(var writer=new FileStream(target,FileMode.Open,FileAccess.ReadWrite,FileShare.ReadWrite)){
+    try{ApplyPreparedSqliteRestore(data,operation);return false;}catch(IOException){}
+   }
+   File.WriteAllText(target+"-wal","uncheckpointed");
+   try{ApplyPreparedSqliteRestore(data,operation);return false;}catch(HakDbException){}
+   File.Delete(target+"-wal");
+   foreach(var bad in new[]{"../x",operation+".part","",Guid.NewGuid().ToString("D")})
+    try{ApplyPreparedSqliteRestore(data,bad);return false;}catch(HakDbException){}
+   if(!original.SequenceEqual(File.ReadAllBytes(target))||phaseOf(operation)!="prepared")return false;
+   // ... and the prepared operation still applies afterwards.
+   if(ApplyPreparedSqliteRestore(data,operation)!=dbid||!snapshot.SequenceEqual(File.ReadAllBytes(target)))return false;
+   // 6) An untrustworthy journal fails closed: recovery throws and changes nothing.
+   reset();
+   operation=PrepareSqliteRestore(data,source);
+   File.WriteAllBytes(Path.Combine(staging,operation,"restore.journal"),new byte[]{1,2,3});
+   try{RecoverInterruptedSqliteRestores(data);return false;}catch(CryptographicException){}
+   return original.SequenceEqual(File.ReadAllBytes(target))&&!RestoreHasSidecars(target);
+  }finally{RestoreFault=null;try{Directory.Delete(dir,true);}catch(IOException){}}
  }
  // Publish a manifest only after validating the immutable snapshot. This is
  // a storage primitive, not a substitute for trusted registry authorization.
@@ -481,6 +590,192 @@ class HAKDocs {
    return 0;
   }catch(Exception){
    Console.Error.WriteLine("Không xác minh được bản chuẩn bị hoặc cơ sở dữ liệu đích đã thay đổi.");
+   return 1;
+  }
+ }
+
+ // ---- Cutover, post-check, rollback and recovery of an interrupted restore ----
+ // Phases (sealed journal, replaced atomically): prepared -> cutover -> committed | rolled-back.
+ // The commit point is the atomic replacement of the journal with phase "committed".
+ // Until then the original database is kept as hak.db.rollback-<operation> and a crash
+ // or failure restores it. Data is never deleted: a rejected restored copy and the
+ // pre-restore database stay under restore-staging/<operation> for manual inspection.
+ internal static string RestoreFault; // test-only fault point; always null in production
+ sealed class RestoreCrash:Exception{public RestoreCrash(string point):base("Injected restore crash: "+point){}}
+ static void RestorePoint(string point){
+  if(RestoreFault==null)return;
+  if(RestoreFault==point)throw new IOException("Injected restore fault: "+point);
+  if(RestoreFault=="crash-"+point)throw new RestoreCrash(point); // simulates process death: no rollback runs
+ }
+ static string RestoreRollbackPath(string root,string operation){return Path.Combine(root,"hak.db.rollback-"+operation);}
+ static string RestoreOperationId(string operation){
+  Guid parsed;
+  if(!Guid.TryParseExact(operation,"N",out parsed)||operation!=parsed.ToString("N"))
+   throw new HakDbException("bad-request","Mã chuẩn bị khôi phục không hợp lệ.");
+  return operation;
+ }
+ static string HashRestoreFile(string path,bool exclusive){
+  using(var stream=new FileStream(path,FileMode.Open,FileAccess.Read,exclusive?FileShare.None:FileShare.Read))
+   return HashSqliteStream(stream);
+ }
+ static Dictionary<string,object> ReadRestoreJournalEntry(string staging,string ready,string operation){
+  var path=Path.Combine(ready,"restore.journal");
+  var info=new FileInfo(path);
+  if(!info.Exists||info.Length<1||info.Length>65536||(info.Attributes&FileAttributes.ReparsePoint)!=0)
+   throw new InvalidDataException("Invalid restore journal.");
+  var plain=ProtectedData.Unprotect(File.ReadAllBytes(path),RestorePreparationEntropy(staging,operation),DataProtectionScope.CurrentUser);
+  try{
+   var entry=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(Encoding.UTF8.GetString(plain));
+   if(entry==null||!Object.Equals(Get(entry,"version",null),1)||
+      !Object.Equals(Get(entry,"productId",null),"com.hakgroup.xuathang")||
+      !Object.Equals(Get(entry,"operation",null),operation))
+    throw new InvalidDataException("Invalid restore journal.");
+   return entry;
+  }finally{Array.Clear(plain,0,plain.Length);}
+ }
+ static void WriteRestoreJournalEntry(string staging,string ready,string operation,Dictionary<string,object> entry,string phase){
+  entry["phase"]=phase;
+  entry["updatedAt"]=DateTime.UtcNow.ToString("o");
+  var raw=Encoding.UTF8.GetBytes(new JavaScriptSerializer().Serialize(entry));
+  var sealedJournal=ProtectedData.Protect(raw,RestorePreparationEntropy(staging,operation),DataProtectionScope.CurrentUser);
+  var path=Path.Combine(ready,"restore.journal");
+  var temp=path+".new";
+  using(var stream=new FileStream(temp,FileMode.Create,FileAccess.Write,FileShare.None)){
+   stream.Write(sealedJournal,0,sealedJournal.Length);
+   stream.Flush(true);
+  }
+  File.Replace(temp,path,null); // atomic: the journal is never absent or half-written
+ }
+ static bool RestoreHasSidecars(string target){
+  return new[]{"-wal","-shm","-journal"}.Any(sfx=>File.Exists(target+sfx));
+ }
+ // Checks the database now in place against the journal and keeps the original proven intact.
+ static void PostcheckSqliteRestore(string target,string rollback,string databaseId,Dictionary<string,object> entry){
+  if(!Object.Equals(Get(entry,"sha256",null),HashRestoreFile(target,true)))
+   throw new InvalidDataException("Restored database does not match the prepared snapshot.");
+  if(!Object.Equals(Get(entry,"targetSha256",null),HashRestoreFile(rollback,true)))
+   throw new InvalidDataException("Preserved original database changed during cutover.");
+  if(RestoreHasSidecars(target))throw new InvalidDataException("Restored database has unexpected SQLite sidecar files.");
+  HakDb.InspectSnapshot(target,databaseId,true);
+  if(ReadRestoreTargetIdentity(target)!=databaseId)throw new InvalidDataException("Restored database identity changed.");
+ }
+ // Replace the live database with a prepared snapshot. The application must be closed.
+ static string ApplyPreparedSqliteRestore(string dataDir,string operation){
+  RestoreOperationId(operation);
+  var databaseId=VerifyPreparedSqliteRestore(dataDir,operation);
+  var root=Path.GetFullPath(dataDir);
+  var staging=Path.Combine(root,"restore-staging");
+  var ready=Path.Combine(staging,operation);
+  var target=Path.Combine(root,"hak.db");
+  var staged=Path.Combine(ready,"snapshot.db");
+  var rollback=RestoreRollbackPath(root,operation);
+  using(var processLock=new FileStream(RestorePreparationLockPath(root),FileMode.Open,FileAccess.ReadWrite,FileShare.None)){
+   var entry=ReadRestoreJournalEntry(staging,ready,operation);
+   if(!Object.Equals(Get(entry,"phase",null),"prepared"))
+    throw new InvalidDataException("Restore operation is not in the prepared phase.");
+   // Exclusive reads fail while any process still holds the database open.
+   if(!Object.Equals(Get(entry,"sha256",null),HashRestoreFile(staged,true))||
+      !Object.Equals(Get(entry,"targetSha256",null),HashRestoreFile(target,true)))
+    throw new InvalidDataException("Prepared snapshot or target has changed.");
+   if(RestoreHasSidecars(target)||File.Exists(rollback))
+    throw new HakDbException("io","Cơ sở dữ liệu đang được dùng hoặc còn tệp tạm của lần khôi phục trước.");
+   entry["rollback"]=rollback;
+   WriteRestoreJournalEntry(staging,ready,operation,entry,"cutover");
+   try{
+    RestorePoint("after-cutover-journal");
+    File.Move(target,rollback);
+    RestorePoint("after-target-moved");
+    File.Move(staged,target);
+    RestorePoint("after-staged-moved");
+    if(RestoreFault=="corrupt-after-swap")File.AppendAllText(target,"x");
+    PostcheckSqliteRestore(target,rollback,databaseId,entry);
+    RestorePoint("after-postcheck");
+    WriteRestoreJournalEntry(staging,ready,operation,entry,"committed"); // commit point
+   }catch(RestoreCrash){throw;}
+   catch(Exception failure){
+    try{RollbackSqliteRestore(root,operation);}
+    catch(Exception inner){throw new InvalidDataException("Restore failed and the original database needs manual recovery.",new AggregateException(failure,inner));}
+    throw;
+   }
+   RestorePoint("after-commit");
+   FinalizeCommittedSqliteRestore(root,operation);
+  }
+  return databaseId;
+ }
+ // Put the original database back. Idempotent; a committed restore is never undone here.
+ static void RollbackSqliteRestore(string root,string operation){
+  var staging=Path.Combine(root,"restore-staging");
+  var ready=Path.Combine(staging,operation);
+  var target=Path.Combine(root,"hak.db");
+  var rollback=RestoreRollbackPath(root,operation);
+  var entry=ReadRestoreJournalEntry(staging,ready,operation);
+  var phase=Convert.ToString(Get(entry,"phase",null));
+  if(phase=="committed"||phase=="rolled-back")return;
+  if(File.Exists(rollback)){
+   if(File.Exists(target)){
+    var rejected=Path.Combine(ready,"rejected.db");
+    if(File.Exists(rejected))rejected=Path.Combine(ready,"rejected-"+Guid.NewGuid().ToString("N")+".db");
+    File.Move(target,rejected); // keep the restored copy for inspection
+   }
+   File.Move(rollback,target);
+  }
+  if(!File.Exists(target)||!Object.Equals(Get(entry,"targetSha256",null),HashRestoreFile(target,true)))
+   throw new InvalidDataException("Original database could not be verified after rollback.");
+  WriteRestoreJournalEntry(staging,ready,operation,entry,"rolled-back");
+ }
+ // After the commit point only cleanup remains. The pre-restore database is kept, not deleted.
+ static void FinalizeCommittedSqliteRestore(string root,string operation){
+  var ready=Path.Combine(Path.Combine(root,"restore-staging"),operation);
+  var rollback=RestoreRollbackPath(root,operation);
+  try{
+   if(File.Exists(rollback)){
+    var previous=Path.Combine(ready,"previous-database.db");
+    if(!File.Exists(previous))File.Move(rollback,previous);
+   }
+  }catch(IOException){/* retried by the next recovery pass */}
+ }
+ // Run before the database is opened. Rolls back an interrupted cutover, finishes a committed one.
+ // Throws when a journal cannot be trusted: the database must not be served in that state.
+ static List<string> RecoverInterruptedSqliteRestores(string dataDir){
+  var done=new List<string>();
+  var root=Path.GetFullPath(dataDir);
+  var staging=Path.Combine(root,"restore-staging");
+  if(!Directory.Exists(staging))return done;
+  if((File.GetAttributes(staging)&FileAttributes.ReparsePoint)!=0)throw new IOException("Invalid restore staging directory.");
+  FileStream processLock;
+  try{processLock=new FileStream(RestorePreparationLockPath(root),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);}
+  catch(IOException){return done;} // another process owns a restore operation
+  using(processLock){
+   foreach(var dir in Directory.GetDirectories(staging)){
+    var operation=Path.GetFileName(dir);
+    Guid parsed;
+    if(!Guid.TryParseExact(operation,"N",out parsed)||operation!=parsed.ToString("N"))continue;
+    if(!File.Exists(Path.Combine(dir,"restore.journal")))continue;
+    var phase=Convert.ToString(Get(ReadRestoreJournalEntry(staging,dir,operation),"phase",null));
+    if(phase=="cutover"){RollbackSqliteRestore(root,operation);done.Add(operation+":rolled-back");}
+    else if(phase=="committed"&&File.Exists(RestoreRollbackPath(root,operation))){FinalizeCommittedSqliteRestore(root,operation);done.Add(operation+":finalized");}
+   }
+  }
+  return done;
+ }
+ static int RunApplyPreparedSqliteRestore(string operation){
+  if(InstallAdminAuth.RunInteractive(DataDir,false)!=0)return 2;
+  try{
+   ApplyPreparedSqliteRestore(DataDir,operation);
+   Console.WriteLine("Đã chuyển sang bản phục hồi và kiểm tra sau chuyển. Cơ sở dữ liệu cũ được giữ trong thư mục restore-staging.");
+   return 0;
+  }catch(Exception){
+   Console.Error.WriteLine("Không phục hồi được. Cơ sở dữ liệu cũ được giữ nguyên hoặc đã hoàn nguyên; hãy đóng mọi cửa sổ HAK rồi thử lại.");
+   return 1;
+  }
+ }
+ static int RunRecoverSqliteRestore(){
+  try{
+   var done=RecoverInterruptedSqliteRestores(DataDir);
+   Console.WriteLine(done.Count==0?"Không có lần phục hồi nào bị gián đoạn.":"Đã xử lý "+done.Count+" lần phục hồi bị gián đoạn.");
+   return 0;
+  }catch(Exception){
+   Console.Error.WriteLine("Có lần phục hồi bị gián đoạn không xác minh được. Dữ liệu được giữ nguyên, cần kiểm tra thủ công.");
    return 1;
   }
  }
@@ -1182,12 +1477,15 @@ class HAKDocs {
   if(args.Length==1&&args[0]=="--selftest-company-context")return NativeCompanyContext.SelfTest()?0:1;
   if(args.Length==1&&args[0]=="--selftest-persistent-lockout")return PersistentLoginThrottle.SelfTest()?0:1;
   if(args.Length==1&&args[0]=="--selftest-owned-query")return OwnedQuerySelfTest()?0:1;
+  if(args.Length==1&&args[0]=="--selftest-sqlite-restore-cutover")return SqliteRestoreCutoverSelfTest()?0:1;
   if(args.Length==1&&args[0]=="--selftest-install-admin")return InstallAdminAuth.SelfTest()?0:1;
   if(args.Length==1&&args[0]=="--setup-install-admin")return InstallAdminAuth.RunInteractive(DataDir,true);
   if(args.Length==1&&args[0]=="--verify-install-admin")return InstallAdminAuth.RunInteractive(DataDir,false);
   if(args.Length==2&&args[0]=="--preflight-sqlite-restore")return RunSqliteRestorePreflight(args[1]);
   if(args.Length==2&&args[0]=="--prepare-sqlite-restore")return RunSqliteRestorePreparation(args[1]);
   if(args.Length==2&&args[0]=="--verify-prepared-sqlite-restore")return RunVerifyPreparedSqliteRestore(args[1]);
+  if(args.Length==2&&args[0]=="--apply-sqlite-restore")return RunApplyPreparedSqliteRestore(args[1]);
+  if(args.Length==1&&args[0]=="--recover-sqlite-restore")return RunRecoverSqliteRestore();
   if(args.Length==1&&args[0]=="--setup-login")return InstallLogin.Configure(Root);
   if(args.Length>0&&args[0]=="--status"){Console.WriteLine(Json.Serialize(Status()));return 0;}
   if(args.Length>=3&&args[0]=="--ocr"){var result=Read(ParseFile(args[1]),args.Length>3?Int32.Parse(args[3]):1,args.Length>4?Int32.Parse(args[4]):0,"",args.Length>5?args[5]:"document").GetAwaiter().GetResult();File.WriteAllText(args[2],Json.Serialize(result),new UTF8Encoding(false));return 0;}

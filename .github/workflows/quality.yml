@@ -176,6 +176,8 @@ jobs:
           }
           $lockout = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--selftest-persistent-lockout' -Wait -PassThru
           if ($lockout.ExitCode -ne 0) { throw 'Native persistent lockout self-test failed' }
+          $cutover = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--selftest-sqlite-restore-cutover' -Wait -PassThru
+          if ($cutover.ExitCode -ne 0) { throw 'SQLite restore cutover self-test failed' }
           # Thư mục dữ liệu thử CÓ DẤU TIẾNG VIỆT và khoảng trắng (đường dẫn UTF-8 phải mở được).
           $env:HAK_DATA_DIR = Join-Path $env:RUNNER_TEMP 'dữ liệu HAK ƯT'
           $p = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--serve' -PassThru -WindowStyle Hidden
