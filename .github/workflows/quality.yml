@@ -518,6 +518,8 @@ jobs:
             $env:NODE_OPTIONS = "--require $env:GITHUB_WORKSPACE/tools/pw-channel.cjs"
             node tools/e2e-sqlite.cjs tools/e2e-native-login.cjs
             if ($LASTEXITCODE -ne 0) { throw 'Đăng nhập native qua giao diện lỗi' }
+            node tools/e2e-sqlite.cjs tools/e2e-native-flows.cjs
+            if ($LASTEXITCODE -ne 0) { throw 'Nghiệp vụ qua phiên native lỗi' }
           } finally { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; Remove-Item -Recurse -Force $fx -ErrorAction SilentlyContinue }
       - name: Nghiệm thu trên SQLite (HAKDocs.exe thật + Edge)
         shell: pwsh
