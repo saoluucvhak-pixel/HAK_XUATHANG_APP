@@ -37,7 +37,19 @@ jobs:
           node-version: 22
       - run: npm ci   # gồm pdfjs-dist (devDependency) để đọc lại file PDF xuất ra
       - run: npm i --no-save playwright@1.63.0   # chỉ dùng trong CI, không thêm vào dependencies
-      - run: npx playwright install --with-deps chromium
+      - name: Cài Chromium (thử lại khi kho apt/mạng runner chập chờn)
+        run: |
+          # Lỗi #628/#629: apt hết thời gian khi tải gói font (security.ubuntu.com) -> cả bước chết.
+          # Không bỏ smoke: thử lại tối đa 4 lần, mỗi lần làm mới chỉ mục apt và tăng số lần tải lại.
+          printf 'Acquire::Retries "5";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' | sudo tee /etc/apt/apt.conf.d/80-hak-retries >/dev/null
+          for attempt in 1 2 3 4; do
+            if npx playwright install --with-deps chromium; then exit 0; fi
+            echo "Lần $attempt thất bại, làm mới apt rồi thử lại"
+            sudo apt-get update || true
+            sleep $((attempt * 15))
+          done
+          echo "Không cài được Chromium sau 4 lần" >&2
+          exit 1
       - run: npm run smoke
       - run: npm run ui-audit   # tràn ngang, tương phản WCAG AA (4 chủ đề × sáng/tối), nhãn truy cập
       - run: npm run e2e   # hai tàu cân xen kẽ: nhập, đổi sheet, chọn phiếu, lưu, mở lại, Excel, báo cáo
