@@ -187,7 +187,9 @@ async function main() {
     await page.fill('#auUser', USER);
     await page.fill('#auPw', PASSWORD);
     await page.locator('#authForm button[type=submit]').click();
-    await enterApp(page);
+    await page.locator('#auCos button').first().click();
+    await page.locator('#btnLogout').waitFor({ timeout: 60000 });
+    await page.evaluate(() => HAK.Storage.whenReady());
     st = await nativeState(page);
     assert.equal(st.state, 'active');
     assert.notEqual(st.session, third);
