@@ -416,6 +416,29 @@ jobs:
         env:
           HAK_BROWSER_CHANNEL: msedge
         run: npm run accept:release
+      - name: Đăng nhập native qua giao diện (HAKDocs.exe thật, kho DPAPI giả, Edge)
+        shell: pwsh
+        env:
+          HAK_BROWSER_CHANNEL: msedge
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $fx = Join-Path ([IO.Path]::GetTempPath()) ('hak-native-fx-' + [guid]::NewGuid().ToString('N'))
+          $env:HAK_NATIVE_TEST_FIXTURE = '1'
+          $prov = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--provision-native-fixture', $fx -Wait -PassThru
+          Remove-Item Env:HAK_NATIVE_TEST_FIXTURE
+          if ($prov.ExitCode -ne 0) { throw "Không tạo được dữ liệu giả (mã $($prov.ExitCode))" }
+          $env:HAK_DATA_DIR = $fx
+          $env:HAK_DB_ACTIVATE = '1'
+          $p = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--serve' -PassThru -WindowStyle Hidden
+          try {
+            $up = $false
+            for ($i = 0; $i -lt 40 -and -not $up; $i++) { try { Invoke-RestMethod http://127.0.0.1:31879/status -TimeoutSec 2 | Out-Null; $up = $true } catch { Start-Sleep -Milliseconds 500 } }
+            if (-not $up) { throw 'HAKDocs không trả lời' }
+            $env:HAK_DB_EXTERNAL_TOKEN = [regex]::Match((Get-Content app/native/hakdocs-token.js -Raw), "HAK_DOCS_TOKEN='([0-9a-f]{32})'").Groups[1].Value
+            $env:NODE_OPTIONS = "--require $env:GITHUB_WORKSPACE/tools/pw-channel.cjs"
+            node tools/e2e-sqlite.cjs tools/e2e-native-login.cjs
+            if ($LASTEXITCODE -ne 0) { throw 'Đăng nhập native qua giao diện lỗi' }
+          } finally { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; Remove-Item -Recurse -Force $fx -ErrorAction SilentlyContinue }
       - name: Nghiệm thu trên SQLite (HAKDocs.exe thật + Edge)
         shell: pwsh
         env:
