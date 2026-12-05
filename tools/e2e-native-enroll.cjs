@@ -21,17 +21,19 @@ async function http(pathname, body, session) {
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   let json = null;
+  const text = await r.text();
   try {
-    json = await r.json();
+    json = JSON.parse(text);
   } catch (e) {
     /* không phải JSON */
   }
-  return { status: r.status, json };
+  return { status: r.status, json, text };
 }
 const login = (username, password, company) => http('/db/native/login', { username, password, ...(company ? { company } : {}) });
 const ok = async (name, promise, status) => {
   const r = await promise;
-  assert.equal(r.status, status, name + ': cần ' + status + ' nhưng nhận ' + r.status + ' ' + JSON.stringify(r.json));
+  assert.equal(r.status, status, name + ': cần ' + status + ' nhưng nhận ' + r.status + ' ' + r.text);
+  if (status === 200 && r.json === null) assert.fail(name + ': thân phản hồi không đọc được: ' + JSON.stringify(r.text));
   console.log('ĐẠT: ' + name + ' (' + status + ')');
   return r;
 };

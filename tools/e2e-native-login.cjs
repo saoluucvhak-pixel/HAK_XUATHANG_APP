@@ -22,12 +22,13 @@ async function http(pathname, body, session) {
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   let json = null;
+  const text = await r.text();
   try {
-    json = await r.json();
+    json = JSON.parse(text);
   } catch (e) {
     /* không phải JSON */
   }
-  return { status: r.status, json };
+  return { status: r.status, json, text };
 }
 const nativeState = (page) =>
   page.evaluate(() => ({

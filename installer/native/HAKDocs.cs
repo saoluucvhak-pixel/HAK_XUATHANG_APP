@@ -958,6 +958,7 @@ class HAKDocs {
    }catch(ArgumentException){}catch(InvalidOperationException){}
    finally{Array.Clear(body,0,body.Length);}
   }
+  if(method=="POST"&&!hasBody)DrainBody(stream,headers); // unread request bytes + close can reset the connection and lose the reply
   int code;
   string token;headers.TryGetValue("X-HAK-Session",out token);
   object response;
