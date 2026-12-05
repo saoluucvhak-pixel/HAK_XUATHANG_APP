@@ -74,7 +74,7 @@
     pending.username = pending.password = null;
     if (username && usable()) {
       let st = await login(username, password);
-      if (st !== 'active' && N.reason === 'native-auth-unavailable' && !S().bootstrapOnly) {
+      if (st !== 'active' && N.reason === 'native-auth-unavailable' && !S().bootstrapOnly && root.HAK_NATIVE_ENROLL !== false) {
         // Chưa có kho native: quản trị đăng nhập đầu tiên chứng minh mật khẩu để HAKDocs tạo kho từ danh sách tài khoản hiện có.
         try {
           await S().call('/db/native/enroll', { username, password, companies: companyIds() }, { noSession: true });

@@ -521,6 +521,38 @@ jobs:
             node tools/e2e-sqlite.cjs tools/e2e-native-flows.cjs
             if ($LASTEXITCODE -ne 0) { throw 'Nghiệp vụ qua phiên native lỗi' }
           } finally { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; Remove-Item -Recurse -Force $fx -ErrorAction SilentlyContinue }
+      - name: Chuyển tài khoản qua giao diện, nâng cấp từ 2.27.1 (HAKDocs.exe thật, Edge)
+        shell: pwsh
+        env:
+          HAK_BROWSER_CHANNEL: msedge
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:HAK_DATA_DIR = Join-Path ([IO.Path]::GetTempPath()) ('hak-enroll-ui-' + [guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $env:HAK_DATA_DIR | Out-Null
+          function Start-Serve {
+            $proc = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--serve' -PassThru -WindowStyle Hidden
+            $up = $false
+            for ($i = 0; $i -lt 40 -and -not $up; $i++) { try { Invoke-RestMethod 'http://127.0.0.1:31879/status' -TimeoutSec 2 | Out-Null; $up = $true } catch { Start-Sleep -Milliseconds 500 } }
+            if (-not $up) { throw 'HAKDocs không trả lời' }
+            $script:serveToken = [regex]::Match((Get-Content app/native/hakdocs-token.js -Raw), "HAK_DOCS_TOKEN='([0-9a-f]{32})'").Groups[1].Value
+            return $proc
+          }
+          $seed = Start-Serve
+          try {
+            node tools/native-fixture.cjs $script:serveToken
+            if ($LASTEXITCODE -ne 0) { throw 'Không ghi được tài khoản giả' }
+          } finally { Stop-Process -Id $seed.Id -Force -ErrorAction SilentlyContinue }
+          Start-Sleep -Seconds 2
+          $env:HAK_DB_ACTIVATE = '1'
+          $env:HAK_E2E_NO_RESET = '1'
+          $env:HAK_E2E_NATIVE_ENROLL = '1'
+          $p = Start-Serve
+          try {
+            $env:HAK_DB_EXTERNAL_TOKEN = $script:serveToken
+            $env:NODE_OPTIONS = "--require $env:GITHUB_WORKSPACE/tools/pw-channel.cjs"
+            node tools/e2e-sqlite.cjs tools/e2e-native-enroll-ui.cjs
+            if ($LASTEXITCODE -ne 0) { throw 'Chuyển tài khoản qua giao diện lỗi' }
+          } finally { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; Remove-Item -Recurse -Force $env:HAK_DATA_DIR -ErrorAction SilentlyContinue }
       - name: Nghiệm thu trên SQLite (HAKDocs.exe thật + Edge)
         shell: pwsh
         env:
