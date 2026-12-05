@@ -879,8 +879,11 @@ class HAKDocs {
     if(path=="/db/session"){var id=NewDbSessionId();List<string> scope=null;object sc=Get(data,"scope",null);if(sc!=null){scope=new List<string>();var arr=sc as System.Collections.IList;if(arr==null)throw new HakDbException("bad-request","Phạm vi công ty phải là danh sách.");foreach(var x in arr){var company=x as string;if(String.IsNullOrWhiteSpace(company))throw new HakDbException("bad-request","Mã công ty trong phạm vi không hợp lệ.");if(!scope.Contains(company))scope.Add(company);}}lock(DbSessions){PruneDbSessions(DateTime.UtcNow);DbSessions[id]=new DbSession{Scope=scope,User=Convert.ToString(Get(data,"user","")),Exp=DateTime.UtcNow.AddHours(8)};}resp=new Dictionary<string,object>{{"session",id},{"scope",scope}};}
     else if(path=="/db/session/close"){string sid=headers.ContainsKey("X-HAK-Session")?headers["X-HAK-Session"]:"";lock(DbSessions)DbSessions.Remove(sid);resp=new{ok=true};}
     else{
-     DbSession ses;string sk=headers.ContainsKey("X-HAK-Session")?headers["X-HAK-Session"]:"";lock(DbSessions){PruneDbSessions(DateTime.UtcNow);if(!DbSessions.TryGetValue(sk,out ses))ses=null;}
-     if(ses==null){code=401;resp=DbErr("no-session","Chưa đăng nhập hoặc phiên đã hết hạn",null);}
+     DbSession ses=null;string sk=headers.ContainsKey("X-HAK-Session")?headers["X-HAK-Session"]:"";
+     // Native session: scope and permission come from the DPAPI store, never from the request body.
+     if(sk.StartsWith("native.",StringComparison.Ordinal)){object nativeErr;int nativeCode;ses=NativeAccounts.Value.DataSession(sk,path,out nativeCode,out nativeErr);if(ses==null){code=nativeCode;resp=nativeErr;}}
+     else lock(DbSessions){PruneDbSessions(DateTime.UtcNow);if(!DbSessions.TryGetValue(sk,out ses))ses=null;}
+     if(ses==null){if(resp==null){code=401;resp=DbErr("no-session","Chưa đăng nhập hoặc phiên đã hết hạn",null);}}
      else if(path!="/db/tx"&&path!="/db/query"&&path!="/db/check"&&path!="/db/activate"&&path!="/db/deactivate"&&path!="/db/reset"&&path!="/db/backup"){code=404;resp=DbErr("bad-request","Không có điểm cuối "+path,null);}
      else{
      var db=GetDb();
@@ -1220,6 +1223,22 @@ class HAKDocs {
    sessions.Close(id);return false;
   }
   static int OwnedCode(HakDbException e){return e.Code=="conflict"||e.Code=="fk"||e.Code=="unique"?409:e.Code=="scope"?403:e.Code=="bad-request"?400:500;}
+  // Maps a native session onto the legacy data endpoints. Reads span the companies the account
+  // may use; writes are limited to the active company. Role permissions are enforced here.
+  internal DbSession DataSession(string token,string path,out int code,out object err){
+   err=null;
+   if(String.IsNullOrEmpty(token)||!token.StartsWith(Prefix,StringComparison.Ordinal)||token.Length!=Prefix.Length+64){err=Deny(out code);return null;}
+   string id=token.Substring(Prefix.Length);
+   var account=sessions.Resolve(id);
+   if(account==null||!StillValid(id,account)){err=Deny(out code);return null;}
+   var context=sessions.ContextOf(id);
+   if(context==null){code=403;err=DbErr("scope","Tài khoản chưa được cấp công ty.",null);return null;}
+   bool write=path=="/db/tx";
+   string permission=write?"biz.write":path=="/db/backup"?"backup.run":"report.read";
+   if(!NativeCan(account,permission)){code=403;err=DbErr("scope","Vai trò của tài khoản không cho phép thao tác này.",null);return null;}
+   code=200;
+   return new DbSession{Scope=write?new List<string>{context.Active}:context.ReadScope(true),User=account.Username,Exp=DateTime.UtcNow.AddMinutes(1)};
+  }
   // Data access of a native session. Ownership comes only from the session's trusted context.
   internal object Owned(string kind,string token,Dictionary<string,object> data,Func<HakDb> openDb,out int code){
    if(String.IsNullOrEmpty(token)||!token.StartsWith(Prefix,StringComparison.Ordinal)||token.Length!=Prefix.Length+64)return Deny(out code);

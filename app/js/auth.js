@@ -587,6 +587,7 @@
         rejected('Sai tên đăng nhập hoặc mật khẩu.', who);
       }
       clearAttempts(who);
+      await HAK.NativeSession?.login?.(normUser($('#auUser').value), password);
       if (!legacyLogin(old)) return login(account);
       const next = migratedAccount(account);
       if (isLegacy(next) && subtleHas()) await setPassword(next, password);
@@ -756,9 +757,15 @@
     const last = HAK.Store.get(LASTCO, {}) || {};
     if (last[cur.id] !== co) HAK.Store.set(LASTCO, { ...last, [cur.id]: co });
   }
-  function enter(co) {
+  async function enter(co) {
     curCo = co;
     rememberCompany(co);
+    try {
+      await HAK.NativeSession?.activate?.(co);
+    } catch (e) {
+      // Công ty không được cấp trong kho native: không vào app bằng phiên cũ.
+      return logout();
+    }
     hideGate();
     paintIdentity();
     HAK.License?.watchExpiry?.();
@@ -852,9 +859,10 @@
     }
     return true;
   }
-  function logout() {
+  async function logout() {
     Object.keys(stepAt).forEach((k) => delete stepAt[k]);
     sessSet(null);
+    await HAK.NativeSession?.logout?.();
     cur = null;
     loggedIn = false;
     showGate('<p class="mb-0">Đang đăng xuất…</p>');
@@ -900,7 +908,7 @@
       account = d.v === 2 && d.mode === 'account' && session ? d.users.find((u) => u.id === session.uid && !u.disabled) : null;
     if (account && session && session.uid === account.id && session.stamp === account.stamp) {
       const allowed = allowedCos();
-      if (allowed.includes(session.co) || !allowed.length) {
+      if ((allowed.includes(session.co) || !allowed.length) && (await HAK.NativeSession?.resume?.()) !== 'invalid') {
         cur = account;
         loggedIn = true;
         return enter(allowed.includes(session.co) ? session.co : '');

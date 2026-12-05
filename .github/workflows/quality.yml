@@ -326,6 +326,13 @@ jobs:
             if ($rows.total -ne 1 -or $rows.rows[0].id -ne 'rec-b') { throw 'Đọc ở CO_B phải chỉ thấy rec-b' }
             Expect (Call 'POST' '/db/native/switch' @{ company = 'CO_C' } $adminB) 403 'Đổi sang công ty chưa được cấp bị chặn'
             Expect (Call 'GET' '/db/native/session' $null $adminB) 200 'Đổi công ty thất bại không làm mất phiên hiện tại'
+            # Điểm cuối dữ liệu hiện có (/db/*) nhận mã phiên native: phạm vi và quyền do HAKDocs quyết định.
+            $r = Call 'POST' '/db/query' @{ table = 'archive_records'; scope = @('CO_X') } $adminB
+            Expect $r 200 'Phiên native dùng được trên /db/query'
+            if ((($r.Content | ConvertFrom-Json).rows | Measure-Object).Count -ne 2) { throw 'Quản trị (CO_A+CO_B) phải đọc được cả hai công ty, phạm vi khách khai bị bỏ qua' }
+            $legacyWrong = @{ ops = @(@{ op = 'put'; table = 'archive_records'; row = @{ id = 'rec-leak'; company_id = 'CO_A'; meta = '{}' } }) }
+            Expect (Call 'POST' '/db/tx' $legacyWrong $adminB) 403 'Ghi sang công ty không phải công ty đang làm việc qua /db/tx bị chặn'
+            Expect (Call 'POST' '/db/check' @{} $adminB) 200 'Phiên native dùng được trên /db/check'
 
             # 5. Quyền: người chỉ xem chỉ đọc được CO_A, không ghi, không đổi sang CO_B.
             $r = Login 'qa_viewer' $good $null
@@ -335,6 +342,12 @@ jobs:
             $rows = Rows $viewer 'archive_records'
             if ($rows.total -ne 1 -or $rows.rows[0].id -ne 'rec-a') { throw 'Người chỉ xem phải chỉ thấy dữ liệu CO_A' }
             Expect (Call 'POST' '/db/native/switch' @{ company = 'CO_B' } $viewer) 403 'Người chỉ xem không đổi sang CO_B được'
+            $r = Call 'POST' '/db/query' @{ table = 'archive_records'; scope = @('CO_B') } $viewer
+            Expect $r 200 'Người chỉ xem đọc qua /db/query'
+            $legacyRows = ($r.Content | ConvertFrom-Json).rows
+            if (($legacyRows | Measure-Object).Count -ne 1 -or $legacyRows[0].id -ne 'rec-a') { throw 'Người chỉ xem qua /db/query chỉ được thấy CO_A' }
+            Expect (Call 'POST' '/db/tx' $rowA $viewer) 403 'Người chỉ xem không ghi được qua /db/tx'
+            Expect (Call 'POST' '/db/backup' @{ name = 'x' } $viewer) 403 'Người chỉ xem không sao lưu được'
             Expect (Login 'qa_viewer' $good 'CO_B') 403 'Đăng nhập thẳng vào CO_B bị chặn'
 
             # 6. Đăng xuất: phiên cũ vô hiệu ở mọi điểm cuối.
@@ -343,6 +356,9 @@ jobs:
             Expect (Call 'POST' '/db/native/query' @{ table = 'archive_records' } $adminB) 401 'Phiên sau đăng xuất: đọc'
             Expect (Call 'POST' '/db/native/tx' $rowB $adminB) 401 'Phiên sau đăng xuất: ghi'
             Expect (Call 'POST' '/db/native/switch' @{ company = 'CO_A' } $adminB) 401 'Phiên sau đăng xuất: đổi công ty'
+            Expect (Call 'POST' '/db/query' @{ table = 'archive_records' } $adminB) 401 'Phiên sau đăng xuất: /db/query'
+            Expect (Call 'POST' '/db/tx' $rowB $adminB) 401 'Phiên sau đăng xuất: /db/tx'
+            Expect (Call 'POST' '/db/query' @{ table = 'archive_records' } $adminA) 401 'Phiên CO_A đã đổi: /db/query'
             Expect (Call 'POST' '/db/session/close' @{} $viewer) 200 'Đóng phiên cũ không ảnh hưởng phiên native'
             Expect (Call 'GET' '/db/native/session' $null $viewer) 200 'Phiên native của người khác vẫn dùng được'
           } finally { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
