@@ -1203,7 +1203,7 @@ class HAKDocs {
    Func<string,string,string[],NativeAccount> make=(name,role,companies)=>new NativeAccount{Id="fx-"+name,Username=name,Role=role,Salt=salt,Hash=hash,Alg="p2",Iter=210000,Companies=new List<string>(companies)};
    var users=new List<NativeAccount>{make("qa_install","admin",new[]{"hak","dh"}),make("qa_admin","admin",new[]{"hak","dh"}),make("qa_viewer","view",new[]{"hak"}),make("qa_entry","entry",new[]{"dh"})};
    if(Environment.GetEnvironmentVariable("HAK_FIXTURE_COMPANIES3")=="1"){ /* kiểm thử đa công ty: ba công ty, quản trị chính và quản trị phụ cả ba, người nhập liệu mỗi công ty */
-    users=new List<NativeAccount>{make("qa_install","admin",new[]{"hak","dh","qn"}),make("qa_admin","admin",new[]{"hak","dh","qn"}),make("qa_a","entry",new[]{"hak"}),make("qa_b","entry",new[]{"dh"}),make("qa_c","entry",new[]{"qn"}),make("qa_viewer","view",new[]{"hak"})};
+    users=new List<NativeAccount>{make("qa_install","admin",new[]{"hak","dh","qn"}),make("qa_admin","admin",new[]{"hak","dh","qn"}),make("qa_a","entry",new[]{"hak"}),make("qa_b","entry",new[]{"dh"}),make("qa_c","entry",new[]{"qn"}),make("qa_viewer","view",new[]{"hak"}),make("qa_entry","entry",new[]{"dh"})};
    }
    var file=Path.Combine(full,"native-credentials.bin");
    CreateCredentialStore(file,new CredentialSnapshot{Version=1,PrimaryId="fx-qa_install",Users=users});
