@@ -162,7 +162,7 @@ class HakDb : IDisposable {
   foreach(var kv in expected){object a;bool has=counts.TryGetValue(kv.Key,out a);if(!has||Convert.ToInt64(a)!=Convert.ToInt64(kv.Value))diff.Add(new Dictionary<string,object>{{"table",kv.Key},{"expected",Convert.ToInt64(kv.Value)},{"actual",has?a:null}});}
   if(diff.Count>0)throw new HakDbException("bad-request","Số bản ghi không khớp nguồn, không kích hoạt").With("diff",diff);
   SetMeta("active_backend","sqlite");SetMeta("activated_at",DateTime.UtcNow.ToString("o"));
-  try{OwnershipBackfill(Path.Combine(Path.GetDirectoryName(File),"backups"));}catch(Exception){/* không chặn kích hoạt; không có journal thì chưa áp dụng ràng buộc owner */}
+  try{OwnershipBackfill(Path.Combine(Path.GetDirectoryName(File),"backups"));}catch(Exception e){Console.Error.WriteLine("ownership backfill: "+e.Message);}
   return new Dictionary<string,object>{{"active",true},{"counts",counts}};
  }
  public Dictionary<string,object> Deactivate(){lock(gate){Run("DELETE FROM meta WHERE key='active_backend'",new List<object>());}SetMeta("deactivated_at",DateTime.UtcNow.ToString("o"));return new Dictionary<string,object>{{"active",false}};}
@@ -186,6 +186,11 @@ class HakDb : IDisposable {
  const string OwnConflict="*conflict";
  static bool IsOwnedLegacy(string t){return t=="batches"||t=="batch_files"||t=="attachments";}
  static string OwnEntity(string table){return table=="batch_files"?"batches":table;}
+ /* Bảo đảm đã có journal trước khi áp dụng (DB được kích hoạt bằng đường nào cũng vậy). Không gọi trong giao dịch đang mở. */
+ public void OwnEnsure(){
+  if(Meta("active_backend")!="sqlite"||Meta(OwnJournal)!=null)return;
+  try{OwnershipBackfill(Path.Combine(Path.GetDirectoryName(File),"backups"));}catch(Exception e){Console.Error.WriteLine("ownership backfill: "+e.Message);}
+ }
  bool OwnEnforced(){return Meta("active_backend")=="sqlite"&&Meta(OwnJournal)!=null;}
  static string OwnKey(string entity,string id,string company){return "own|"+entity+"|"+id+"|"+company;}
  List<string> OwnersOf(string entity,string id){
@@ -484,7 +489,8 @@ class HakDb : IDisposable {
  }
  public List<Dictionary<string,object>> Tx(object opsObj,List<string> scope){return TxCore(opsObj,scope,null);}
  List<Dictionary<string,object>> TxCore(object opsObj,List<string> scope,string active){
-  var ops=A(opsObj);if(ops==null||ops.Length==0)throw new HakDbException("bad-request","ops phải là mảng không rỗng");if(ops.Length>20000)throw new HakDbException("bad-request","Quá nhiều thao tác trong một giao dịch");
+  var ops=A(opsObj);if(ops==null||ops.Length==0)throw new HakDbException("bad-request","ops phải là mảng không rỗng");
+  if(scope!=null)OwnEnsure();if(ops.Length>20000)throw new HakDbException("bad-request","Quá nhiều thao tác trong một giao dịch");
   lock(gate){
    Exec("BEGIN IMMEDIATE");var res=new List<Dictionary<string,object>>();
    try{for(int i=0;i<ops.Length;i++){try{if(active!=null)AssertOwnedOp(D(ops[i]),active);res.Add(OneOp(D(ops[i]),scope));}catch(HakDbException e){e.With("opIndex",i);throw;}}Exec("COMMIT");return res;}
@@ -513,6 +519,7 @@ class HakDb : IDisposable {
  public Dictionary<string,object> Query(Dictionary<string,object> q,List<string> scope){return QueryCore(q,scope,false);}
  Dictionary<string,object> QueryCore(Dictionary<string,object> q,List<string> scope,bool strict){
   var table=(string)q["table"];var t=Tb(table);
+  if(scope!=null&&IsOwnedLegacy(table))OwnEnsure();
   if(scope!=null&&IsOwnerUnknownUnused(table))throw new HakDbException("scope","Bảng chưa xác minh chủ sở hữu theo công ty: từ chối mặc định ("+table+")").With("table",table);
   List<string> wanted;if(q.ContainsKey("cols")&&q["cols"]!=null)wanted=A(q["cols"]).Select(x=>(string)x).ToList();else wanted=t.Cols.Where(c=>!t.Blobs.Contains(c)).ToList();
   foreach(var c in wanted)ChkCol(t,c,table);
