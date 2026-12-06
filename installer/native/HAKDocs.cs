@@ -1745,8 +1745,18 @@ class HAKDocs {
    }finally{Array.Clear(raw,0,raw.Length);if(File.Exists(temp))File.Delete(temp);}
   }
   // OS file lock serializes all instances that share the state, including restart.
+  /* L10: trong cùng tiến trình các luồng xếp hàng bằng khóa bộ nhớ; giữa các tiến trình thử lại khi tệp khóa đang bị giữ (không báo lỗi 503 khi đăng nhập đồng thời). */
+  static readonly object lockGate=new object();
   T Locked<T>(Func<T> action){
-   using(var guard=new FileStream(file+".lock",FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None))return action();
+   lock(lockGate){
+    var deadline=DateTime.UtcNow.AddSeconds(20);
+    while(true){
+     FileStream guard=null;
+     try{guard=new FileStream(file+".lock",FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);}
+     catch(IOException){if(DateTime.UtcNow>deadline)throw;Thread.Sleep(40);continue;}
+     using(guard)return action();
+    }
+   }
   }
   internal void Enroll(){Locked(()=>{Write(new NativeLockoutState{Version=1,LastSeen=utc()},true);return true;});}
   internal bool Attempt(Func<bool> verify,out bool blocked){
