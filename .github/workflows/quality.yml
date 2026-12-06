@@ -523,6 +523,48 @@ jobs:
             node tools/e2e-sqlite.cjs tools/e2e-native-flows.cjs
             if ($LASTEXITCODE -ne 0) { throw 'Nghiệp vụ qua phiên native lỗi' }
           } finally { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; Remove-Item -Recurse -Force $fx -ErrorAction SilentlyContinue }
+      - name: Tự đổi mật khẩu qua native, lỗi ghi và dừng tiến trình (HAKDocs.exe thật)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $base = 'http://127.0.0.1:31879'
+          $fx = Join-Path ([IO.Path]::GetTempPath()) ('hak-native-fx-' + [guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $fx | Out-Null
+          $env:HAK_DATA_DIR = $fx
+          function Start-Serve {
+            $proc = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--serve' -PassThru -WindowStyle Hidden
+            $up = $false
+            for ($i = 0; $i -lt 40 -and -not $up; $i++) { try { Invoke-RestMethod "$base/status" -TimeoutSec 2 | Out-Null; $up = $true } catch { Start-Sleep -Milliseconds 500 } }
+            if (-not $up) { throw 'HAKDocs không trả lời' }
+            $script:serveToken = [regex]::Match((Get-Content app/native/hakdocs-token.js -Raw), "HAK_DOCS_TOKEN='([0-9a-f]{32})'").Groups[1].Value
+            return $proc
+          }
+          $seed = Start-Serve
+          try {
+            node tools/native-fixture.cjs $script:serveToken
+            if ($LASTEXITCODE -ne 0) { throw 'Không ghi được tài khoản giả' }
+          } finally { Stop-Process -Id $seed.Id -Force -ErrorAction SilentlyContinue }
+          Start-Sleep -Seconds 2
+          $env:HAK_NATIVE_TEST_FIXTURE = '1'
+          $prov = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--provision-native-fixture', $fx -Wait -PassThru
+          if ($prov.ExitCode -ne 0) { throw "Không tạo được dữ liệu giả (mã $($prov.ExitCode))" }
+          function Run-Phase($phase, $fault) {
+            if ($fault) { $env:HAK_TEST_FAULT_PASSWORD = $fault } else { Remove-Item Env:HAK_TEST_FAULT_PASSWORD -ErrorAction SilentlyContinue }
+            $p = Start-Serve
+            try {
+              $env:HAK_DB_EXTERNAL_TOKEN = $script:serveToken
+              node tools/e2e-native-password.cjs $phase
+              if ($LASTEXITCODE -ne 0) { throw "Tự đổi mật khẩu (pha $phase) lỗi" }
+            } finally { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+            Start-Sleep -Seconds 2
+          }
+          try {
+            Run-Phase 'happy' $null
+            Run-Phase 'fault-before' 'before-write'
+            Run-Phase 'fault-after' 'after-store'
+            Run-Phase 'fault-crash' 'crash-after-store'
+            Run-Phase 'verify' $null
+          } finally { Remove-Item Env:HAK_NATIVE_TEST_FIXTURE -ErrorAction SilentlyContinue; Remove-Item Env:HAK_TEST_FAULT_PASSWORD -ErrorAction SilentlyContinue; Remove-Item -Recurse -Force $fx -ErrorAction SilentlyContinue }
       - name: Chuyển tài khoản qua giao diện, nâng cấp từ 2.27.1 (HAKDocs.exe thật, Edge)
         shell: pwsh
         env:

@@ -954,7 +954,7 @@ class HAKDocs {
   ()=>new NativeAccountRoutes(Path.Combine(DataDir,"native-credentials.bin")));
  static async Task HandleNativeAccount(Stream stream,string method,string path,Dictionary<string,string> headers,bool cors){
   Dictionary<string,object> request=null;
-  bool hasBody=method=="POST"&&(path=="/db/native/login"||path=="/db/native/enroll"||path=="/db/native/switch"||path=="/db/native/query"||path=="/db/native/tx");
+  bool hasBody=method=="POST"&&(path=="/db/native/login"||path=="/db/native/enroll"||path=="/db/native/password"||path=="/db/native/switch"||path=="/db/native/query"||path=="/db/native/tx");
   if(hasBody){
    int length;string count;
    int limit=path=="/db/native/tx"?8*1024*1024:path=="/db/native/query"?1024*1024:path=="/db/native/enroll"?65536:4096;
@@ -980,8 +980,9 @@ class HAKDocs {
   if(path=="/db/native/query"||path=="/db/native/tx"){
    if(method!="POST"){code=405;response=DbErr("method","Phương thức không hỗ trợ.",null);}
    else response=NativeAccounts.Value.Owned(path=="/db/native/query"?"query":"tx",token,request,GetDb,out code);
-  }else if(path=="/db/native/enroll"||path=="/db/native/sync"){
+  }else if(path=="/db/native/enroll"||path=="/db/native/sync"||path=="/db/native/password"){
    if(method!="POST"){code=405;response=DbErr("method","Phương thức không hỗ trợ.",null);}
+   else if(path=="/db/native/password")response=NativeAccounts.Value.ChangePassword(token,request,GetDb,out code);
    else if(path=="/db/native/enroll")response=NativeAccounts.Value.Enroll(request,GetDb,Path.Combine(DataDir,"hak.db"),out code);
    else response=NativeAccounts.Value.Sync(token,GetDb,out code);
   }else response=NativeAccounts.Value.Dispatch(method,path,token,request,out code);
@@ -1131,6 +1132,22 @@ class HAKDocs {
    using(var reader=new BinaryReader(input))return reader.ReadBytes((int)input.Length);
   }
  }
+ // A session is valid only while its own account record (role, companies, password, state) is unchanged; other accounts keep their sessions.
+ internal static string AccountRevision(NativeAccount a,bool primary){
+  var text=String.Join("|",new[]{a.Id,a.Username,a.Role,a.Disabled?"1":"0",a.Salt,a.Hash,a.Alg??"",a.Iter.ToString(),primary?"1":"0",a.Companies==null?"":String.Join(",",a.Companies.OrderBy(x=>x,StringComparer.Ordinal))});
+  using(var sha=SHA256.Create())return PasswordHex(sha.ComputeHash(Encoding.UTF8.GetBytes(text)));
+ }
+ static readonly object RevisionCacheGate=new object();
+ static string revisionCacheFile,revisionCacheCipher;static Dictionary<string,string> revisionCache;
+ static Dictionary<string,string> AccountRevisions(string file){
+  var cipherRevision=CipherRevision(ReadCredentialCipher(file));
+  lock(RevisionCacheGate)if(revisionCache!=null&&revisionCacheFile==file&&revisionCacheCipher==cipherRevision)return revisionCache;
+  string revision;var snapshot=ReadCredentialStore(file,out revision);
+  var map=new Dictionary<string,string>(StringComparer.Ordinal);
+  foreach(var u in snapshot.Users)if(!u.Disabled)map[u.Id]=AccountRevision(u,String.Equals(u.Id,snapshot.PrimaryId,StringComparison.Ordinal));
+  lock(RevisionCacheGate){revisionCacheFile=file;revisionCacheCipher=revision;revisionCache=map;}
+  return map;
+ }
  static string CipherRevision(byte[] cipher){using(var sha=SHA256.Create())return PasswordHex(sha.ComputeHash(cipher));}
  internal static CredentialSnapshot ReadCredentialStore(string file){string ignored;return ReadCredentialStore(file,out ignored);}
  static CredentialSnapshot ReadCredentialStore(string file,out string revision){
@@ -1267,7 +1284,7 @@ class HAKDocs {
      return false;
     }
     if(!VerifyPasswordRecord(secret,account.Salt,account.Hash,account.Alg,account.Iter))return false;
-    principal=new NativePrincipal(account,revision);principal.Primary=String.Equals(account.Id,snapshot.PrimaryId,StringComparison.Ordinal);return true;
+    bool primary=String.Equals(account.Id,snapshot.PrimaryId,StringComparison.Ordinal);principal=new NativePrincipal(account,AccountRevision(account,primary));principal.Primary=primary;return true;
    },out blocked);
    return ok?principal:null;
   }
@@ -1285,7 +1302,8 @@ class HAKDocs {
   }
   bool StillValid(string id,NativePrincipal account){
    try{
-    if(String.Equals(account.CredentialRevision,CipherRevision(ReadCredentialCipher(file)),StringComparison.Ordinal))return true;
+    string current;
+    if(AccountRevisions(file).TryGetValue(account.Id,out current)&&String.Equals(account.CredentialRevision,current,StringComparison.Ordinal))return true;
    }catch(Exception e){
     if(!(e is IOException||e is InvalidDataException||e is UnauthorizedAccessException||e is CryptographicException))throw;
    }
@@ -1395,11 +1413,70 @@ class HAKDocs {
     var me=mapped.FirstOrDefault(a=>a.Id==account.Id&&!a.Disabled&&a.Role=="admin");
     if(me==null){code=409;return DbErr("last-admin","Tài khoản đang đăng nhập không còn là quản trị; kho cũ được giữ nguyên.",null);}
     ReplaceCredentialStore(file,snapshot);
-    string newRevision;ReadCredentialStore(file,out newRevision);
-    sessions.Clear();
-    var refreshed=new NativePrincipal(me,newRevision);refreshed.Primary=account.Primary;
+    sessions.Close(id); // the caller receives a fresh session; other accounts keep theirs unless their own record changed
+    var refreshed=new NativePrincipal(me,AccountRevision(me,account.Primary));refreshed.Primary=account.Primary;
     var newContext=new NativeCompanyContext(refreshed.Companies!=null&&refreshed.Companies.Count>0?refreshed.Companies:new List<string>{context.Active},context.Active);
     code=200;return Result(Prefix+sessions.IssueOwned(refreshed,newContext),refreshed,newContext);
+   }
+  }
+  static void PasswordFault(string point){
+   // Fault injection exists only when the test-fixture switch is set for the process; it is never set in production.
+   if(Environment.GetEnvironmentVariable("HAK_NATIVE_TEST_FIXTURE")!="1")return;
+   var fault=Environment.GetEnvironmentVariable("HAK_TEST_FAULT_PASSWORD");
+   if(fault==point)throw new IOException("Injected fault: "+point);
+   if(fault=="crash-"+point)Environment.Exit(99);
+  }
+  static void SetPasswordRecord(NativeAccount a,string password){
+   var saltBytes=new byte[16];
+   using(var rng=RandomNumberGenerator.Create())rng.GetBytes(saltBytes);
+   a.Salt=Convert.ToBase64String(saltBytes).TrimEnd('=').Replace('+','-').Replace('/','_');
+   using(var kdf=new Rfc2898DeriveBytes(password,Encoding.UTF8.GetBytes(a.Salt),210000,HashAlgorithmName.SHA256))a.Hash=PasswordHex(kdf.GetBytes(32));
+   a.Alg="p2";a.Iter=210000;
+  }
+  // Keeps the application's account record in step with the native store (the native store is authoritative).
+  static void MirrorPassword(HakDb db,NativeAccount a){
+   var auth=KvJson(db,"hak.auth.v1");
+   var users=auth==null?null:Get(auth,"users",null) as System.Collections.IList;
+   if(users==null)return;
+   bool changed=false;
+   foreach(var item in users){
+    var u=item as Dictionary<string,object>;
+    if(u==null||!String.Equals(JsText(u,"id"),a.Id,StringComparison.Ordinal))continue;
+    u["salt"]=a.Salt;u["hash"]=a.Hash;u["alg"]="p2";u["iter"]=210000;u["stamp"]=NewDbSessionId().Substring(0,24);changed=true;
+   }
+   if(!changed)return;
+   var row=new Dictionary<string,object>{{"key","hak.auth.v1"},{"val",new JavaScriptSerializer().Serialize(auth)},{"updated_at",(long)(DateTime.UtcNow-new DateTime(1970,1,1,0,0,0,DateTimeKind.Utc)).TotalMilliseconds}};
+   db.Tx(new object[]{new Dictionary<string,object>{{"op","put"},{"table","kv"},{"row",row}}},null);
+  }
+  // A signed-in user changes only their own password. Role, companies and every other account stay exactly as they are.
+  internal object ChangePassword(string token,Dictionary<string,object> data,Func<HakDb> openDb,out int code){
+   if(String.IsNullOrEmpty(token)||!token.StartsWith(Prefix,StringComparison.Ordinal)||token.Length!=Prefix.Length+64)return Deny(out code);
+   string id=token.Substring(Prefix.Length);
+   var account=sessions.Resolve(id);
+   if(account==null||!StillValid(id,account))return Deny(out code);
+   var current=data==null?null:Get(data,"current",null) as string;
+   var next=data==null?null:Get(data,"next",null) as string;
+   if(data==null||data.Count!=2||String.IsNullOrEmpty(current)||current.Length>256||next==null){code=400;return DbErr("bad-request","Yêu cầu đổi mật khẩu không hợp lệ.",null);}
+   if(next.Length<8||next.Length>256){code=400;return DbErr("weak-password","Mật khẩu mới phải có từ 8 đến 256 ký tự.",null);}
+   if(String.Equals(next,current,StringComparison.Ordinal)){code=400;return DbErr("weak-password","Mật khẩu mới phải khác mật khẩu hiện tại.",null);}
+   lock(EnrollGate){
+    NativePrincipal verified;
+    try{bool blocked;verified=login.Login(account.Username,current,out blocked);}
+    catch(Exception e){
+     if(!(e is IOException||e is InvalidDataException||e is UnauthorizedAccessException||e is CryptographicException||e is InvalidOperationException))throw;
+     code=503;return DbErr("native-auth-unavailable","Đăng nhập native chưa khả dụng. Hãy kiểm tra cấu hình bản cài.",null);
+    }
+    if(verified==null||!String.Equals(verified.Id,account.Id,StringComparison.Ordinal)){code=401;return DbErr("wrong-password","Mật khẩu hiện tại không đúng.",null);}
+    string revision;var snapshot=ReadCredentialStore(file,out revision);
+    var user=snapshot.Users.FirstOrDefault(u=>String.Equals(u.Id,account.Id,StringComparison.Ordinal)&&!u.Disabled);
+    if(user==null)return Deny(out code);
+    PasswordFault("before-write");
+    SetPasswordRecord(user,next);
+    ReplaceCredentialStore(file,snapshot); // atomic; on failure the old password stays valid
+    sessions.RevokeAccount(account.Id);
+    PasswordFault("after-store");
+    try{MirrorPassword(openDb(),user);}catch(Exception){/* the native store is authoritative; the next sync repairs the mirror */}
+    code=200;return new Dictionary<string,object>{{"ok",true},{"relogin",true}};
    }
   }
   static int OwnedCode(HakDbException e){return e.Code=="conflict"||e.Code=="fk"||e.Code=="unique"?409:e.Code=="scope"?403:e.Code=="bad-request"?400:500;}

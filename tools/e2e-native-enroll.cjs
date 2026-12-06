@@ -131,7 +131,7 @@ async function phaseB() {
   await ok('Trước đồng bộ: tài khoản mới chưa vào kho native', login('qa_new', SECRET), 401);
   const synced = (await ok('Quản trị đồng bộ kho native', http('/db/native/sync', {}, boss.session), 200)).json;
   assert.match(synced.session, /^native\.[0-9a-f]{64}$/);
-  await ok('Phiên của người khác bị thu hồi sau đồng bộ', http('/db/native/session', undefined, clerk.session), 401);
+  await ok('Tài khoản không đổi vẫn giữ phiên sau đồng bộ', http('/db/native/session', undefined, clerk.session), 200);
   await ok('Phiên cũ của người gọi bị thu hồi, phiên mới dùng được', http('/db/native/session', undefined, boss.session), 401);
   await ok('Phiên mới của quản trị', http('/db/native/session', undefined, synced.session), 200);
   const added = (await ok('Tài khoản mới đăng nhập được sau đồng bộ', login('qa_new', SECRET), 200)).json;
@@ -151,6 +151,7 @@ async function phaseB() {
     200
   );
   const resynced = (await ok('Đồng bộ lại', http('/db/native/sync', {}, again.session), 200)).json;
+  await ok('Tài khoản bị hạ quyền: phiên cũ bị thu hồi sau đồng bộ', http('/db/native/session', undefined, clerk.session), 401);
   const clerk2 = (await ok('qa_clerk đăng nhập sau khi bị hạ quyền', login('qa_clerk', SECRET), 200)).json;
   assert.equal(clerk2.account.role, 'view');
   await ok('qa_clerk không còn ghi được', http('/db/tx', kvPut('hak.zzz.clerk2', 1), clerk2.session), 403);

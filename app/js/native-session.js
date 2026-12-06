@@ -124,6 +124,18 @@
     const j = await S().call('/db/native/switch', { company: co });
     return adopt(j);
   }
+  /** Đã có kho tài khoản native (phiên khởi động đang bị giới hạn): đăng nhập phải do HAKDocs xác minh. */
+  const enrolled = () => !!(usable() && S().bootstrapOnly === true);
+  /** Người đang đăng nhập tự đổi mật khẩu của chính mình: HAKDocs xác minh mật khẩu hiện tại, ghi kho DPAPI, thu hồi mọi phiên của tài khoản. */
+  async function changePassword(current, next) {
+    if (N.state !== 'active') throw Object.assign(new Error('Chưa đăng nhập native.'), { code: 'no-native-session' });
+    await S().call('/db/native/password', { current: String(current || ''), next: String(next || '') });
+    N.state = 'off';
+    N.company = null;
+    write(null);
+    S().session = null;
+    return true;
+  }
   async function logout() {
     const had = N.state === 'active' || read();
     N.state = 'off';
@@ -138,5 +150,16 @@
       S().session = null;
     }
   }
-  HAK.NativeSession = Object.assign(N, { login, resume, activate, logout, remember, signIn, establish, syncAccounts });
+  HAK.NativeSession = Object.assign(N, {
+    login,
+    resume,
+    activate,
+    logout,
+    remember,
+    signIn,
+    establish,
+    syncAccounts,
+    enrolled,
+    changePassword,
+  });
 })(typeof window !== 'undefined' ? window : globalThis);

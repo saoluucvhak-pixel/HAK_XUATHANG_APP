@@ -589,6 +589,16 @@
       const old = rawData();
       const account = loginUser(old || {}, normUser($('#auUser').value));
       const password = $('#auPw').value;
+      if (HAK.NativeSession?.enrolled?.()) {
+        // Đã có kho native: HAKDocs là nơi xác minh mật khẩu; bản ghi tài khoản của app chỉ cho biết hồ sơ hiển thị.
+        const native = await HAK.NativeSession.login(normUser($('#auUser').value), password);
+        if (native !== 'active' || !account) {
+          $('#auPw').value = '';
+          rejected('Sai tên đăng nhập hoặc mật khẩu.', who);
+        }
+        clearAttempts(who);
+        return login(account);
+      }
       if (!(await checkPw(account, password))) {
         $('#auPw').value = '';
         rejected('Sai tên đăng nhập hoặc mật khẩu.', who);
@@ -1530,6 +1540,25 @@
       const who = lockOf($('#auUser').value);
       checkAttempts(who);
       const account = loginUser(expected, normUser($('#auUser').value));
+      if (!disable && HAK.NativeSession?.state === 'active') {
+        // Đã đăng nhập native: HAKDocs xác minh mật khẩu hiện tại, ghi kho DPAPI và thu hồi mọi phiên của tài khoản này; app không tự sửa bản băm.
+        if (!(account && account.id === cur.id)) rejected('Sai tên đăng nhập hoặc mật khẩu.', who);
+        const fresh = newPassword(form);
+        try {
+          await HAK.NativeSession.changePassword($('#auCurrent').value, fresh);
+        } catch (e) {
+          if (e.status === 401) rejected('Sai tên đăng nhập hoặc mật khẩu.', who);
+          throw e;
+        }
+        clearAttempts(who);
+        Object.keys(stepAt).forEach((k) => delete stepAt[k]);
+        sessSet(null);
+        cur = null;
+        loggedIn = false;
+        showGate('<p class="mb-0">Đã đổi mật khẩu. Hãy đăng nhập lại bằng mật khẩu mới.</p>');
+        reload();
+        return;
+      }
       if (!(account && account.id === cur.id && (await checkPw(account, $('#auCurrent').value))))
         rejected('Sai tên đăng nhập hoặc mật khẩu.', who);
       clearAttempts(who);
