@@ -77,3 +77,21 @@ Lấy tệp `10_LICENSE_CENTER/HAK_LICENSE_CENTER_V2.0_RC2_RECOVERY_QA.html` t�
 3. Kiểm thử thủ công bộ cài trên Windows (hộp thoại), chạy lại upgrade-production trên SHA cuối, BUILD_INFO/SHA256SUMS/CHANGELOG, KCS độc lập trên SHA cuối.
 4. Tiêu chí OWN-* chưa tìm thấy nguồn; không tự đặt mã.
 5. Chưa đổi version, merge, tag, ký, phát hành.
+
+---
+## Bằng chứng trên SHA mã nguồn cuối `ef7dd5f` (2026-12-06)
+Các commit sau `ef7dd5f` (nếu có) chỉ đổi tài liệu.
+| Kiểm | Kết quả |
+|---|---|
+| HAK quality — accept-windows (selftest C# trên HAKDocs.exe thật, gồm `--selftest-ownership-migration`; e2e native: login, flows, security, enroll, license) | ĐẠT |
+| HAK quality — test Node 18 / 20 / 22 | ĐẠT |
+| HAK quality — smoke | xem trạng thái run `HAK quality` của SHA này |
+| Nâng cấp từ production 2.27.1 → ứng viên (run 47666485306) | ĐẠT; trước đó cũng đạt trên `8f1b463` (run 47666264891) |
+| Dựng bộ cài (run Build Windows setup 47666483025, từ nhánh ứng viên, không phát hành vì không phải main/tag) | ĐẠT; `BUILD_INFO.json` và `SHA256SUMS.txt` là artifact của run này (môi trường phiên làm việc không tải được artifact do proxy chặn host lưu trữ — chủ sở hữu tải từ trang run) |
+| Dữ liệu thật production | CHƯA kiểm kê (chưa có bản sao lưu); `tools/ownership-inventory.cjs` sẵn sàng |
+
+**Tồn đọng cần quyết định / thực hiện của chủ sở hữu (không còn việc kỹ thuật chặn):**
+1. Cung cấp bản sao lưu production để chạy kiểm kê owner trong môi trường cách ly (chỉ đọc); đợt/tệp chưa xác định sẽ được cách ly và xử lý qua `/db/ownership`.
+2. Kiểm thủ công hộp thoại bộ cài trên Windows (CI không làm được).
+3. Câu hỏi cũ: giữ yêu cầu HAK4 đang chờ khi mở lại hộp thoại giấy phép (v2.27.2) hay không.
+4. KCS độc lập trên hành vi thật của SHA cuối; quyết định tăng phiên bản, merge, tag, ký, phát hành.
