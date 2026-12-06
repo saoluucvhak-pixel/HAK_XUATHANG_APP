@@ -134,8 +134,22 @@ async function main() {
   const forged = JSON.parse(original);
   const primary = forged.users.find((u) => u.username === 'qa_install');
   Object.assign(primary, fx.p2Record('attacker-secret-1', 'attacker-salt'));
-  await ok('M1: quản trị phụ ghi băm mới cho quản trị chính', tx([kvput('hak.auth.v1', forged)], adminHak), 200);
-  await ok('M1: đồng bộ băm bị đổi của quản trị chính bị từ chối', http('/db/native/sync', {}, adminHak), 403);
+  // L6: quản trị phụ bị chặn ngay tại kv; bản ghi gốc không đổi
+  await ok('L6: quản trị phụ ghi băm mới cho quản trị chính bị từ chối', tx([kvput('hak.auth.v1', forged)], adminHak), 403);
+  const swapped = JSON.parse(original);
+  swapped.profileId = swapped.users.find((u) => u.username === 'qa_admin').id;
+  await ok('L6: quản trị phụ tự nhận làm quản trị chính (profileId)', tx([kvput('hak.auth.v1', swapped)], adminHak), 403);
+  const dropped = JSON.parse(original);
+  dropped.users = dropped.users.filter((u) => u.username !== 'qa_install');
+  await ok('L6: quản trị phụ bỏ hồ sơ quản trị chính', tx([kvput('hak.auth.v1', dropped)], adminHak), 403);
+  await ok('L6: quản trị phụ ghi hồ sơ không phải JSON', tx([kvput('hak.auth.v1', 'x')], adminHak), 403);
+  await ok('L6: quản trị phụ xóa hồ sơ tài khoản', tx([{ op: 'del', table: 'kv', key: 'hak.auth.v1' }], adminHak), 403);
+  await ok('L6: quản trị phụ xóa kv theo điều kiện', tx([{ op: 'del', table: 'kv', where: { key: 'hak.auth.v1' } }], adminHak), 403);
+  await ok('L6: quản trị phụ xóa toàn bộ kv', tx([{ op: 'clear', table: 'kv', confirm: true }], adminHak), 403);
+  assert.equal((await authRow(adminHak)).val, original, 'L6: bản ghi tài khoản không đổi sau các thao tác bị từ chối');
+  const addUser = JSON.parse(original);
+  addUser.users.push({ ...JSON.parse(JSON.stringify(addUser.users[1])), id: 'fx-l6-extra', username: 'qa_extra', stamp: 'stamp-extra' });
+  await ok('L6 (hợp lệ): quản trị phụ thêm tài khoản, giữ nguyên quản trị chính', tx([kvput('hak.auth.v1', addUser)], adminHak), 200);
   await ok(
     'M1: ghi lại bản ghi gốc',
     tx([{ op: 'put', table: 'kv', row: { key: 'hak.auth.v1', val: original, updated_at: Date.now() } }], adminHak),
@@ -151,6 +165,19 @@ async function main() {
     http('/db/native/login', { username: 'qa_install', password: 'attacker-secret-1' }),
     401
   );
+  // L10: nhiều ghi đồng thời cùng một khóa với ifRev:null — đúng một ghi thành công, các ghi khác 409; giá trị cuối là của người thắng.
+  const raceKey = 'hak.zzz.race.' + Date.now();
+  const racers = await Promise.all(
+    Array.from({ length: 12 }, (_, i) =>
+      tx([{ op: 'put', table: 'kv', ifRev: null, row: { key: raceKey, val: JSON.stringify({ w: i }), updated_at: Date.now() } }], adminHak)
+    )
+  );
+  const wins = racers.map((r, i) => (r.status === 200 ? i : -1)).filter((i) => i >= 0);
+  assert.equal(wins.length, 1, 'L10: đúng một ghi đồng thời thành công, thực tế ' + racers.map((r) => r.status).join(','));
+  assert.ok(racers.filter((r) => r.status !== 200).every((r) => r.status === 409), 'L10: các ghi còn lại bị 409');
+  assert.deepEqual(JSON.parse((await rows('kv', { key: raceKey }, adminHak))[0].val), { w: wins[0] }, 'L10: giá trị cuối là của ghi thắng');
+  console.log('ĐẠT: L10 ghi đồng thời cùng khóa: một thắng, 11 xung đột');
+  await ok('L10: dọn khóa thử', tx([{ op: 'del', table: 'kv', key: raceKey }], adminHak), 200);
   // ===== M2: đổi nguồn dữ liệu và khóa cấu hình =====
   const install = await login('qa_install');
   await ok('M2: người nhập liệu không reset được', http('/db/reset', {}, entry), 403);

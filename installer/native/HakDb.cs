@@ -194,14 +194,21 @@ class HakDb : IDisposable {
  }
  bool OwnEnforced(){return Meta("active_backend")=="sqlite"&&Meta(OwnJournal)!=null;}
  static string OwnKey(string entity,string id,string company){return "own|"+entity+"|"+id+"|"+company;}
- List<string> OwnersOf(string entity,string id){
+ /* L11: mã công ty không chứa '|' nên phần sau tiền tố của khóa 'own|thực thể|id|công ty' chỉ hợp lệ khi không còn '|': id 'T' không nhận nhầm khóa của id 'T|x'. */
+ public static bool ValidOwnerId(string c){return !String.IsNullOrEmpty(c)&&c==c.Trim()&&c.Length<=64&&c.IndexOf('|')<0&&c.IndexOf('%')<0&&!c.Any(ch=>Char.IsControl(ch));}
+ static string EncId(string id){return id.Replace("%","%25").Replace("|","%7C");}
+ List<string> OwnKeysOf(string entity,string id){
   var prefix="own|"+entity+"|"+id+"|";
   var r=Rows("SELECT key FROM meta WHERE substr(key,1,?)=?",new List<object>{(long)prefix.Length,prefix});
-  return r.Select(x=>((string)x["key"]).Substring(prefix.Length)).ToList();
+  return r.Select(x=>(string)x["key"]).Where(k=>k.IndexOf('|',prefix.Length)<0).ToList();
+ }
+ List<string> OwnersOf(string entity,string id){
+  var prefix="own|"+entity+"|"+id+"|";
+  return OwnKeysOf(entity,id).Select(k=>k.Substring(prefix.Length)).ToList();
  }
  static bool OwnedBy(List<string> owners,List<string> scope){return scope!=null&&owners.Any(o=>o!=OwnConflict&&scope.Contains(o));}
- void OwnStamp(string entity,string id,string company){Run("INSERT OR IGNORE INTO meta(key,value) VALUES(?,?)",new List<object>{OwnKey(entity,id,company),"stamped"});}
- void OwnDropAll(string entity,string id){var prefix="own|"+entity+"|"+id+"|";Run("DELETE FROM meta WHERE substr(key,1,?)=?",new List<object>{(long)prefix.Length,prefix});}
+ void OwnStamp(string entity,string id,string company){if(!ValidOwnerId(company)&&company!=OwnConflict)throw new HakDbException("scope","Mã công ty không hợp lệ để ghi chủ sở hữu");Run("INSERT OR IGNORE INTO meta(key,value) VALUES(?,?)",new List<object>{OwnKey(entity,id,company),"stamped"});}
+ void OwnDropAll(string entity,string id){foreach(var k in OwnKeysOf(entity,id))Run("DELETE FROM meta WHERE key=?",new List<object>{k});}
  string OwnCond(string table,List<string> scope){
   if(scope.Count==0)return "0";
   var idcol=table=="batch_files"?"batch_id":"id";var ent=OwnEntity(table);
@@ -338,7 +345,7 @@ class HakDb : IDisposable {
  }
  public Dictionary<string,object> OwnershipAssign(string entity,string id,string company,string actor,string reason,List<string> allowedCompanies){
   if(entity!="batches"&&entity!="attachments")throw new HakDbException("bad-request","Chỉ gán owner cho batches hoặc attachments");
-  if(String.IsNullOrWhiteSpace(id)||String.IsNullOrWhiteSpace(company)||company!=company.Trim()||company==OwnConflict)throw new HakDbException("bad-request","Thiếu mã bản ghi hoặc công ty");
+  if(String.IsNullOrWhiteSpace(id)||String.IsNullOrWhiteSpace(company)||company!=company.Trim()||company==OwnConflict||!ValidOwnerId(company))throw new HakDbException("bad-request","Thiếu mã bản ghi hoặc công ty");
   if(String.IsNullOrWhiteSpace(reason))throw new HakDbException("bad-request","Cần ghi căn cứ xác minh");
   if(reason.Trim().Length<8)throw new HakDbException("bad-request","Căn cứ xác minh quá ngắn");
   if(allowedCompanies!=null&&!allowedCompanies.Contains(company))throw new HakDbException("scope","Công ty không thuộc danh sách được cấp phép");
@@ -447,7 +454,7 @@ class HakDb : IDisposable {
   var blob=val==null?null:CatParse(val);if(val!=null&&blob==null)return; /* không xóa dấu chủ khi khối hỏng */
   var own=CatalogOwners(blob);
   var want=new HashSet<string>(StringComparer.Ordinal);
-  Action<string,Dictionary<string,HashSet<string>>> add=(kind,map)=>{foreach(var kv in map){if(kv.Value.Count==0)continue;want.Add("ownc|"+kind+"|"+kv.Key);foreach(var c in kv.Value)want.Add("ownc|"+kind+"|"+kv.Key+"|"+c);}};
+  Action<string,Dictionary<string,HashSet<string>>> add=(kind,map)=>{foreach(var kv in map){if(kv.Value.Count==0)continue;want.Add("ownc|"+kind+"|"+EncId(kv.Key));foreach(var c in kv.Value)want.Add("ownc|"+kind+"|"+EncId(kv.Key)+"|"+c);}};
   add("contracts",own.Contract);add("decls",own.Decl);
   var have=new HashSet<string>(Rows("SELECT key FROM meta WHERE substr(key,1,5)='ownc|'",new List<object>()).Select(r=>(string)r["key"]),StringComparer.Ordinal);
   foreach(var k in have)if(!want.Contains(k))Run("DELETE FROM meta WHERE key=?",new List<object>{k});
@@ -459,13 +466,13 @@ class HakDb : IDisposable {
  static string ChainIdExpr(string t){return t=="contracts"||t=="customs_decls"?t+".id":(t=="contract_details"||t=="contract_addenda")?t+".contract_id":t+".decl_id";}
  static string ChainIdCol(string t){return t=="contracts"||t=="customs_decls"?"id":(t=="contract_details"||t=="contract_addenda")?"contract_id":"decl_id";}
  string ChainCond(string table,List<string> scope){
-  var marker="'ownc|"+ChainKind(table)+"|'||"+ChainIdExpr(table);
+  var marker="'ownc|"+ChainKind(table)+"|'||replace(replace("+ChainIdExpr(table)+",'%','%25'),'|','%7C')";
   var any="NOT EXISTS (SELECT 1 FROM meta m WHERE m.key="+marker+")";
   if(scope.Count==0)return "("+any+")";
   return "("+any+" OR EXISTS (SELECT 1 FROM meta m WHERE m.key IN ("+String.Join(",",scope.Select(x=>marker+"||'|'||?"))+")))";
  }
  bool ChainWritable(string kind,string id,List<string> scope){
-  if(id==null)return true;
+  if(id==null)return true;id=EncId(id);
   if(Rows("SELECT 1 AS x FROM meta WHERE key=?",new List<object>{"ownc|"+kind+"|"+id}).Count==0)return true;
   foreach(var c in scope)if(Rows("SELECT 1 AS x FROM meta WHERE key=?",new List<object>{"ownc|"+kind+"|"+id+"|"+c}).Count>0)return true;
   return false;
@@ -683,6 +690,7 @@ class HakDb : IDisposable {
  public List<Dictionary<string,object>> Tx(object opsObj,List<string> scope){return TxCore(opsObj,scope,null);}
  List<Dictionary<string,object>> TxCore(object opsObj,List<string> scope,string active){
   var ops=A(opsObj);if(ops==null||ops.Length==0)throw new HakDbException("bad-request","ops phải là mảng không rỗng");
+  if(scope!=null&&OwnEnforced()&&scope.Any(c=>!ValidOwnerId(c)))throw new HakDbException("scope","Mã công ty trong phạm vi không hợp lệ");
   if(scope!=null&&ops.Any(o=>{var od=D(o);if(od==null||!od.ContainsKey("table"))return false;var tn=Convert.ToString(od["table"]);return IsOwnedLegacy(tn)||IsChainTable(tn)||tn=="kv";}))OwnEnsure();if(ops.Length>20000)throw new HakDbException("bad-request","Quá nhiều thao tác trong một giao dịch");
   lock(gate){
    Exec("BEGIN IMMEDIATE");var res=new List<Dictionary<string,object>>();
@@ -712,6 +720,7 @@ class HakDb : IDisposable {
  public Dictionary<string,object> Query(Dictionary<string,object> q,List<string> scope){return QueryCore(q,scope,false);}
  Dictionary<string,object> QueryCore(Dictionary<string,object> q,List<string> scope,bool strict){
   var table=(string)q["table"];var t=Tb(table);
+  if(scope!=null&&OwnEnforced()&&scope.Any(c=>!ValidOwnerId(c)))throw new HakDbException("scope","Mã công ty trong phạm vi không hợp lệ");
   if(scope!=null&&(IsOwnedLegacy(table)||IsChainTable(table)||table=="kv"))OwnEnsure();
   if(scope!=null&&IsOwnerUnknownUnused(table))throw new HakDbException("scope","Bảng chưa xác minh chủ sở hữu theo công ty: từ chối mặc định ("+table+")").With("table",table);
   List<string> wanted;if(q.ContainsKey("cols")&&q["cols"]!=null)wanted=A(q["cols"]).Select(x=>(string)x).ToList();else wanted=t.Cols.Where(c=>!t.Blobs.Contains(c)).ToList();

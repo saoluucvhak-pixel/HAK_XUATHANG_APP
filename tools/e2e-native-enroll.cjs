@@ -82,12 +82,24 @@ async function phaseA() {
   await ok('Mật khẩu sai không chuyển được', http('/db/native/enroll', { username: 'qa_boss', password: 'wrong-password-1' }), 401);
   await ok('Người nhập liệu không chuyển được', http('/db/native/enroll', { username: 'qa_clerk', password: SECRET }), 401);
   assert.ok(!fs.existsSync(path.join(dataDir, 'native-credentials.bin')));
-  const done = await ok(
-    'Quản trị chuyển tài khoản sang kho native',
+  // L9: phiên cũ (tạo trước khi ghi danh, không giới hạn công ty) phải mất quyền ngay khi kho native được tạo.
+  const preLegacy = (await legacyBoot()).session;
+  await ok('L9 (trước ghi danh): phiên cũ vẫn dùng như trước', http('/db/query', { table: 'archive_records' }, preLegacy), 200);
+  // L10: hai yêu cầu ghi danh đồng thời: đúng một thành công, một bị từ chối; kho hợp lệ, không trùng.
+  const race = await Promise.all([
     http('/db/native/enroll', { username: 'qa_boss', password: SECRET, companies: ['qn'] }),
-    200
-  );
+    http('/db/native/enroll', { username: 'qa_boss', password: SECRET, companies: ['qn'] }),
+  ]);
+  assert.deepEqual(race.map((r) => r.status).sort(), [200, 409], 'L10: ghi danh đồng thời: ' + race.map((r) => r.status + ' ' + r.text).join(' | '));
+  const done = race.find((r) => r.status === 200);
+  console.log('ĐẠT: L10 ghi danh đồng thời: một thành công, một 409');
   assert.equal(done.json.accounts, 4);
+  await ok('L9: phiên cũ không còn đọc được dữ liệu sau ghi danh', http('/db/query', { table: 'archive_records' }, preLegacy), 401);
+  await ok('L9: phiên cũ không còn ghi được sau ghi danh', http('/db/tx', kvPut('hak.zzz.l9', 1), preLegacy), 401);
+  const loginRace = await Promise.all(Array.from({ length: 8 }, () => login('qa_boss', SECRET)));
+  assert.ok(loginRace.every((r) => r.status === 200), 'L10: đăng nhập đồng thời đều thành công');
+  assert.equal(new Set(loginRace.map((r) => r.json.session)).size, 8, 'L10: mỗi lần đăng nhập một phiên riêng');
+  console.log('ĐẠT: L10 đăng nhập đồng thời (8 phiên khác nhau)');
   await ok('Chuyển lần hai không tạo trùng', http('/db/native/enroll', { username: 'qa_boss', password: SECRET }), 409);
 
   // Giữ tài khoản, vai trò, công ty; không tự nâng quyền.

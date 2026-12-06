@@ -144,6 +144,41 @@ class HAKDocs {
    if(ses.Scope!=null&&ses.Scope.Count==1)row["company_id"]=ses.Scope[0];
   }
  }
+ /* L6: quản trị phụ (không phải quản trị chính) không được ghi đè, xóa hay đổi hồ sơ của quản trị chính trong hak.auth.v1. */
+ static string CanonJson(object o){
+  var d=o as Dictionary<string,object>;if(d!=null)return "{"+String.Join(",",d.Keys.OrderBy(k=>k,StringComparer.Ordinal).Select(k=>Json.Serialize(k)+":"+CanonJson(d[k])))+"}";
+  var l=o as System.Collections.IList;if(l!=null){var p=new List<string>();foreach(var x in l)p.Add(CanonJson(x));return "["+String.Join(",",p)+"]";}
+  return Json.Serialize(o);
+ }
+ static Dictionary<string,object> AuthRecordOf(HakDb db){
+  var rows=(List<Dictionary<string,object>>)db.Query(new Dictionary<string,object>{{"table","kv"},{"where",new Dictionary<string,object>{{"key","hak.auth.v1"}}}},null)["rows"];
+  if(rows.Count!=1)return null;
+  try{return Json.Deserialize<Dictionary<string,object>>(Convert.ToString(rows[0]["val"]));}catch{return null;}
+ }
+ static void AuthRecordGuard(HakDb db,DbSession ses,object opsObj){
+  if(ses.Role==null||ses.Full)return;
+  var ops=opsObj as System.Collections.IList;if(ops==null)return;
+  foreach(var o in ops){
+   var op=o as Dictionary<string,object>;
+   if(op==null||!String.Equals(Get(op,"table","") as string,"kv",StringComparison.Ordinal))continue;
+   var kind=Get(op,"op","") as string;
+   if(kind=="clear")throw new HakDbException("scope","Chỉ quản trị chính được xóa toàn bộ kv.");
+   if(kind=="del"&&!op.ContainsKey("key"))throw new HakDbException("scope","Xóa kv theo điều kiện cần quản trị chính.");
+   if(!String.Equals(KvKeyOf(op),"hak.auth.v1",StringComparison.Ordinal))continue;
+   if(kind=="del")throw new HakDbException("scope","Chỉ quản trị chính được xóa hồ sơ tài khoản.");
+   if(kind!="put")continue;
+   var row=Get(op,"row",null) as Dictionary<string,object>;var nv=row!=null?Get(row,"val",null) as string:null;
+   var old=AuthRecordOf(db);
+   if(old==null)continue; /* chưa có hồ sơ: không có quản trị chính để bảo vệ */
+   Dictionary<string,object> neu=null;try{neu=Json.Deserialize<Dictionary<string,object>>(nv);}catch{}
+   if(neu==null)throw new HakDbException("scope","Hồ sơ tài khoản không hợp lệ.");
+   var pid=Get(old,"profileId",null) as string;
+   Func<Dictionary<string,object>,Dictionary<string,object>> primaryOf=a=>{var us=Get(a,"users",null) as System.Collections.IList;if(us==null||pid==null)return null;foreach(var u in us){var ud=u as Dictionary<string,object>;if(ud!=null&&String.Equals(Get(ud,"id",null) as string,pid,StringComparison.Ordinal))return ud;}return null;};
+   var po=primaryOf(old);var pn=primaryOf(neu);
+   if(!String.Equals(Get(neu,"profileId",null) as string,pid,StringComparison.Ordinal)||(po!=null&&(pn==null||CanonJson(po)!=CanonJson(pn))))
+    throw new HakDbException("scope","Chỉ quản trị chính được đổi hồ sơ của quản trị chính.");
+  }
+ }
  static bool TouchesAuthRecord(object opsObj){
   var ops=opsObj as System.Collections.IList;
   if(ops==null)return false;
@@ -419,6 +454,22 @@ class HAKDocs {
     }catch(InvalidOperationException){return F(64);}
     try{db.Query(new Dictionary<string,object>{{"table","kv"},{"where",new Dictionary<string,object>{{"val",new Dictionary<string,object>{{"gt","a"}}}}},{"count",true}},new List<string>{"A"});return F(65);}catch(HakDbException e){if(e.Code!="scope")return F(65);}
     if(j(catIds("contracts",null,null))!="k2"||j(catIds("customs",null,null))!="d2")return F(66);
+    // ===== L11: ký tự phân cách '|' trong id không làm lẫn dấu chủ =====
+    try{
+     var withX=new Dictionary<string,object>((Dictionary<string,object>)new JavaScriptSerializer().DeserializeObject(((List<Dictionary<string,object>>)db.Query(new Dictionary<string,object>{{"table","kv"},{"where",new Dictionary<string,object>{{"key","hak.catalog.v1"}}}},new List<string>{"A"})["rows"])[0]["val"].ToString()));
+     withX["contracts"]=((object[])withX["contracts"]).Concat(new object[]{ctr("k2|A","pA","pX")}).ToArray();
+     db.Tx(new object[]{kvPut(new JavaScriptSerializer().Serialize(withX))},new List<string>{"A"});
+     db.Tx(new object[]{put("contracts",new Dictionary<string,object>{{"id","k2|A"},{"exporter_id","pA"},{"doc","{}"}}),put("contracts",new Dictionary<string,object>{{"id","k2"},{"exporter_id","pB"},{"doc","{}"}})},null);
+     var idsA=j(ids("contracts",new[]{"A"}));
+     if(idsA.Split(',').Contains("k2")||!idsA.Split(',').Contains("k2|A"))return F(68); // hợp đồng k2|A của A không làm A thấy k2 của B
+     denyC("A ghi k2 sau khi tạo k2|A",new object[]{put("contracts",new Dictionary<string,object>{{"id","k2"},{"exporter_id","pB"},{"doc","{\"x\":2}"}})},new[]{"A"});
+     db.Tx(new object[]{put("batches",new Dictionary<string,object>{{"id","Q|z"},{"type","Q"},{"filename","z"},{"doc","{}"}})},new List<string>{"B"});
+     db.Tx(new object[]{put("batches",new Dictionary<string,object>{{"id","Q"},{"type","Q"},{"filename",""},{"doc","{}"}}),del("batches","Q")},new List<string>{"A"});
+     if(!j(ids("batches",new[]{"B"})).Split(',').Contains("Q|z"))return F(69); // xóa đợt Q của A không xóa dấu chủ của Q|z
+     denyC("A ghi đợt Q|z của B",new object[]{put("batches",new Dictionary<string,object>{{"id","Q|z"},{"type","Q"},{"filename","z"},{"doc","{\"x\":3}"}})},new[]{"A"});
+     try{db.Tx(new object[]{put("batches",new Dictionary<string,object>{{"id","Q2"},{"type","Q"},{"filename","2"},{"doc","{}"}})},new List<string>{"A|B"});return F(70);}catch(HakDbException e){if(e.Code!="scope")return F(70);}
+     try{db.OwnershipAssign("batches","Q|z","A|B","tester","đối chiếu hồ sơ giấy",null);return F(71);}catch(HakDbException){}
+    }catch(InvalidOperationException){return F(72);}
    }
    // xác minh thủ công: báo cáo thấy bản ghi chưa xác định; gán owner có căn cứ làm công ty đó thấy được
    var rep=db.OwnershipReport();
@@ -1313,7 +1364,7 @@ class HAKDocs {
      DbSession ses=null;string sk=headers.ContainsKey("X-HAK-Session")?headers["X-HAK-Session"]:"";
      // Native session: scope and permission come from the DPAPI store, never from the request body.
      if(sk.StartsWith("native.",StringComparison.Ordinal)){object nativeErr;int nativeCode;ses=NativeAccounts.Value.DataSession(sk,path,Get(data,"ops",null),out nativeCode,out nativeErr);if(ses==null){code=nativeCode;resp=nativeErr;}}
-     else lock(DbSessions){PruneDbSessions(DateTime.UtcNow);if(!DbSessions.TryGetValue(sk,out ses))ses=null;}
+     else lock(DbSessions){PruneDbSessions(DateTime.UtcNow);if(!DbSessions.TryGetValue(sk,out ses))ses=null;if(ses!=null&&!ses.Bootstrap&&NativeAccounts.Value.Enrolled()){DbSessions.Remove(sk);ses=null;} /* L9: đã ghi danh native: phiên cũ không do native cấp mất quyền */}
      if(ses==null){if(resp==null){code=401;resp=DbErr("no-session","Chưa đăng nhập hoặc phiên đã hết hạn",null);}}
      else if(path!="/db/tx"&&path!="/db/query"&&path!="/db/check"&&path!="/db/activate"&&path!="/db/deactivate"&&path!="/db/reset"&&path!="/db/backup"&&path!="/db/ownership"){code=404;resp=DbErr("bad-request","Không có điểm cuối "+path,null);}
      else{
@@ -1323,6 +1374,7 @@ class HAKDocs {
      var db=GetDb();
      if(ses.Bootstrap&&path=="/db/query"){EnsureKeyCol(data);var kvRows=db.Query(data,ses.Scope);var kept=new List<Dictionary<string,object>>();foreach(var r in (List<Dictionary<string,object>>)kvRows["rows"])if(BootstrapKey(Convert.ToString(r.ContainsKey("key")?r["key"]:null),false))kept.Add(r);RedactAuthRows(kept);kvRows["rows"]=kept;if(kvRows.ContainsKey("total"))kvRows["total"]=(long)kept.Count;resp=kvRows;}
      else if(path=="/db/tx"){
+      AuthRecordGuard(db,ses,Get(data,"ops",null));
       if(ses.Role!=null)BindAuditActor(Get(data,"ops",null),ses);
       resp=new Dictionary<string,object>{{"results",db.Tx(Get(data,"ops",null),ses.Scope)}};
       // M3: quyền được thu hồi tại native ngay khi quản trị lưu hồ sơ tài khoản, không chờ trình duyệt gọi đồng bộ.
@@ -1494,7 +1546,7 @@ class HAKDocs {
  /* Đọc bỏ phần thân yêu cầu trước khi trả lỗi: đóng kết nối khi còn dữ liệu chưa đọc làm Windows gửi RST → trình duyệt chỉ thấy "Failed to fetch" thay vì lỗi 403 rõ ràng. */
  static void DrainBody(Stream s,Dictionary<string,string> h){int n;if(h.ContainsKey("Content-Length")&&Int32.TryParse(h["Content-Length"],out n)&&n>0){var buf=new byte[65536];long left=Math.Min((long)n,64L*1024*1024);try{while(left>0){int r=s.Read(buf,0,(int)Math.Min((long)buf.Length,left));if(r<=0)break;left-=r;}}catch{}}}
  static async Task Reply(Stream s,int code,object data,bool cors){byte[] bytes;try{bytes=Encoding.UTF8.GetBytes(Json.Serialize(data));}catch(InvalidOperationException){code=500;bytes=Encoding.UTF8.GetBytes("{\"error\":{\"code\":\"too-large\",\"message\":\"Kết quả vượt 45 MB. Hãy truy vấn theo từng phần (limit / offset).\"}}");}var head="HTTP/1.1 "+code+" "+(code==200?"OK":"Error")+"\r\nContent-Type: application/json; charset=utf-8\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Length: "+bytes.Length+"\r\n"+(cors?"Access-Control-Allow-Origin: null\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type, X-HAK-Client, X-HAK-Token, X-HAK-Session\r\nAccess-Control-Allow-Private-Network: true\r\n":"")+"\r\n";var h=Encoding.ASCII.GetBytes(head);await s.WriteAsync(h,0,h.Length);await s.WriteAsync(bytes,0,bytes.Length);}
- static void Serve(){EnsureToken();using(var single=new Mutex(false,"Local\\HAK.WindowsOCR.31879")){if(!single.WaitOne(0))return;try{var listener=new TcpListener(IPAddress.Loopback,Port);listener.Start(512);DateTime last=DateTime.UtcNow;while(DateTime.UtcNow-last<TimeSpan.FromHours(24)){if(!listener.Server.Poll(200000,System.Net.Sockets.SelectMode.SelectRead))continue;var c=listener.AcceptTcpClient();last=DateTime.UtcNow;Task.Run(async()=>{try{await Handle(c);}catch{c.Close();}});}listener.Stop();}finally{try{File.Delete(TokenFile);cachedToken=null;}catch{}single.ReleaseMutex();}}}
+ static void Serve(){using(var single=new Mutex(false,"Local\\HAK.WindowsOCR.31879")){if(!single.WaitOne(0))return;EnsureToken(); /* L10: chỉ tiến trình giữ khóa đơn mới đọc/ghi mã bảo vệ */try{var listener=new TcpListener(IPAddress.Loopback,Port);listener.Start(512);DateTime last=DateTime.UtcNow;while(DateTime.UtcNow-last<TimeSpan.FromHours(24)){if(!listener.Server.Poll(200000,System.Net.Sockets.SelectMode.SelectRead))continue;var c=listener.AcceptTcpClient();last=DateTime.UtcNow;Task.Run(async()=>{try{await Handle(c);}catch{c.Close();}});}listener.Stop();}finally{try{File.Delete(TokenFile);cachedToken=null;}catch{}single.ReleaseMutex();}}}
  internal static string PasswordHex(byte[] bytes){return BitConverter.ToString(bytes).Replace("-","").ToLowerInvariant();}
  internal static bool VerifyPasswordRecord(string secret,string salt,string hash,string alg,int iterations){
   if(secret==null||String.IsNullOrEmpty(salt)||salt.Length>256||secret.Length>4096||hash==null||!System.Text.RegularExpressions.Regex.IsMatch(hash,@"^[0-9a-f]{64}\z"))return false;
@@ -1568,7 +1620,7 @@ class HAKDocs {
    if(u.Companies!=null){
     if(u.Companies.Count>100)return false;
     var seenCompany=new HashSet<string>(StringComparer.Ordinal);
-    foreach(var c in u.Companies)if(String.IsNullOrWhiteSpace(c)||c!=c.Trim()||c.Length>64||!seenCompany.Add(c))return false;
+    foreach(var c in u.Companies)if(String.IsNullOrWhiteSpace(c)||c!=c.Trim()||c.Length>64||!System.Text.RegularExpressions.Regex.IsMatch(c,@"^[A-Za-z0-9._-]{1,64}\z")||!seenCompany.Add(c))return false;
    }
    if(u.Id==primaryId){if(u.Disabled||u.Role!="admin")return false;primary=true;}
   }
@@ -2422,8 +2474,16 @@ class HAKDocs {
   if(args.Length>0&&args[0]=="--serve"){Serve();return 0;}
   bool serverRunning=false;
   try{using(var probe=new System.Net.Sockets.TcpClient()){var ar=probe.BeginConnect(IPAddress.Loopback,Port,null,null);serverRunning=ar.AsyncWaitHandle.WaitOne(300)&&probe.Connected;}}catch{}
-  if(serverRunning)EnsureToken();else RotateToken();
-  Process.Start(new ProcessStartInfo(Process.GetCurrentProcess().MainModule.FileName,"--serve"){UseShellExecute=false,CreateNoWindow=true,WindowStyle=ProcessWindowStyle.Hidden});
+  /* L10: hai lần mở app gần nhau không được cùng sinh mã mới: tuần tự hóa bằng khóa mở app; chỉ đổi mã khi chưa có máy chủ nào chạy hay đang khởi động. */
+  using(var launch=new Mutex(false,"Local\\HAK.Launch.31879")){
+   bool got=false;try{got=launch.WaitOne(15000);}catch(AbandonedMutexException){got=true;}
+   try{
+    bool starting=false;Mutex held;if(Mutex.TryOpenExisting("Local\\HAK.WindowsOCR.31879",out held)){held.Dispose();starting=true;}
+    if(serverRunning||starting)EnsureToken();else RotateToken();
+    Process.Start(new ProcessStartInfo(Process.GetCurrentProcess().MainModule.FileName,"--serve"){UseShellExecute=false,CreateNoWindow=true,WindowStyle=ProcessWindowStyle.Hidden});
+    for(int w=0;w<60;w++){bool up=false;try{using(var pr=new System.Net.Sockets.TcpClient()){var a2=pr.BeginConnect(IPAddress.Loopback,Port,null,null);up=a2.AsyncWaitHandle.WaitOne(200)&&pr.Connected;}}catch{}if(up)break;Thread.Sleep(100);}
+   }finally{if(got)try{launch.ReleaseMutex();}catch{}}
+  }
   Process.Start(new ProcessStartInfo(Path.Combine(Root,"index.html")){UseShellExecute=true});return 0;
  }catch(Exception e){if(args.Length>=3&&args[0]=="--ocr")try{File.WriteAllText(args[2],Json.Serialize(new{error=e.ToString()}),new UTF8Encoding(false));}catch{}Console.Error.WriteLine(e.ToString());return 1;}}
 }
