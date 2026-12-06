@@ -5,6 +5,13 @@
 - Repo `saoluucvhak-pixel/HAK_XUATHANG_APP`. PR đã gộp vào `main`: #75, #76, #77, #78, #79 (CI xanh trên đúng SHA trước khi gộp). `main` tại thời điểm viết: `270de76` + đợt 6 (xem `git log`).
 - Quyền: commit/push nhánh `claude/epic-volta-sw0cz3`; PR và merge theo từng yêu cầu của chủ dự án ("CI xanh thì gộp"). KHÔNG: release, tag, ký, production.
 
+## Checkpoint M2–M6 và Manifest V2 — 06/12/2026 (PR #95)
+- M2: reset/activate/deactivate cần quản trị chính + nhập lại mật khẩu (HAKDocs tự xác minh); khóa `hak.auth.*`, `hak.config.*`, `hak.license*`, `hak.scope.*` chỉ quản trị ghi. M3: HAKDocs tự đồng bộ kho tài khoản khi quản trị lưu hồ sơ tài khoản (phiên của tài khoản đổi quyền chết ngay). M4: danh sách công ty khi ghi danh chỉ lấy từ phạm vi máy trạm hoặc cấu hình trong CSDL, bỏ danh sách do trình duyệt gửi. M5: kiểm Host (chống DNS rebinding), nhật ký bảo mật `security.log` (không ghi bí mật). M6: `/db/native/query|tx` dùng cùng cổng giấy phép.
+- Backup Manifest V2 vào luồng thật: ghi manifest khi sao lưu thư mục (khi có giấy phép đã xác minh), kiểm sản phẩm/MST/schema/checksum/databaseId trước khi chuẩn bị khôi phục; selftest `--selftest-backup-manifest-restore`.
+- CI: `accept-windows` xanh trên `a1fc1ec` (M2/M5/M6), `583df16` (M3/M4), `14b560b` (Manifest V2). Nâng cấp từ production 2.27.1: dispatch trên `0a04024` (xem kết quả bên dưới khi có).
+- Hồ sơ Data Ownership: `HAK_DATA_OWNERSHIP_MATRIX.md`/`.json`. Còn các bảng OWNER_UNKNOWN (contracts, customs_*, batches, attachments, record_versions) và SHARED_REFERENCE chưa duyệt (bkls_templates) — cần quyết định của chủ sở hữu; đường `/db/native/*` đã từ chối chúng, giao diện hiện vẫn dùng đường cũ theo ngoại lệ B1.
+- Chưa làm: TTL token HAKDocs mỗi lần khởi động, CSP, Origin `null` (ứng dụng chạy từ file://, trình duyệt gửi Origin null; không thể từ chối mà không đổi kiến trúc), audit_log `actor` từ phiên native, retention parity có test riêng.
+
 ## Checkpoint bảo mật native H1–H3 — 06/12/2026 (PR #95)
 - Sửa H1 (bảng con hồ sơ), H2 (khóa kv), H3 (che băm mật khẩu) và M1 (quản trị phụ không đổi quản trị chính qua đồng bộ). Báo cáo: `docs/BAO_CAO_BAO_MAT_V2.28.0.md`.
 - Bằng chứng: `tools/e2e-native-security.cjs` chạy với `HAKDocs.exe` thật; `fc6134e` accept-windows/smoke/test 18-20-22 đều xanh (lần chạy đầu `c9b1070` đỏ vì che băm làm hỏng màn đăng nhập, đã sửa).

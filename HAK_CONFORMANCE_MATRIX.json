@@ -91,9 +91,10 @@
         "tools/e2e-native-login.cjs",
         "tools/e2e-native-flows.cjs",
         "tools/e2e-native-enroll.cjs",
-        "tools/e2e-native-security.cjs"
+        "tools/e2e-native-security.cjs",
+        "tools/e2e-native-license.cjs"
       ],
-      "note": "Ứng dụng: default deny + audit. HAKDocs: bắt buộc token, Origin, phiên và phạm vi công ty. V2.28.0 (PR #95), HAKDocs.exe thật trên Windows CI: phiên khởi động chỉ đọc khóa tối thiểu; phiên native kiểm vai trò (người chỉ xem/nhập liệu không ghi được hồ sơ tài khoản, người chỉ xem không ghi nghiệp vụ). Chưa có nhật ký kiểm toán cho các từ chối này nên giữ PARTIAL | H1–H3 (fc6134e, accept-windows xanh, run 47612090205/47612095741): bảng con hồ sơ lọc theo công ty; khóa kv tính đúng; băm mật khẩu bị che với phiên không phải quản trị. Còn thiếu: nhật ký native cho thao tác bị từ chối, M2–M6."
+      "note": "Ứng dụng: default deny + audit. HAKDocs: bắt buộc token, Origin, phiên và phạm vi công ty. V2.28.0 (PR #95), HAKDocs.exe thật trên Windows CI: phiên khởi động chỉ đọc khóa tối thiểu; phiên native kiểm vai trò (người chỉ xem/nhập liệu không ghi được hồ sơ tài khoản, người chỉ xem không ghi nghiệp vụ). Chưa có nhật ký kiểm toán cho các từ chối này nên giữ PARTIAL | M2 (step-up reset/activate/deactivate, khóa kv quản trị), M3 (thu hồi quyền tại native khi lưu hồ sơ tài khoản), M5 (Host, nhật ký bảo mật native), M6 (cổng giấy phép /db/native/query|tx) — accept-windows xanh trên a1fc1ec, 583df16, 14b560b. Còn thiếu: owner cho bảng OWNER_UNKNOWN (HAK_DATA_OWNERSHIP_MATRIX.md)."
     },
     {
       "id": "TC-10",
@@ -111,9 +112,10 @@
       "title": "Restore khác MST: từ chối, DB không đổi",
       "status": "PARTIAL",
       "evidence": [
-        "tools/e2e-license-multi.cjs"
+        "tools/e2e-license-multi.cjs",
+        "tools/e2e-license-company.cjs"
       ],
-      "note": "Máy có giấy phép từ chối khôi phục thiếu MST đã cấp phép; chưa có databaseId/binding DB"
+      "note": "Máy có giấy phép từ chối khôi phục thiếu MST đã cấp phép; chưa có databaseId/binding DB | KCS: e2e-license-company mục 9 từ chối restore/gói khác MST và assert DB không đổi."
     },
     {
       "id": "TC-12",
@@ -447,9 +449,10 @@
       "title": "License hết hạn giữa phiên: dừng ghi mới, đóng giao dịch an toàn",
       "status": "PARTIAL",
       "evidence": [
-        "tests/license-gate.test.cjs"
+        "tests/license-gate.test.cjs",
+        "tools/e2e-license-expiry.cjs"
       ],
-      "note": "Ở 8cdf219: cảnh báo theo mốc, chặn ghi mới và kiểm tra lại hạn trước khi restore. Nghiệm thu quyền tại các endpoint native còn mở."
+      "note": "Ở 8cdf219: cảnh báo theo mốc, chặn ghi mới và kiểm tra lại hạn trước khi restore. Nghiệm thu quyền tại các endpoint native còn mở. | KCS: bổ sung e2e hết hạn giữa phiên; native: e2e-native-license (M6) ghi bị chặn, đọc vẫn được."
     },
     {
       "id": "TC-48",
