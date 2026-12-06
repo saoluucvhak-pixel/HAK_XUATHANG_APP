@@ -116,3 +116,37 @@ Người kiểm: agent độc lập chỉ đọc (không dùng ngữ cảnh tác
 | L11 | Low | Khóa owner dùng `|`; `Sync` danh sách công ty | GHI NHẬN (không khai thác được hiện tại) |
 
 **Ca CHƯA được chứng minh (không kết luận PASS):** backfill trên dữ liệu production thật; nâng cấp trên hồ sơ production ĐÃ KÍCH HOẠT qua di trú thật (CI dùng `HAK_DB_ACTIVATE` + fixture `issued`, không có batches/attachments/owner); nâng cấp từ bản trước 2.27.1; hiển thị đợt/PDF cũ cho phiên native sau nâng cấp; hộp thoại cài đặt tương tác/SmartScreen; quay lui về 2.27.1 sau khi có khóa `own|…`.
+
+---
+## CHỐT: SHA mã nguồn cuối `b159a76` (2026-12-06)
+Mã sản phẩm đổi so với `ef7dd5f` (sửa KCS L1, L2, L5, L7, L8), nên bộ cài được dựng lại đúng một lần trên SHA này; các commit sau `b159a76` chỉ đổi tài liệu/workflow kiểm chứng.
+
+| Bằng chứng | Kết quả |
+|---|---|
+| HAK quality (2 lần chạy: push + dispatch): accept-windows, smoke, test Node 18/20/22 | ĐẠT (runs 47669894339, 47669900545) |
+| Nâng cấp tự động từ production 2.27.1 → ứng viên, fixture, `HAK_DB_ACTIVATE` | ĐẠT (run 47671801002) |
+| Build Windows setup (run 47671798763, artifact ID 15996966708, digest artifact `sha256:b61a0c98…8ffc`) | ĐẠT |
+| Kiểm chứng artifact trên runner (run 47672750229): tải artifact, tính lại SHA-256 | EXE `HAK_QuanLyXuatHang_Setup_v2.27.1.exe` 5.135.063 byte, SHA-256 `38b6c770ed50eb941a8dcc712350c5a0ef0d547fe01cc3e598c826be506f1390` khớp SHA256SUMS.txt và BUILD_INFO.json; BUILD_INFO.commit = `b159a76…`; HAKDocs.exe SHA-256 `de1dad626525893c459a42b85ce6280dd3d49c7474f55a3d4c126134b06bf230` |
+| KCS độc lập (agent chỉ đọc) | Đã thực hiện trên `ef7dd5f`; lỗi còn tồn tại đã xử lý như bảng trên; các mục L3, L6, L9, L10, L11 giữ nguyên ghi nhận |
+
+Nhãn phiên bản của bộ cài vẫn là 2.27.1 (chưa đổi phiên bản theo ràng buộc). Release v2.27.1 không bị ghi đè (workflow chỉ phát hành từ main/tag).
+
+### Phân biệt kiểm thử nâng cấp
+- **Đã chạy (tự động):** cài production 2.27.1 chính thức (kiểm SHA-256 `069fd7bb…5c98`), kích hoạt giấy phép bằng secret, tạo tài khoản + dữ liệu thử, nâng cấp bằng bộ cài ứng viên, kiểm dữ liệu/tài khoản/giấy phép/phiên native. Kích hoạt SQLite bằng đường thử `HAK_DB_ACTIVATE`; fixture không có đợt/tệp/hợp đồng nhiều công ty.
+- **CHƯA chạy, không kết luận PASS:** nâng cấp trên hồ sơ production đã kích hoạt qua di trú `migrate.js` thật; nâng cấp từ bản trước 2.27.1; backfill owner trên dữ liệu thật; hộp thoại cài đặt tương tác/SmartScreen/Windows 10 thật.
+
+### HAK4
+Mã yêu cầu đang chờ được lưu trong kho của app (`app/js/license.js`, giữ yêu cầu đang chờ khi khôi phục/lỗi). Phiên này không có bản cài thật với hồ sơ cấp phép nên không đọc được trạng thái yêu cầu/phiên hiện có; không tạo yêu cầu mới, không thêm quy trình niêm phong. Chỉ cần tổng hợp yêu cầu mới khi chủ sở hữu thực hiện cấp phép thật.
+
+### Kết luận điều kiện phát hành: CHƯA ĐỦ
+Lý do (đều đã nêu ở trên, không bị che bởi CI xanh):
+1. Cách ly dữ liệu hợp đồng/tờ khai trên đường cũ KHÔNG có (theo quyết định Danh mục dùng chung); chỉ thực thi ở `/db/native/*` mà giao diện chưa dùng.
+2. Đợt/tệp chưa xác định owner bị cách ly nhưng giao diện chưa có màn hình gán owner (chỉ API `/db/ownership`).
+3. Chưa kiểm kê owner trên dữ liệu production; chưa chạy nâng cấp trên hồ sơ production đã kích hoạt.
+4. Ma trận giữ nguyên PARTIAL/DEFERRED/NOT_STARTED/NOT_RUN như `HAK_CONFORMANCE_MATRIX.*`; không nâng mục nào lên PASS ngoài các mục đã có bằng chứng hành vi + SHA + CI. Recovery production (HAKR1/HAKRA1) vẫn TẮT.
+
+### Yêu cầu duy nhất gửi chủ sở hữu (sau KCS)
+Quyết định thuộc thẩm quyền phát hành:
+- **A.** Chấp nhận phát hành với hạn chế (1)–(2), hay yêu cầu bổ sung trước: (i) màn hình gán owner trong giao diện, (ii) quy tắc mặc định cho cài đặt MỘT công ty (dữ liệu chưa xác định thuộc công ty duy nhất đã cấp phép — chỉ áp dụng nếu bạn xác nhận chính sách này).
+- **B.** Nếu cần bằng chứng nâng cấp trên hồ sơ thật: một bản sao dữ liệu production ĐÃ ẨN DANH hoặc chạy cục bộ trên máy bạn công cụ `tools/ownership-inventory.cjs` (chỉ đọc) và chỉ gửi số lượng tổng hợp (determined/conflict/unknown); không đưa dữ liệu lên GitHub. Đây là phương án duy nhất cho tiêu chí nâng cấp trên hồ sơ production đã kích hoạt.
+- **C.** Tăng phiên bản, merge, tag, ký, phát hành; và câu hỏi HAK4 v2.27.2 (giữ yêu cầu chờ khi mở lại hộp thoại).
