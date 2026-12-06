@@ -99,7 +99,7 @@ class HAKDocs {
   }
  }
  /* ===== SQLite (HAKDB): cùng hợp đồng với tools/hakdb/server.cjs. Tệp dữ liệu nằm NGOÀI thư mục cài. ===== */
- class DbSession{public List<string> Scope;public string User;public DateTime Exp;public bool Bootstrap;public string Role;}
+ class DbSession{public List<string> Scope;public string User;public DateTime Exp;public bool Bootstrap;public string Role;public bool Full;}
  static readonly Dictionary<string,DbSession> DbSessions=new Dictionary<string,DbSession>();
  // Pre-login (bootstrap) sessions may use only the few kv keys the sign-in gate needs. Credentials are never writable here.
  static readonly string[] BootstrapPrefixes=new[]{"hak.auth.","hak.license","hak.config.v1","hak.scope.","hak.design.","hak.theme","hak.workingYear","hak.backup.","hak.install","hak.expiry."};
@@ -825,6 +825,52 @@ class HAKDocs {
    return 0;
   }catch(Exception){return 1;}
  }
+ // Self-test of the native HAK V4 verifier against vectors made with a throw-away TEST issuer key (tools/gen-license-vectors.cjs).
+ static int LicenseV4SelfTest(string file){
+  var serializer=new JavaScriptSerializer();serializer.MaxJsonLength=Int32.MaxValue;
+  var doc=serializer.Deserialize<Dictionary<string,object>>(File.ReadAllText(file,Encoding.UTF8));
+  long now=Convert.ToInt64(doc["now"]);
+  var cases=(System.Collections.IList)doc["cases"];
+  int bad=0,passed=0;
+  foreach(Dictionary<string,object> c in cases){
+   string name=(string)c["name"];
+   var r=LicenseV4.Open((string)c["pub"],(string)c["wire"],(string)c["code"],(string)c["setup"],(string)c["x"],(string)c["d"],now,c["expectedMachine"] as string,c["expectedTax"] as string);
+   bool expectOk=(bool)c["ok"];
+   bool good=expectOk?(r.Reason.Length==0&&String.Equals(r.Tax,(string)c["tax"],StringComparison.Ordinal)&&(c["expiresAt"]==null||r.ExpiresAt==Convert.ToInt64(c["expiresAt"]))):r.Reason.Length>0;
+   Console.WriteLine((good?"ĐẠT: ":"LỖI: ")+name+(r.Reason.Length>0?" -> "+r.Reason:""));
+   if(good)passed++;else bad++;
+  }
+  Console.WriteLine("Vector giấy phép V4: "+passed+" đạt, "+bad+" lỗi");
+  return bad==0&&passed==cases.Count&&cases.Count>=20?0:1;
+ }
+ // Registry rules: binding, renewal, monotonic issue date, installation binding, expiry and clock-rollback states.
+ static bool LicenseRegistrySelfTest(){
+  string dir=Path.Combine(Path.GetTempPath(),"hak-licreg-"+Guid.NewGuid().ToString("N"));
+  Directory.CreateDirectory(dir);
+  try{
+   var registry=new NativeLicenseRegistry(Path.Combine(dir,"native-licenses.bin"));
+   if(registry.Load()!=null)return false;
+   if(NativeLicenseRegistry.StateOf(null,"hak",100)!="none")return false;
+   Func<string,long,long,string,LicenseResult> grant=(tax,issued,expires,machine)=>new LicenseResult{Tax=tax,Name="Công ty "+tax,Machine=machine,IssuedAt=issued,ExpiresAt=expires,WireHash="h"};
+   LicenseState saved;
+   if(registry.Register(grant("0401447476",1000,5000,"M1"),"hak",2000,out saved).Length!=0)return false;
+   if(registry.Load().InstallationId!="M1")return false;
+   if(registry.Register(grant("0401447477",1000,5000,"M2"),"dh",2000,out saved).Length==0)return false; // another installation
+   if(registry.Register(grant("0401447477",1000,5000,"M1"),"hak",2000,out saved).Length==0)return false; // company already bound to another MST
+   if(registry.Register(grant("0401447476",1000,5000,"M1"),"dh",2000,out saved).Length==0)return false; // MST already bound to another company
+   if(registry.Register(grant("0401447477",1000,9000,"M1"),"dh",2500,out saved).Length!=0)return false;
+   if(registry.Register(grant("0401447477",900,9999,"M1"),"dh",2600,out saved).Length==0)return false; // older licence cannot replace a newer one
+   if(registry.Register(grant("0401447477",1500,12000,"M1"),"dh",2700,out saved).Length!=0)return false; // renewal
+   var state=registry.Load();
+   if(state.Entries.Count!=2||state.Entries.First(e=>e.CompanyId=="dh").ExpiresAt!=12000)return false;
+   if(NativeLicenseRegistry.StateOf(state,"hak",3000)!="ok"||NativeLicenseRegistry.StateOf(state,"hak",5000)!="expired")return false;
+   if(NativeLicenseRegistry.StateOf(state,"qn",3000)!="unlicensed")return false;
+   if(NativeLicenseRegistry.StateOf(state,"hak",2700-3601)!="clock")return false; // clock moved back past the last recorded time
+   File.WriteAllBytes(registry.Path,new byte[]{1,2,3,4});
+   try{registry.Load();return false;}catch(CryptographicException){}catch(InvalidDataException){}
+   return true;
+  }finally{try{Directory.Delete(dir,true);}catch(IOException){}}
+ }
  static int RunApplyPreparedSqliteRestore(string operation){
   if(InstallAdminAuth.RunInteractive(DataDir,false)!=0)return 2;
   try{
@@ -941,8 +987,8 @@ class HAKDocs {
      else if(path=="/db/tx")resp=new Dictionary<string,object>{{"results",db.Tx(Get(data,"ops",null),ses.Scope)}};
      else if(path=="/db/query")resp=db.Query(data,ses.Scope);
      else if(path=="/db/check")resp=db.Check();
-     else if(path=="/db/activate"||path=="/db/deactivate"||path=="/db/reset"){if(ses.Scope!=null)throw new HakDbException("scope","Chỉ tài khoản toàn quyền được đổi nguồn dữ liệu");resp=path=="/db/activate"?db.Activate(Get(data,"expected",null) as Dictionary<string,object>):path=="/db/deactivate"?db.Deactivate():db.Reset();}
-     else if(path=="/db/backup"){if(ses.Scope!=null)throw new HakDbException("scope","Chỉ tài khoản toàn quyền mới sao lưu toàn bộ cơ sở dữ liệu");var bdir=Get(data,"dir",null) as string;resp=String.IsNullOrEmpty(bdir)?db.Backup(Path.Combine(DataDir,"backups",SafeBackupName((string)Get(data,"name","")))):BackupToDir(db,data,bdir);}
+     else if(path=="/db/activate"||path=="/db/deactivate"||path=="/db/reset"){if(ses.Scope!=null&&!ses.Full)throw new HakDbException("scope","Chỉ tài khoản toàn quyền được đổi nguồn dữ liệu");resp=path=="/db/activate"?db.Activate(Get(data,"expected",null) as Dictionary<string,object>):path=="/db/deactivate"?db.Deactivate():db.Reset();}
+     else if(path=="/db/backup"){if(ses.Scope!=null&&!ses.Full)throw new HakDbException("scope","Chỉ tài khoản toàn quyền mới sao lưu toàn bộ cơ sở dữ liệu");var bdir=Get(data,"dir",null) as string;resp=String.IsNullOrEmpty(bdir)?db.Backup(Path.Combine(DataDir,"backups",SafeBackupName((string)Get(data,"name","")))):BackupToDir(db,data,bdir);}
      }
     }
    }
@@ -954,10 +1000,10 @@ class HAKDocs {
   ()=>new NativeAccountRoutes(Path.Combine(DataDir,"native-credentials.bin")));
  static async Task HandleNativeAccount(Stream stream,string method,string path,Dictionary<string,string> headers,bool cors){
   Dictionary<string,object> request=null;
-  bool hasBody=method=="POST"&&(path=="/db/native/login"||path=="/db/native/enroll"||path=="/db/native/password"||path=="/db/native/switch"||path=="/db/native/query"||path=="/db/native/tx");
+  bool hasBody=method=="POST"&&(path=="/db/native/login"||path=="/db/native/enroll"||path=="/db/native/password"||path=="/db/native/license/register"||path=="/db/native/switch"||path=="/db/native/query"||path=="/db/native/tx");
   if(hasBody){
    int length;string count;
-   int limit=path=="/db/native/tx"?8*1024*1024:path=="/db/native/query"?1024*1024:path=="/db/native/enroll"?65536:4096;
+   int limit=path=="/db/native/tx"?8*1024*1024:path=="/db/native/query"?1024*1024:(path=="/db/native/enroll"||path=="/db/native/license/register")?65536:4096;
    if(!headers.TryGetValue("Content-Length",out count)||!Int32.TryParse(count,out length)||length<1||length>limit){
     await Reply(stream,400,DbErr("bad-request","Yêu cầu không hợp lệ.",null),cors);return;
    }
@@ -980,6 +1026,12 @@ class HAKDocs {
   if(path=="/db/native/query"||path=="/db/native/tx"){
    if(method!="POST"){code=405;response=DbErr("method","Phương thức không hỗ trợ.",null);}
    else response=NativeAccounts.Value.Owned(path=="/db/native/query"?"query":"tx",token,request,GetDb,out code);
+  }else if(path=="/db/native/license/status"){
+   if(method!="GET"){code=405;response=DbErr("method","Phương thức không hỗ trợ.",null);}
+   else response=NativeAccounts.Value.LicenseStatus(token,out code);
+  }else if(path=="/db/native/license/register"){
+   if(method!="POST"){code=405;response=DbErr("method","Phương thức không hỗ trợ.",null);}
+   else response=NativeAccounts.Value.RegisterLicense(token,request,out code);
   }else if(path=="/db/native/enroll"||path=="/db/native/sync"||path=="/db/native/password"){
    if(method!="POST"){code=405;response=DbErr("method","Phương thức không hỗ trợ.",null);}
    else if(path=="/db/native/password")response=NativeAccounts.Value.ChangePassword(token,request,GetDb,out code);
@@ -1295,7 +1347,23 @@ class HAKDocs {
   readonly string file;
   readonly NativeLoginCore login;
   readonly NativeSessionRegistry sessions=new NativeSessionRegistry();
-  internal NativeAccountRoutes(string credentialFile){file=credentialFile;login=new NativeLoginCore(file);}
+  readonly NativeLicenseRegistry licenses;
+  internal NativeAccountRoutes(string credentialFile){file=credentialFile;login=new NativeLoginCore(file);licenses=new NativeLicenseRegistry(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(credentialFile)),"native-licenses.bin"));}
+  static long NowSeconds(){return (long)(DateTime.UtcNow-new DateTime(1970,1,1,0,0,0,DateTimeKind.Utc)).TotalSeconds;}
+  // Production key only. A test key is honoured solely when the process was started with the test-fixture switch.
+  static string LicensePublicKey(){
+   if(Environment.GetEnvironmentVariable("HAK_NATIVE_TEST_FIXTURE")=="1"){var t=Environment.GetEnvironmentVariable("HAK_TEST_LICENSE_PUBKEY");if(!String.IsNullOrEmpty(t))return t;}
+   return LicenseV4.ProductionPublicKey;
+  }
+  static bool RegistryProblem(Exception e){return e is IOException||e is InvalidDataException||e is UnauthorizedAccessException||e is CryptographicException||e is InvalidOperationException||e is ArgumentException||e is FormatException;}
+  // Companies the account may use once the native licence registry is applied. Registry present = only licensed companies; unreadable registry = none (fail closed).
+  List<string> EffectiveCompanies(List<string> accountCompanies){
+   if(accountCompanies==null||accountCompanies.Count==0)return accountCompanies;
+   LicenseState state;
+   try{state=licenses.Load();}catch(Exception e){if(!RegistryProblem(e))throw;return new List<string>();}
+   if(state==null||state.Entries.Count==0)return accountCompanies;
+   return accountCompanies.Where(c=>state.Entries.Any(x=>String.Equals(x.CompanyId,c,StringComparison.Ordinal))).ToList();
+  }
   static object Account(NativePrincipal p){return new{id=p.Id,username=p.Username,role=p.Role};}
   Dictionary<string,object> Result(string session,NativePrincipal p,NativeCompanyContext c){
    return new Dictionary<string,object>{{"session",session},{"account",Account(p)},{"company",c==null?null:c.Active},{"companies",c==null?new List<string>():c.ReadScope(true)}};
@@ -1419,6 +1487,52 @@ class HAKDocs {
     code=200;return Result(Prefix+sessions.IssueOwned(refreshed,newContext),refreshed,newContext);
    }
   }
+  // Register / renew a licence. The native layer verifies the HAK V4 signatures, request binding, expiry and company data itself;
+  // nothing the renderer says about the licence is trusted. Needs an administrator session plus the account password again (step-up).
+  internal object RegisterLicense(string token,Dictionary<string,object> data,out int code){
+   if(String.IsNullOrEmpty(token)||!token.StartsWith(Prefix,StringComparison.Ordinal)||token.Length!=Prefix.Length+64)return Deny(out code);
+   string id=token.Substring(Prefix.Length);
+   var account=sessions.Resolve(id);
+   if(account==null||!StillValid(id,account))return Deny(out code);
+   if(!NativeCan(account,"license.update")){code=403;return DbErr("scope","Chỉ quản trị mới đăng ký giấy phép.",null);}
+   var allowed=new HashSet<string>(new[]{"wire","code","setup","x","d","companyId","password","tax"});
+   if(data==null||data.Keys.Any(k=>!allowed.Contains(k))){code=400;return DbErr("bad-request","Yêu cầu đăng ký giấy phép không hợp lệ.",null);}
+   Func<string,string> text=k=>Get(data,k,null) as string;
+   var companyId=text("companyId");
+   var password=text("password");
+   string setupText=text("setup");
+   if(setupText==null&&Get(data,"setup",null) is Dictionary<string,object>)setupText=new JavaScriptSerializer().Serialize(Get(data,"setup",null));
+   if(String.IsNullOrEmpty(text("wire"))||String.IsNullOrEmpty(text("code"))||setupText==null||String.IsNullOrEmpty(text("x"))||String.IsNullOrEmpty(text("d"))||String.IsNullOrEmpty(password)||password.Length>256||
+      companyId==null||!System.Text.RegularExpressions.Regex.IsMatch(companyId,@"^[A-Za-z0-9._-]{1,64}$")){code=400;return DbErr("bad-request","Yêu cầu đăng ký giấy phép không hợp lệ.",null);}
+   lock(EnrollGate){
+    NativePrincipal verified;
+    try{bool blocked;verified=login.Login(account.Username,password,out blocked);}
+    catch(Exception e){if(!RegistryProblem(e))throw;code=503;return DbErr("native-auth-unavailable","Đăng nhập native chưa khả dụng.",null);}
+    if(verified==null||!String.Equals(verified.Id,account.Id,StringComparison.Ordinal)){code=401;return DbErr("wrong-password","Mật khẩu xác nhận không đúng.",null);}
+    LicenseState state;
+    try{state=licenses.Load();}catch(Exception e){if(!RegistryProblem(e))throw;code=503;return DbErr("license-unavailable","Không đọc được sổ giấy phép.",null);}
+    long now=NowSeconds();
+    var r=LicenseV4.Open(LicensePublicKey(),text("wire"),text("code"),setupText,text("x"),text("d"),now,state==null?null:state.InstallationId,text("tax"));
+    if(r.Reason.Length>0){code=422;return DbErr("license-invalid",r.Reason,null);}
+    LicenseState saved;string problem;
+    try{problem=licenses.Register(r,companyId,now,out saved);}
+    catch(Exception e){if(!RegistryProblem(e))throw;code=503;return DbErr("license-unavailable","Không ghi được sổ giấy phép; sổ cũ được giữ nguyên.",null);}
+    if(problem.Length>0){code=409;return DbErr("license-conflict",problem,null);}
+    code=200;return new Dictionary<string,object>{{"ok",true},{"tax",r.Tax},{"companyId",companyId},{"expiresAt",r.ExpiresAt},{"installationId",saved.InstallationId}};
+   }
+  }
+  internal object LicenseStatus(string token,out int code){
+   if(String.IsNullOrEmpty(token)||!token.StartsWith(Prefix,StringComparison.Ordinal)||token.Length!=Prefix.Length+64)return Deny(out code);
+   string id=token.Substring(Prefix.Length);
+   var account=sessions.Resolve(id);
+   if(account==null||!StillValid(id,account))return Deny(out code);
+   LicenseState state;
+   try{state=licenses.Load();}catch(Exception e){if(!RegistryProblem(e))throw;code=503;return DbErr("license-unavailable","Không đọc được sổ giấy phép.",null);}
+   long now=NowSeconds();
+   var entries=new List<object>();
+   if(state!=null)foreach(var e in state.Entries)entries.Add(new Dictionary<string,object>{{"companyId",e.CompanyId},{"tax",e.Tax},{"name",e.Name},{"expiresAt",e.ExpiresAt},{"state",NativeLicenseRegistry.StateOf(state,e.CompanyId,now)}});
+   code=200;return new Dictionary<string,object>{{"enforced",state!=null&&state.Entries.Count>0},{"installationId",state==null?null:state.InstallationId},{"entries",entries}};
+  }
   static void PasswordFault(string point){
    // Fault injection exists only when the test-fixture switch is set for the process; it is never set in production.
    if(Environment.GetEnvironmentVariable("HAK_NATIVE_TEST_FIXTURE")!="1")return;
@@ -1493,10 +1607,26 @@ class HAKDocs {
    bool write=path=="/db/tx"&&!PreferenceOnly(opsObj); // personal UI preferences need only a signed-in account
    string permission=write?"biz.write":path=="/db/backup"?"backup.run":"report.read";
    if(!NativeCan(account,permission)){code=403;err=DbErr("scope","Vai trò của tài khoản không cho phép thao tác này.",null);return null;}
+   // Licence registry (verified natively): effective scope = licence ∩ account companies ∩ role ∩ active company. Unreadable registry fails closed.
+   LicenseState lic;
+   try{lic=licenses.Load();}
+   catch(Exception e){
+    if(!RegistryProblem(e))throw;
+    if(path=="/db/check"||(path=="/db/backup"&&account.Primary)){code=200;return new DbSession{Scope=new List<string>(),Full=account.Primary,User=account.Username,Role=account.Role,Exp=DateTime.UtcNow.AddMinutes(1)};}
+    code=503;err=DbErr("license-unavailable","Không đọc được sổ giấy phép; dữ liệu được giữ nguyên. Hãy kiểm tra bản cài.",null);return null;
+   }
+   long now=NowSeconds();
+   bool enforced=lic!=null&&lic.Entries.Count>0;
+   string licenseState=NativeLicenseRegistry.StateOf(lic,context.Active,now);
+   if(enforced&&licenseState=="unlicensed"){code=403;err=DbErr("license-missing","Công ty đang làm việc chưa có giấy phép hợp lệ.",null);return null;}
+   if(write&&(licenseState=="expired"||licenseState=="clock")){code=403;err=DbErr("license-expired",licenseState=="clock"?"Đồng hồ máy bị lùi so với lần ghi nhận trước; tạm chặn ghi nghiệp vụ.":"Giấy phép của công ty đã hết hạn: chỉ xem, xuất và sao lưu.",null);return null;}
    code=200;
-   // Install administrator (primary) is the only native account with all-company scope (B4); everyone else stays inside the account's companies.
-   List<string> scope=account.Primary?null:write?new List<string>{context.Active}:context.ReadScope(true);
-   return new DbSession{Scope=scope,User=account.Username,Role=account.Role,Exp=DateTime.UtcNow.AddMinutes(1)};
+   // Writes stay in the active company for everyone. Reads: the install administrator (primary) sees every licensed company; others only their licensed companies.
+   List<string> licensed=enforced?lic.Entries.Select(x=>x.CompanyId).ToList():null;
+   List<string> readScope=context.ReadScope(true);
+   if(licensed!=null)readScope=readScope.Where(c=>licensed.Contains(c)).ToList();
+   List<string> scope=write?new List<string>{context.Active}:account.Primary?licensed:readScope;
+   return new DbSession{Scope=scope,Full=account.Primary,User=account.Username,Role=account.Role,Exp=DateTime.UtcNow.AddMinutes(1)};
   }
   // Data access of a native session. Ownership comes only from the session's trusted context.
   internal object Owned(string kind,string token,Dictionary<string,object> data,Func<HakDb> openDb,out int code){
@@ -1536,13 +1666,14 @@ class HAKDocs {
      var principal=login.Login(user,password,out blocked);
      if(principal==null)return Deny(out code);
      // Ignore any supplied session. Security context begins at successful native login.
-     if(principal.Companies!=null&&principal.Companies.Count>0){
+     var effective=EffectiveCompanies(principal.Companies);
+     if(effective!=null&&effective.Count>0){
       NativeCompanyContext context;
-      try{context=new NativeCompanyContext(principal.Companies,hasCompany?wantCompany:principal.Companies[0]);}
-      catch(UnauthorizedAccessException){code=403;return DbErr("scope","Công ty không được phép cho tài khoản này.",null);}
+      try{context=new NativeCompanyContext(effective,hasCompany?wantCompany:effective[0]);}
+      catch(UnauthorizedAccessException){code=403;return DbErr("scope","Công ty không được phép cho tài khoản này hoặc chưa có giấy phép hợp lệ.",null);}
       code=200;return Result(Prefix+sessions.IssueOwned(principal,context),principal,context);
      }
-     if(hasCompany){code=403;return DbErr("scope","Tài khoản chưa được cấp công ty.",null);}
+     if(hasCompany){code=403;return DbErr("scope","Tài khoản chưa được cấp công ty hoặc công ty chưa có giấy phép hợp lệ.",null);}
      code=200;return Result(Prefix+sessions.Issue(principal),principal,null);
     }catch(Exception e){
      if(!(e is IOException||e is InvalidDataException||e is UnauthorizedAccessException||e is CryptographicException||e is InvalidOperationException))throw;
@@ -1841,6 +1972,8 @@ class HAKDocs {
   if(args.Length==2&&args[0]=="--preflight-sqlite-restore")return RunSqliteRestorePreflight(args[1]);
   if(args.Length==2&&args[0]=="--prepare-sqlite-restore")return RunSqliteRestorePreparation(args[1]);
   if(args.Length==2&&args[0]=="--verify-prepared-sqlite-restore")return RunVerifyPreparedSqliteRestore(args[1]);
+  if(args.Length==2&&args[0]=="--selftest-license-v4")return LicenseV4SelfTest(args[1]);
+  if(args.Length==1&&args[0]=="--selftest-license-registry")return LicenseRegistrySelfTest()?0:1;
   if(args.Length==2&&args[0]=="--provision-native-fixture")return RunProvisionNativeFixture(args[1]);
   if(args.Length==2&&args[0]=="--apply-sqlite-restore")return RunApplyPreparedSqliteRestore(args[1]);
   if(args.Length==1&&args[0]=="--recover-sqlite-restore")return RunRecoverSqliteRestore();

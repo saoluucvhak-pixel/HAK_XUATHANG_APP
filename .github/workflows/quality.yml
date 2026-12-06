@@ -190,6 +190,19 @@ jobs:
           if ($lockout.ExitCode -ne 0) { throw 'Native persistent lockout self-test failed' }
           $cutover = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--selftest-sqlite-restore-cutover' -Wait -PassThru
           if ($cutover.ExitCode -ne 0) { throw 'SQLite restore cutover self-test failed' }
+          # Thư viện Ed25519 đã ghim: ghi hash/chữ ký Authenticode của DLL để đối chiếu; rồi chạy vector giấy phép V4 của lớp native.
+          $bc = Join-Path (Resolve-Path app/native) 'BouncyCastle.Cryptography.dll'
+          'BouncyCastle.Cryptography 2.6.2 net461 SHA-256: ' + (Get-FileHash -Algorithm SHA256 $bc).Hash.ToLowerInvariant()
+          $sig = Get-AuthenticodeSignature $bc
+          'Authenticode: ' + $sig.Status + ' / ' + ($sig.SignerCertificate.Subject)
+          $vectors = Join-Path $env:RUNNER_TEMP 'license-vectors.json'
+          node tools/gen-license-vectors.cjs $vectors
+          if ($LASTEXITCODE -ne 0) { throw 'Không sinh được vector giấy phép' }
+          $lic = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--selftest-license-v4', $vectors -Wait -PassThru -RedirectStandardOutput (Join-Path $env:RUNNER_TEMP 'license-vectors.out')
+          Get-Content (Join-Path $env:RUNNER_TEMP 'license-vectors.out')
+          if ($lic.ExitCode -ne 0) { throw 'Native license V4 self-test failed' }
+          $reg = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--selftest-license-registry' -Wait -PassThru
+          if ($reg.ExitCode -ne 0) { throw 'Native license registry self-test failed' }
           # Thư mục dữ liệu thử CÓ DẤU TIẾNG VIỆT và khoảng trắng (đường dẫn UTF-8 phải mở được).
           $env:HAK_DATA_DIR = Join-Path $env:RUNNER_TEMP 'dữ liệu HAK ƯT'
           $p = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--serve' -PassThru -WindowStyle Hidden
@@ -565,6 +578,47 @@ jobs:
             Run-Phase 'fault-crash' 'crash-after-store'
             Run-Phase 'verify' $null
           } finally { Remove-Item Env:HAK_NATIVE_TEST_FIXTURE -ErrorAction SilentlyContinue; Remove-Item Env:HAK_TEST_FAULT_PASSWORD -ErrorAction SilentlyContinue; Remove-Item -Recurse -Force $fx -ErrorAction SilentlyContinue }
+      - name: Xác minh giấy phép HAK V4 tại native, Ed25519 (HAKDocs.exe thật, khóa thử)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $base = 'http://127.0.0.1:31879'
+          $fx = Join-Path ([IO.Path]::GetTempPath()) ('hak-native-fx-' + [guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $fx | Out-Null
+          $env:HAK_DATA_DIR = $fx
+          # Khóa THỬ sinh tại chỗ để ký giấy phép thử; không phải khóa HAK, không được lưu hay đưa vào bộ cài.
+          $issuerFile = Join-Path $fx 'issuer.json'
+          node -e "const c=require('node:crypto');const k=c.generateKeyPairSync('ed25519');const j=k.publicKey.export({format:'jwk'});require('node:fs').writeFileSync(process.argv[1],JSON.stringify({pubX:j.x,privatePem:k.privateKey.export({type:'pkcs8',format:'pem'})}))" $issuerFile
+          $env:HAK_TEST_ISSUER_FILE = $issuerFile
+          $env:HAK_TEST_LICENSE_PUBKEY = (Get-Content $issuerFile -Raw | ConvertFrom-Json).pubX
+          function Start-Serve {
+            $proc = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--serve' -PassThru -WindowStyle Hidden
+            $up = $false
+            for ($i = 0; $i -lt 40 -and -not $up; $i++) { try { Invoke-RestMethod "$base/status" -TimeoutSec 2 | Out-Null; $up = $true } catch { Start-Sleep -Milliseconds 500 } }
+            if (-not $up) { throw 'HAKDocs không trả lời' }
+            $script:serveToken = [regex]::Match((Get-Content app/native/hakdocs-token.js -Raw), "HAK_DOCS_TOKEN='([0-9a-f]{32})'").Groups[1].Value
+            return $proc
+          }
+          $seed = Start-Serve
+          try {
+            node tools/native-fixture.cjs $script:serveToken
+            if ($LASTEXITCODE -ne 0) { throw 'Không ghi được tài khoản giả' }
+          } finally { Stop-Process -Id $seed.Id -Force -ErrorAction SilentlyContinue }
+          Start-Sleep -Seconds 2
+          $env:HAK_NATIVE_TEST_FIXTURE = '1'
+          $prov = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--provision-native-fixture', $fx -Wait -PassThru
+          if ($prov.ExitCode -ne 0) { throw "Không tạo được dữ liệu giả (mã $($prov.ExitCode))" }
+          try {
+            foreach ($phase in 'A', 'B') {
+              $p = Start-Serve
+              try {
+                $env:HAK_DB_EXTERNAL_TOKEN = $script:serveToken
+                node tools/e2e-native-license.cjs $phase
+                if ($LASTEXITCODE -ne 0) { throw "Xác minh giấy phép native (pha $phase) lỗi" }
+              } finally { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+              Start-Sleep -Seconds 2
+            }
+          } finally { Remove-Item Env:HAK_NATIVE_TEST_FIXTURE -ErrorAction SilentlyContinue; Remove-Item Env:HAK_TEST_LICENSE_PUBKEY -ErrorAction SilentlyContinue; Remove-Item -Recurse -Force $fx -ErrorAction SilentlyContinue }
       - name: Chuyển tài khoản qua giao diện, nâng cấp từ 2.27.1 (HAKDocs.exe thật, Edge)
         shell: pwsh
         env:
