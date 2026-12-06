@@ -218,6 +218,29 @@ async function main() {
   );
   await ok('Ownership: quản trị chính xem được báo cáo owner', http('/db/ownership', { action: 'report' }, install), 200);
 
+  // KCS L1: đọc kv bằng cols hẹp không lộ băm mật khẩu
+  for (const [who, name] of [
+    [entry, 'người nhập liệu'],
+    [viewer, 'người xem'],
+  ]) {
+    const r = await ok(
+      'KCS L1: ' + name + ' đọc hak.auth.v1 với cols=[val]',
+      http('/db/query', { table: 'kv', where: { key: 'hak.auth.v1' }, cols: ['val'] }, who),
+      200
+    );
+    for (const row of r.json.rows)
+      assert.ok(
+        !/[0-9a-f]{64}/.test(String(row.val)) || /^0{64}$/.test((String(row.val).match(/[0-9a-f]{64}/) || [''])[0]),
+        'băm mật khẩu bị lộ qua cols hẹp'
+      );
+  }
+  // KCS L7: không ghi/sửa audit_log bằng put
+  await ok(
+    'KCS L7: người nhập liệu put audit_log bị từ chối',
+    tx([{ op: 'put', table: 'audit_log', row: { seq: 999999, at: Date.now(), actor: 'admin', action: 'forge' } }], entry),
+    403
+  );
+
   // ===== Audit: actor và công ty lấy từ phiên native, không tin client khai =====
   const audit = (entityId, extra) => ({
     op: 'append',

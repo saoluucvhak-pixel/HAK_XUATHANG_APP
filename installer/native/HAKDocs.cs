@@ -169,6 +169,14 @@ class HAKDocs {
   if(l!=null)foreach(var v in l)StripAuthSecrets(v);
  }
  /* H3: phiên chưa đăng nhập (đã ghi danh native) và phiên không phải quản trị không được đọc băm mật khẩu/muối/mã khôi phục trong hak.auth.v1. */
+ // L1: đọc kv bằng cols hẹp (không có 'key') không được tránh bị che băm mật khẩu: máy chủ luôn lấy thêm cột key.
+ static void EnsureKeyCol(Dictionary<string,object> data){
+  if(!String.Equals(Get(data,"table","") as string,"kv",StringComparison.Ordinal))return;
+  var cols=Get(data,"cols",null) as System.Collections.IList;
+  if(cols==null)return;
+  foreach(var c in cols)if(String.Equals(c as string,"key",StringComparison.Ordinal))return;
+  var l=new List<object>();foreach(var c in cols)l.Add(c);l.Add("key");data["cols"]=l.ToArray();
+ }
  static void RedactAuthRows(List<Dictionary<string,object>> rows){
   foreach(var r in rows){
    if(!r.ContainsKey("key")||!String.Equals(Convert.ToString(r["key"]),"hak.auth.v1",StringComparison.Ordinal)||!r.ContainsKey("val"))continue;
@@ -187,8 +195,10 @@ class HAKDocs {
    if(op==null)return true;
    bool kv=String.Equals(Get(op,"table","") as string,"kv",StringComparison.Ordinal);
    string kind=Get(op,"op","") as string;
+   if(ses.Role!=null&&String.Equals(Get(op,"table","") as string,"audit_log",StringComparison.Ordinal)&&kind!="append")return true;
    if(ses.Bootstrap){
     if(!kv||(kind!="put"&&kind!="del")||!BootstrapKey(KvKeyOf(op),true))return true;
+    if(NativeAccounts.Value.Enrolled()&&AdminOnlyKv(KvKeyOf(op)))return true; // đã ghi danh native: khóa quản trị chỉ ghi bằng phiên quản trị đã đăng nhập
    }else if(ses.Role!=null&&kv&&!admin&&(kind=="clear"||(kind!="guard"&&String.IsNullOrEmpty(KvKeyOf(op)))||String.Equals(KvKeyOf(op),"hak.auth.v1",StringComparison.Ordinal)||AdminOnlyKv(KvKeyOf(op))))return true;
   }
   return false;
@@ -197,7 +207,7 @@ class HAKDocs {
  static void PruneDbSessions(DateTime now){foreach(var id in DbSessions.Where(kv=>kv.Value.Exp<=now).Select(kv=>kv.Key).ToArray())DbSessions.Remove(id);}
  static HakDb dbInstance=null;static readonly object dbLock=new object();
  static string DataDir{get{var e=Environment.GetEnvironmentVariable("HAK_DATA_DIR");return String.IsNullOrWhiteSpace(e)?Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"HAK_XUATHANG","data"):e;}}
- static HakDb GetDb(){lock(dbLock){if(dbInstance!=null)return dbInstance;RecoverInterruptedSqliteRestores(DataDir);string schema;using(var rs=Assembly.GetExecutingAssembly().GetManifestResourceStream("hak.schema.v1.sql"))using(var rd=new StreamReader(rs,Encoding.UTF8))schema=rd.ReadToEnd();var dbPath=Path.Combine(DataDir,"hak.db");var binding=Path.Combine(DataDir,"hak.db.identity");string expected=File.Exists(binding)?File.ReadAllText(binding,Encoding.UTF8).Trim():null;Guid parsed;if(expected!=null&&!Guid.TryParseExact(expected,"D",out parsed))throw new HakDbException("io","Tệp định danh DB không hợp lệ; cần kiểm tra dữ liệu.");var opened=HakDb.Open(dbPath,schema,expected);try{if(expected==null){var id=opened.Meta("database_id");if(!Guid.TryParseExact(id,"D",out parsed))throw new HakDbException("io","Danh tính DB không hợp lệ.");var temp=binding+"."+Guid.NewGuid().ToString("N")+".tmp";try{File.WriteAllText(temp,id,new UTF8Encoding(false));File.Move(temp,binding);}finally{if(File.Exists(temp))File.Delete(temp);}}dbInstance=opened;}catch{opened.Dispose();throw;}/* CHỈ để CI / thử nghiệm: kích hoạt SQLite khi có HAK_DB_ACTIVATE=1 VÀ thư mục dữ liệu thử HAK_DATA_DIR; bản dùng thật không bao giờ tự kích hoạt (phải qua di trú có đối chiếu). */if(Environment.GetEnvironmentVariable("HAK_DB_ACTIVATE")=="1"&&!String.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("HAK_DATA_DIR"))&&dbInstance.Meta("active_backend")==null)dbInstance.SetMeta("active_backend","sqlite");/* Data Ownership: dữ liệu đã có từ bản cũ được xác định owner (idempotent, sao lưu trước, có journal) */if(dbInstance.Meta("active_backend")=="sqlite"&&dbInstance.Meta("own.journal.v1")==null){try{dbInstance.OwnershipBackfill(Path.Combine(DataDir,"backups"));}catch(Exception){}}return dbInstance;}}
+ static HakDb GetDb(){lock(dbLock){if(dbInstance!=null)return dbInstance;RecoverInterruptedSqliteRestores(DataDir);string schema;using(var rs=Assembly.GetExecutingAssembly().GetManifestResourceStream("hak.schema.v1.sql"))using(var rd=new StreamReader(rs,Encoding.UTF8))schema=rd.ReadToEnd();var dbPath=Path.Combine(DataDir,"hak.db");var binding=Path.Combine(DataDir,"hak.db.identity");string expected=File.Exists(binding)?File.ReadAllText(binding,Encoding.UTF8).Trim():null;Guid parsed;if(expected!=null&&!Guid.TryParseExact(expected,"D",out parsed))throw new HakDbException("io","Tệp định danh DB không hợp lệ; cần kiểm tra dữ liệu.");var opened=HakDb.Open(dbPath,schema,expected);try{if(expected==null){var id=opened.Meta("database_id");if(!Guid.TryParseExact(id,"D",out parsed))throw new HakDbException("io","Danh tính DB không hợp lệ.");var temp=binding+"."+Guid.NewGuid().ToString("N")+".tmp";try{File.WriteAllText(temp,id,new UTF8Encoding(false));File.Move(temp,binding);}finally{if(File.Exists(temp))File.Delete(temp);}}dbInstance=opened;}catch{opened.Dispose();throw;}/* CHỈ để CI / thử nghiệm: kích hoạt SQLite khi có HAK_DB_ACTIVATE=1 VÀ thư mục dữ liệu thử HAK_DATA_DIR; bản dùng thật không bao giờ tự kích hoạt (phải qua di trú có đối chiếu). */if(Environment.GetEnvironmentVariable("HAK_DB_ACTIVATE")=="1"&&!String.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("HAK_DATA_DIR"))&&dbInstance.Meta("active_backend")==null)dbInstance.SetMeta("active_backend","sqlite");/* Data Ownership: dữ liệu đã có từ bản cũ được xác định owner (idempotent, sao lưu trước, có journal) */if(dbInstance.Meta("active_backend")=="sqlite"&&dbInstance.Meta("own.disabled.v1")==null){try{dbInstance.OwnershipBackfill(Path.Combine(DataDir,"backups"));}catch(Exception e){Console.Error.WriteLine("ownership backfill: "+e.Message);}}return dbInstance;}}
  static Dictionary<string,object> DbErr(string code,string message,Dictionary<string,object> extra){var e=new Dictionary<string,object>{{"code",code},{"message",message}};if(extra!=null)foreach(var kv in extra)e[kv.Key]=kv.Value;return new Dictionary<string,object>{{"error",e}};}
  static string SafeBackupName(string raw){var n=System.Text.RegularExpressions.Regex.Replace(String.IsNullOrEmpty(raw)?"hak-"+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss"):raw,"[^A-Za-z0-9._-]","_");n=System.Text.RegularExpressions.Regex.Replace(n,@"\.{2,}","_").TrimStart('.');if(n.Length>80)n=n.Substring(0,80);if(n.Length==0)n="backup";return n.EndsWith(".db")?n:n+".db";}
  /* Sao lưu vào THƯ MỤC NGƯỜI DÙNG CHỌN — cùng hợp đồng với tools/hakdb/server.cjs (backupToDir): dir tuyệt đối, không có "..", tên HAK_SQLite_<yyyymmdd-HHMMSS>.db, kiểm integrity_check bản vừa ghi, xoay vòng chỉ xóa tệp đúng mẫu đó. (C# 5: không dùng cú pháp mới.) */
@@ -284,7 +294,8 @@ class HAKDocs {
     seed.Add(put("batches",new Dictionary<string,object>{{"id","T|"+f+".xlsx"},{"type","T"},{"filename",f+".xlsx"},{"doc","{}"}}));
     seed.Add(put("batch_files",new Dictionary<string,object>{{"batch_id","T|"+f+".xlsx"},{"bytes",new Dictionary<string,object>{{"$b64","AA=="}}},{"sha256","h"},{"size",1}}));
    }
-   foreach(var f in new[]{"f1","f2","f3","f4"})seed.Add(put("attachments",new Dictionary<string,object>{{"id",f},{"size",1},{"sha256","s"+f},{"doc","{}"}}));
+   string sh0=BitConverter.ToString(SHA256.Create().ComputeHash(new byte[]{0})).Replace("-","").ToLowerInvariant();
+   foreach(var f in new[]{"f1","f2","f3","f4"})seed.Add(put("attachments",new Dictionary<string,object>{{"id",f},{"size",1},{"sha256",sh0},{"bytes",new Dictionary<string,object>{{"$b64","AA=="}}},{"doc","{}"}}));
    db.Tx(seed.ToArray(),null);
    Func<string,string[],string[]> ids=(table,sc)=>{var r=db.Query(new Dictionary<string,object>{{"table",table},{"order",new object[]{new object[]{table=="batch_files"?"batch_id":"id","asc"}}}},new List<string>(sc));return ((List<Dictionary<string,object>>)r["rows"]).Select(x=>Convert.ToString(x[table=="batch_files"?"batch_id":"id"])).ToArray();};
    Func<string[],string> j=a=>String.Join(",",a);
@@ -314,13 +325,15 @@ class HAKDocs {
     mustDeny("del other",new object[]{del("batches","T|y.xlsx")},new[]{"A"});
     mustDeny("del unknown",new object[]{del("batches","T|w.xlsx")},new[]{"A"});
     mustDeny("clear",new object[]{new Dictionary<string,object>{{"op","clear"},{"table","batches"},{"confirm",true}}},new[]{"A"});
-    mustDeny("att different content",new object[]{put("attachments",new Dictionary<string,object>{{"id","f2"},{"size",1},{"sha256","other"},{"doc","{}"}})},new[]{"A"});
-    mustDeny("att unknown",new object[]{put("attachments",new Dictionary<string,object>{{"id","f4"},{"size",1},{"sha256","sf4"},{"doc","{}"}})},new[]{"A"});
+    mustDeny("att different content",new object[]{put("attachments",new Dictionary<string,object>{{"id","f2"},{"size",1},{"sha256","other"},{"bytes",new Dictionary<string,object>{{"$b64","AQ=="}}},{"doc","{}"}})},new[]{"A"});
+    mustDeny("att forged sha",new object[]{put("attachments",new Dictionary<string,object>{{"id","f2"},{"size",1},{"sha256",sh0},{"bytes",new Dictionary<string,object>{{"$b64","AQ=="}}},{"doc","{}"}})},new[]{"A"});
+    mustDeny("att no bytes",new object[]{put("attachments",new Dictionary<string,object>{{"id","f2"},{"size",1},{"sha256",sh0},{"doc","{}"}})},new[]{"A"});
+    mustDeny("att unknown",new object[]{put("attachments",new Dictionary<string,object>{{"id","f4"},{"size",1},{"sha256",sh0},{"bytes",new Dictionary<string,object>{{"$b64","AA=="}}},{"doc","{}"}})},new[]{"A"});
     // đợt mới của công ty A được đóng dấu A; B không thấy
     db.Tx(new object[]{put("batches",new Dictionary<string,object>{{"id","T|n.xlsx"},{"type","T"},{"filename","n.xlsx"},{"doc","{}"}}),put("batch_files",new Dictionary<string,object>{{"batch_id","T|n.xlsx"},{"bytes",new Dictionary<string,object>{{"$b64","AA=="}}},{"sha256","h"},{"size",1}})},new List<string>{"A"});
     if(j(ids("batches",new[]{"A"}))!="T|n.xlsx,T|x.xlsx"||j(ids("batches",new[]{"B"}))!="T|y.xlsx"||j(ids("batch_files",new[]{"A"}))!="T|n.xlsx,T|x.xlsx")return F(10);
     // tệp trùng nội dung: đồng sở hữu, dữ liệu không đổi
-    db.Tx(new object[]{put("attachments",new Dictionary<string,object>{{"id","f2"},{"size",1},{"sha256","sf2"},{"doc","{}"}})},new List<string>{"A"});
+    db.Tx(new object[]{put("attachments",new Dictionary<string,object>{{"id","f2"},{"size",1},{"sha256",sh0},{"bytes",new Dictionary<string,object>{{"$b64","AA=="}}},{"doc","{}"}})},new List<string>{"A"});
     if(j(ids("attachments",new[]{"A"}))!="f1,f2")return F(11);
     db.Tx(new object[]{del("attachments","f1")},new List<string>{"A"}); // A gỡ quyền, B vẫn còn
     if(j(ids("attachments",new[]{"A"}))!="f2"||j(ids("attachments",new[]{"B"}))!="f1,f2")return F(12);
@@ -1227,7 +1240,7 @@ class HAKDocs {
      if(ses.Bootstrap&&path=="/db/query"&&!String.Equals(Get(data,"table","") as string,"kv",StringComparison.Ordinal))throw new HakDbException("scope","Cần đăng nhập để đọc dữ liệu nghiệp vụ.");
      if(path=="/db/tx"&&TxForbidden(ses,Get(data,"ops",null)))throw new HakDbException("scope","Thao tác ghi này cần quyền cao hơn hoặc phải đăng nhập.");
      var db=GetDb();
-     if(ses.Bootstrap&&path=="/db/query"){var kvRows=db.Query(data,ses.Scope);var kept=new List<Dictionary<string,object>>();foreach(var r in (List<Dictionary<string,object>>)kvRows["rows"])if(BootstrapKey(Convert.ToString(r.ContainsKey("key")?r["key"]:null),false))kept.Add(r);RedactAuthRows(kept);kvRows["rows"]=kept;if(kvRows.ContainsKey("total"))kvRows["total"]=(long)kept.Count;resp=kvRows;}
+     if(ses.Bootstrap&&path=="/db/query"){EnsureKeyCol(data);var kvRows=db.Query(data,ses.Scope);var kept=new List<Dictionary<string,object>>();foreach(var r in (List<Dictionary<string,object>>)kvRows["rows"])if(BootstrapKey(Convert.ToString(r.ContainsKey("key")?r["key"]:null),false))kept.Add(r);RedactAuthRows(kept);kvRows["rows"]=kept;if(kvRows.ContainsKey("total"))kvRows["total"]=(long)kept.Count;resp=kvRows;}
      else if(path=="/db/tx"){
       if(ses.Role!=null)BindAuditActor(Get(data,"ops",null),ses);
       resp=new Dictionary<string,object>{{"results",db.Tx(Get(data,"ops",null),ses.Scope)}};
@@ -1237,13 +1250,14 @@ class HAKDocs {
        catch(Exception){SecLog("autosync",path,500,"error");}
       }
      }
-     else if(path=="/db/query"){var qr=db.Query(data,ses.Scope);if(String.Equals(Get(data,"table","") as string,"kv",StringComparison.Ordinal)&&(ses.Bootstrap||(ses.Role!=null&&!NativeCan(new NativePrincipal(new NativeAccount{Role=ses.Role}),"users.manage"))))RedactAuthRows((List<Dictionary<string,object>>)qr["rows"]);resp=qr;}
+     else if(path=="/db/query"){EnsureKeyCol(data);var qr=db.Query(data,ses.Scope);if(String.Equals(Get(data,"table","") as string,"kv",StringComparison.Ordinal)&&(ses.Bootstrap||(ses.Role!=null&&!NativeCan(new NativePrincipal(new NativeAccount{Role=ses.Role}),"users.manage"))))RedactAuthRows((List<Dictionary<string,object>>)qr["rows"]);resp=qr;}
      else if(path=="/db/check")resp=db.Check();
      else if(path=="/db/activate"||path=="/db/deactivate"||path=="/db/reset"){if(ses.Scope!=null&&!ses.Full)throw new HakDbException("scope","Chỉ tài khoản toàn quyền được đổi nguồn dữ liệu");if(!NativeStepOk(ses,data,ref code,ref resp)){}else resp=path=="/db/activate"?db.Activate(Get(data,"expected",null) as Dictionary<string,object>):path=="/db/deactivate"?db.Deactivate():db.Reset();}
      else if(path=="/db/ownership"){
       if(ses.Scope!=null&&!ses.Full)throw new HakDbException("scope","Chỉ tài khoản toàn quyền được xem hoặc gán chủ sở hữu dữ liệu");
       var oact=Get(data,"action","") as string;
       if(oact=="report")resp=db.OwnershipReport();
+      else if(oact=="rollback"){if(!NativeStepOk(ses,data,ref code,ref resp)){}else{db.OwnershipRollback();SecLog("ownership-rollback",path,200,"ok");resp=new Dictionary<string,object>{{"rolledBack",true}};}}
       else if(oact=="assign"){if(!NativeStepOk(ses,data,ref code,ref resp)){}else{resp=db.OwnershipAssign(Get(data,"entity","") as string,Get(data,"id","") as string,Get(data,"company","") as string,ses.User,Get(data,"reason","") as string);SecLog("ownership-assign",path,200,"ok");}}
       else throw new HakDbException("bad-request","Hành động không hỗ trợ");
      }

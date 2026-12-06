@@ -68,7 +68,8 @@ Lấy tệp `10_LICENSE_CENTER/HAK_LICENSE_CENTER_V2.0_RC2_RECOVERY_QA.html` t�
 | archive_data, archive_tickets | OWNER_INHERITED, thực thi cả đường cũ và nghiêm ngặt (H1) |
 | contracts và chuỗi con (details, addenda, customs_*) | Owner = bên xuất là khách hàng nội bộ có company_id; con kế thừa; không rõ/mâu thuẫn bị từ chối. Thực thi ở đường nghiêm ngặt + selftest. Đường cũ và giao diện chưa chuyển |
 | record_versions | Từ chối mặc định (không dùng ở thời điểm chạy) |
-| batches, batch_files, attachments, bkls_templates | OWNER_UNKNOWN: dữ liệu không có trường công ty; đường nghiêm ngặt từ chối; đường cũ giữ nguyên để không làm hỏng nhập Excel/PDF/BKLS. Chưa có nguồn owner đáng tin cậy, không gán mặc định |
+| batches, batch_files, attachments | Đã có owner trên đường cũ (/db/query, /db/tx) và đọc ở đường nghiêm ngặt: xác định từ chứng từ phát hành / hợp đồng tham chiếu; bản ghi mới đóng dấu công ty đang làm việc; chưa xác định hoặc mâu thuẫn bị cách ly và chỉ gán qua /db/ownership (toàn quyền + nhập lại mật khẩu + audit). Hạn chế đã biết: giao diện chưa có màn hình gán owner; đợt/tệp chưa xác định không hiện cho người dùng thường. |
+| bkls_templates | SHARED_REFERENCE (giữ dùng chung theo chỉ đạo) |
 | kv hak.catalog.v1 | SHARED theo quyết định chủ sở hữu (ghi nhận, không phải ngoại lệ ngầm) |
 
 **Chưa nghiệm thu được (nêu rõ, không đánh PASS):**
@@ -95,3 +96,23 @@ Các commit sau `ef7dd5f` (nếu có) chỉ đổi tài liệu.
 2. Kiểm thủ công hộp thoại bộ cài trên Windows (CI không làm được).
 3. Câu hỏi cũ: giữ yêu cầu HAK4 đang chờ khi mở lại hộp thoại giấy phép (v2.27.2) hay không.
 4. KCS độc lập trên hành vi thật của SHA cuối; quyết định tăng phiên bản, merge, tag, ký, phát hành.
+
+---
+## KCS độc lập trên `ef7dd5f` và xử lý (2026-12-06)
+Người kiểm: agent độc lập chỉ đọc (không dùng ngữ cảnh tác giả). `npm test` 840/840. Không có compiler C#/Windows trong phiên kiểm: kết luận về C# dựa trên đọc mã; hành vi thật do accept-windows chứng minh.
+
+| Mã | Mức | Nội dung | Xử lý |
+|---|---|---|---|
+| L1 | High | Đọc `kv` bằng `cols:["val"]` lộ băm mật khẩu cho vai trò thấp | ĐÃ SỬA: máy chủ luôn lấy thêm cột `key` rồi che; thêm ca e2e |
+| L2 | High | Đồng sở hữu `attachments` dựa trên sha256 do client khai | ĐÃ SỬA: máy chủ tự băm `bytes`; thêm ca selftest (sha giả, thiếu bytes, nội dung khác) |
+| L3 | High (đã nêu) | Hợp đồng/tờ khai/`bkls_templates`/`quarantine` không lọc theo công ty trên đường cũ; app chạy hoàn toàn trên đường cũ | GIỮ THEO QUYẾT ĐỊNH CHỦ SỞ HỮU (Danh mục dùng chung, `catalogOps` cần đọc/ghi cả bảng). Owner hợp đồng chỉ thực thi ở `/db/native/*`. KHÔNG tuyên bố PASS cho cách ly hợp đồng trên đường cũ |
+| L4 | High (nghiệp vụ) | Đợt/tệp chưa xác định owner không hiện, nhập lại cùng tên bị 409/403, thiếu màn hình gán | MỘT PHẦN: backfill chạy lại mỗi lần khởi động (bắt kịp dữ liệu mới có chứng từ); tồn đọng: màn hình gán owner và quyết định cho cài đặt một công ty (xem dưới) |
+| L5 | Medium | Phiên bootstrap ghi được khóa quản trị | ĐÃ SỬA: sau khi ghi danh native, khóa quản trị không ghi được từ phiên bootstrap |
+| L6 | Medium | Quản trị phụ ghi đè `hak.auth.v1` (bản giả vẫn lưu, M1 chặn đồng bộ) | GHI NHẬN, chưa sửa: cần thiết kế riêng (chặn ghi bản ghi tài khoản chính ở tầng kv) |
+| L7 | Medium | Giả mạo audit qua `put` | ĐÃ SỬA: phiên native chỉ được `append` audit_log; thêm ca e2e |
+| L8 | Medium | Backfill lỗi → mở (fail-open); sao lưu `pre-ownership` không qua đường khôi phục chính thức; cờ tắt bị bỏ qua khi khởi động | ĐÃ SỬA fail-closed + tôn trọng cờ tắt + `/db/ownership action=rollback` (migration chỉ thêm khóa `meta`, quay lui không cần khôi phục). Bản `pre-ownership-*.db` là ảnh chụp đối chiếu, không dùng để khôi phục chính thức |
+| L9 | Low | Phiên cũ còn sau ghi danh native | GHI NHẬN |
+| L10 | Low | Đua mã bảo vệ khi mở app hai lần liên tiếp | GHI NHẬN, chưa tái hiện (cần Windows) |
+| L11 | Low | Khóa owner dùng `|`; `Sync` danh sách công ty | GHI NHẬN (không khai thác được hiện tại) |
+
+**Ca CHƯA được chứng minh (không kết luận PASS):** backfill trên dữ liệu production thật; nâng cấp trên hồ sơ production ĐÃ KÍCH HOẠT qua di trú thật (CI dùng `HAK_DB_ACTIVATE` + fixture `issued`, không có batches/attachments/owner); nâng cấp từ bản trước 2.27.1; hiển thị đợt/PDF cũ cho phiên native sau nâng cấp; hộp thoại cài đặt tương tác/SmartScreen; quay lui về 2.27.1 sau khi có khóa `own|…`.

@@ -189,7 +189,8 @@ class HakDb : IDisposable {
  /* Bảo đảm đã có journal trước khi áp dụng (DB được kích hoạt bằng đường nào cũng vậy). Không gọi trong giao dịch đang mở. */
  public void OwnEnsure(){
   if(Meta("active_backend")!="sqlite"||Meta(OwnJournal)!=null||Meta("own.disabled.v1")!=null)return;
-  try{OwnershipBackfill(Path.Combine(Path.GetDirectoryName(File),"backups"));}catch(Exception e){Console.Error.WriteLine("ownership backfill: "+e.Message);}
+  try{OwnershipBackfill(Path.Combine(Path.GetDirectoryName(File),"backups"));}
+  catch(Exception e){Console.Error.WriteLine("ownership backfill: "+e.Message);throw new HakDbException("scope","Chưa xác định được chủ sở hữu dữ liệu đợt/tệp; từ chối truy cập có phạm vi cho đến khi hoàn tất (thử lại hoặc kiểm tra thư mục sao lưu).");} // đóng khi lỗi, không mở
  }
  bool OwnEnforced(){return Meta("active_backend")=="sqlite"&&Meta(OwnJournal)!=null;}
  static string OwnKey(string entity,string id,string company){return "own|"+entity+"|"+id+"|"+company;}
@@ -219,7 +220,10 @@ class HakDb : IDisposable {
   if(OwnedBy(owners,scope))return false;
   if(table=="attachments"){
    var ex=Rows("SELECT sha256 FROM attachments WHERE id=?",new List<object>{id});
-   object nsha;if(active!=null&&owners.Count>0&&ex.Count==1&&row.TryGetValue("sha256",out nsha)&&nsha!=null&&String.Equals(Convert.ToString(ex[0]["sha256"]),Convert.ToString(nsha),StringComparison.Ordinal)&&!owners.Contains(OwnConflict)){
+   string provenSha=null;object nbytes;
+   if(row.TryGetValue("bytes",out nbytes)){var bd=D(nbytes);object b64;if(bd!=null&&bd.TryGetValue("$b64",out b64)&&b64 is string){try{provenSha=BitConverter.ToString(SHA256.Create().ComputeHash(Convert.FromBase64String((string)b64))).Replace("-","").ToLowerInvariant();}catch(FormatException){}}}
+   /* đồng sở hữu chỉ khi máy chủ TỰ băm nội dung gửi lên và khớp bản đã lưu (không tin sha256 do client khai) */
+   if(active!=null&&owners.Count>0&&ex.Count==1&&provenSha!=null&&String.Equals(Convert.ToString(ex[0]["sha256"]),provenSha,StringComparison.OrdinalIgnoreCase)&&!owners.Contains(OwnConflict)){
     OwnStamp(ent,id,active);done=new Dictionary<string,object>{{"table",table},{"key",id},{"rev",null},{"created",false}};return true;} // cùng nội dung: thêm đồng sở hữu, không đổi dữ liệu
   }
   throw new HakDbException("scope","Bản ghi thuộc công ty ngoài phạm vi hoặc chưa xác định chủ sở hữu").With("table",table);
@@ -491,7 +495,7 @@ class HakDb : IDisposable {
  public List<Dictionary<string,object>> Tx(object opsObj,List<string> scope){return TxCore(opsObj,scope,null);}
  List<Dictionary<string,object>> TxCore(object opsObj,List<string> scope,string active){
   var ops=A(opsObj);if(ops==null||ops.Length==0)throw new HakDbException("bad-request","ops phải là mảng không rỗng");
-  if(scope!=null)OwnEnsure();if(ops.Length>20000)throw new HakDbException("bad-request","Quá nhiều thao tác trong một giao dịch");
+  if(scope!=null&&ops.Any(o=>{var od=D(o);return od!=null&&od.ContainsKey("table")&&IsOwnedLegacy(Convert.ToString(od["table"]));}))OwnEnsure();if(ops.Length>20000)throw new HakDbException("bad-request","Quá nhiều thao tác trong một giao dịch");
   lock(gate){
    Exec("BEGIN IMMEDIATE");var res=new List<Dictionary<string,object>>();
    try{for(int i=0;i<ops.Length;i++){try{if(active!=null)AssertOwnedOp(D(ops[i]),active);res.Add(OneOp(D(ops[i]),scope));}catch(HakDbException e){e.With("opIndex",i);throw;}}Exec("COMMIT");return res;}
