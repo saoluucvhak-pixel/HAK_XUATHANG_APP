@@ -1728,6 +1728,16 @@
         HAK.Storage.showBlocked();
         return false;
       }
+      if (HAK.Storage && HAK.Storage.mode === 'sqlite') {
+        // Config.load() chạy lúc nạp script, TRƯỚC khi SQLite đổ dữ liệu vào bộ nhớ trình duyệt. Hồ sơ trình duyệt mới (đổi máy, xóa dữ liệu trình duyệt,
+        // nâng cấp) giữ số phiên bản cũ nên áp giấy phép báo "xung đột" giả và hiện màn "Cần tải lại". Nạp lại sau khi đổ dữ liệu để rev khớp.
+        try {
+          if (HAK.Config && HAK.Config.load) HAK.Config.load();
+          if (HAK.Vehicles && HAK.Vehicles.loadSaved) HAK.Vehicles.loadSaved();
+        } catch (e) {
+          console.warn('Không nạp lại cấu hình sau khi đọc SQLite:', e);
+        }
+      }
       return true;
     });
   const start = () =>

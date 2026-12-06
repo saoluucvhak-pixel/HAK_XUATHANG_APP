@@ -2,7 +2,7 @@ name: Nâng cấp từ bản production 2.27.1 đã kích hoạt
 
 # Chạy tay (workflow_dispatch). Cài đúng bộ cài PRODUCTION v2.27.1 (kiểm SHA-256), kích hoạt giấy phép thật bằng secret HAK_TEST_LICENSE_BUNDLE,
 # tạo tài khoản + dữ liệu thử, nâng cấp bằng bộ cài ứng viên dựng từ chính commit này, rồi kiểm dữ liệu / tài khoản / giấy phép / phiên native.
-# Lần chạy tay: 2. Giấy phép và khóa chỉ nằm trong bộ nhớ của bước Node; log và artifact chỉ có hash, số bản ghi và kết quả ĐẠT/LỖI.
+# Lần chạy tay: 3. Giấy phép và khóa chỉ nằm trong bộ nhớ của bước Node; log và artifact chỉ có hash, số bản ghi và kết quả ĐẠT/LỖI.
 on:
   workflow_dispatch:
   # Cho phép chạy khi workflow mới chỉ có trên nhánh làm việc (chưa gộp vào main): đẩy một thay đổi vào chính tệp này là chạy.
