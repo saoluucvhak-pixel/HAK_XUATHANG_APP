@@ -127,6 +127,12 @@ async function phaseA() {
   const toDh = await ok('Phiên đổi sang dh (công ty chưa có giấy phép)', http('/db/native/switch', { company: 'dh' }, admin), 200);
   await ok('dh chưa có giấy phép: đọc bị chặn', http('/db/query', { table: 'archive_records' }, toDh.json.session), 403);
   await ok('dh chưa có giấy phép: ghi bị chặn', http('/db/tx', putRecord('rec-x', 'dh'), toDh.json.session), 403);
+  await ok('M6: dh chưa có giấy phép: /db/native/tx bị chặn', http('/db/native/tx', putRecord('rec-x', 'dh'), toDh.json.session), 403);
+  await ok(
+    'M6: dh chưa có giấy phép: /db/native/query bị chặn',
+    http('/db/native/query', { table: 'archive_records' }, toDh.json.session),
+    403
+  );
   const relog = (await ok('Đăng nhập lại: chỉ công ty có giấy phép', login('qa_admin'), 200)).json;
   assert.deepEqual(relog.companies, ['hak']);
   await ok('Đăng nhập thẳng vào dh chưa có giấy phép', login('qa_admin', 'dh'), 403);
@@ -147,6 +153,13 @@ async function phaseA() {
   await ok('Còn hạn: ghi được', http('/db/tx', putRecord('rec-dh2', 'dh'), dhSession), 200);
   await new Promise((r) => setTimeout(r, Math.max(0, soonExpires * 1000 - Date.now()) + 1500));
   await ok('Hết hạn: ghi bị chặn', http('/db/tx', putRecord('rec-dh3', 'dh'), dhSession), 403);
+  await ok('M6: hết hạn giữa phiên: /db/native/tx ghi bị chặn', http('/db/native/tx', putRecord('rec-dh5', 'dh'), dhSession), 403);
+  assert.ok(
+    (
+      (await ok('M6: hết hạn vẫn đọc được qua /db/native/query', http('/db/native/query', { table: 'archive_records' }, dhSession), 200))
+        .json.rows || []
+    ).some((r) => r.id === 'rec-dh2')
+  );
   assert.ok((await ids(dhSession)).includes('rec-dh2'), 'Hết hạn vẫn xem được dữ liệu');
   await ok('Hết hạn vẫn sao lưu được (quản trị chính)', http('/db/backup', { name: 'expired' }, await session('qa_install')), 200);
   const states = (await http('/db/native/license/status', undefined, admin)).json.entries;

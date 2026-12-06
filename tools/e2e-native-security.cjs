@@ -151,6 +151,56 @@ async function main() {
     http('/db/native/login', { username: 'qa_install', password: 'attacker-secret-1' }),
     401
   );
+  // ===== M2: đổi nguồn dữ liệu và khóa cấu hình =====
+  const install = await login('qa_install');
+  await ok('M2: người nhập liệu không reset được', http('/db/reset', {}, entry), 403);
+  await ok('M2: quản trị phụ không reset được', http('/db/reset', {}, adminHak), 403);
+  await ok('M2: quản trị chính reset thiếu mật khẩu xác nhận', http('/db/reset', {}, install), 400);
+  await ok('M2: quản trị chính reset sai mật khẩu xác nhận', http('/db/reset', { password: 'wrong-password-1' }, install), 401);
+  await ok('M2: người nhập liệu không kích hoạt được', http('/db/activate', { expected: {}, password: fx.PASSWORD }, entry), 403);
+  const act = await http('/db/activate', { expected: { kv: 1 }, password: fx.PASSWORD }, install);
+  assert.ok(act.status !== 401 && act.status !== 403, 'M2: mật khẩu đúng thì qua bước xác nhận (nhận ' + act.status + ' ' + act.text + ')');
+  assert.ok((await rows('archive_data', undefined, adminHak, ['record_id'])).length >= 2, 'M2: các lần từ chối không xóa dữ liệu');
+  for (const key of ['hak.config.v1', 'hak.licenseX', 'hak.scope.v1']) {
+    await ok('M2: người nhập liệu ghi khóa quản trị ' + key, tx([kvput(key, { x: 1 })], entry), 403);
+    await ok('M2: người nhập liệu xóa khóa quản trị ' + key, tx([{ op: 'del', table: 'kv', key }], entry), 403);
+  }
+  await ok(
+    'M2 hợp lệ: quản trị ghi cấu hình thử rồi dọn',
+    tx([kvput('hak.scope.zzz', { x: 1 }), { op: 'del', table: 'kv', key: 'hak.scope.zzz' }], adminHak),
+    200
+  );
+
+  // ===== M5: Host lạ bị từ chối; nhật ký native ghi từ chối nhưng không ghi bí mật =====
+  const rawGet = (hostHeader) =>
+    new Promise((resolve, reject) => {
+      const u = new URL(base);
+      const req = require('node:http').request(
+        {
+          host: u.hostname,
+          port: u.port,
+          path: '/db/native/session',
+          method: 'GET',
+          headers: { Host: hostHeader, 'X-HAK-Client': 'documents-v1', 'X-HAK-Token': token },
+        },
+        (res) => {
+          res.resume();
+          res.on('end', () => resolve(res.statusCode));
+        }
+      );
+      req.on('error', reject);
+      req.end();
+    });
+  assert.equal(await rawGet('evil.example:31879'), 403, 'M5: Host lạ (DNS rebinding) bị từ chối');
+  assert.equal(await rawGet(new URL(base).host), 401, 'M5: Host cục bộ hợp lệ đi tiếp tới kiểm tra phiên');
+  if (process.env.HAK_DATA_DIR) {
+    const fs = require('node:fs');
+    const log = fs.readFileSync(require('node:path').join(process.env.HAK_DATA_DIR, 'security.log'), 'utf8');
+    assert.ok(/\t\/db\/tx\t403\t/.test(log), 'M5: nhật ký có thao tác ghi bị từ chối');
+    assert.ok(/\thost\t/.test(log), 'M5: nhật ký có Host lạ');
+    for (const secret of [fx.PASSWORD, 'attacker-secret-1', token, entry, install])
+      assert.ok(!log.includes(secret), 'M5: nhật ký không chứa bí mật');
+  }
   console.log('Bảo mật native H1–H3: toàn bộ ca hợp lệ và không hợp lệ đều đạt.');
 }
 main().catch((e) => {

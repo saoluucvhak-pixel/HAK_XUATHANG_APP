@@ -1682,6 +1682,7 @@
     recoveryCommit,
     screenRecovery1: screenRec1,
     stepUp,
+    promptPassword,
     requireStepUp,
     stepUpInfo,
     setInstallAdmin,

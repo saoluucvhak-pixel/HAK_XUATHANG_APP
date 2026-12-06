@@ -125,6 +125,12 @@ class HAKDocs {
   return true;
  }
  /* H2: khóa kv được tính đúng như HakDb.OneOp dùng: put theo row.key, del theo op.key; del theo where hoặc op không rõ khóa trả null (bị từ chối với phiên giới hạn). */
+ /* M2: cấu hình, giấy phép và phạm vi máy trạm chỉ quản trị được ghi; tùy chọn cá nhân (PreferencePrefixes) vẫn mở cho mọi tài khoản. */
+ static bool AdminOnlyKv(string key){
+  if(String.IsNullOrEmpty(key))return false;
+  if(PreferencePrefixes.Any(prefix=>key.StartsWith(prefix,StringComparison.Ordinal)))return false;
+  return key.StartsWith("hak.auth.",StringComparison.Ordinal)||key.StartsWith("hak.config.",StringComparison.Ordinal)||key.StartsWith("hak.license",StringComparison.Ordinal)||key.StartsWith("hak.scope.",StringComparison.Ordinal);
+ }
  static string KvKeyOf(Dictionary<string,object> op){
   var kind=Get(op,"op","") as string;
   if(kind=="put"||kind=="append"){var row=Get(op,"row",null) as Dictionary<string,object>;return row!=null?Get(row,"key",null) as string:null;}
@@ -164,7 +170,7 @@ class HAKDocs {
    string kind=Get(op,"op","") as string;
    if(ses.Bootstrap){
     if(!kv||(kind!="put"&&kind!="del")||!BootstrapKey(KvKeyOf(op),true))return true;
-   }else if(ses.Role!=null&&kv&&!admin&&(kind=="clear"||(kind!="guard"&&String.IsNullOrEmpty(KvKeyOf(op)))||String.Equals(KvKeyOf(op),"hak.auth.v1",StringComparison.Ordinal)))return true;
+   }else if(ses.Role!=null&&kv&&!admin&&(kind=="clear"||(kind!="guard"&&String.IsNullOrEmpty(KvKeyOf(op)))||String.Equals(KvKeyOf(op),"hak.auth.v1",StringComparison.Ordinal)||AdminOnlyKv(KvKeyOf(op))))return true;
   }
   return false;
  }
@@ -974,10 +980,12 @@ class HAKDocs {
   var res=new Dictionary<string,object>();foreach(var kv in r)res[kv.Key]=kv.Value;res["integrity"]=integrity;res["removed"]=removed;res["dir"]=root;res["keep"]=keep;return res;
  }
  static async Task HandleDb(Stream stream,string method,string path,Dictionary<string,string> headers,bool cors){
-  int code=200;object resp=null;
+  int code=200;object resp=null;string why="";
   try{
-   if(!headers.ContainsKey("X-HAK-Client")||headers["X-HAK-Client"]!="documents-v1"){DrainBody(stream,headers);await Reply(stream,403,DbErr("client","Yêu cầu cục bộ không hợp lệ.",null),cors);return;}
-   if(!headers.ContainsKey("X-HAK-Token")||!TokenOk(headers["X-HAK-Token"])){DrainBody(stream,headers);await Reply(stream,403,DbErr("token","Thiếu hoặc sai mã bảo vệ của app. Hãy mở app bằng lối tắt HAK.",null),cors);return;}
+   string hostHeader;
+   if(headers.TryGetValue("Host",out hostHeader)&&!HostOk(hostHeader)){DrainBody(stream,headers);SecLog("host",path,403,"host");await Reply(stream,403,DbErr("host","Địa chỉ máy chủ không hợp lệ.",null),cors);return;}
+   if(!headers.ContainsKey("X-HAK-Client")||headers["X-HAK-Client"]!="documents-v1"){DrainBody(stream,headers);SecLog("client",path,403,"client");await Reply(stream,403,DbErr("client","Yêu cầu cục bộ không hợp lệ.",null),cors);return;}
+   if(!headers.ContainsKey("X-HAK-Token")||!TokenOk(headers["X-HAK-Token"])){DrainBody(stream,headers);SecLog("token",path,403,"token");await Reply(stream,403,DbErr("token","Thiếu hoặc sai mã bảo vệ của app. Hãy mở app bằng lối tắt HAK.",null),cors);return;}
    if(path.StartsWith("/db/native/",StringComparison.Ordinal)){
     await HandleNativeAccount(stream,method,path,headers,cors);
     return;
@@ -1007,14 +1015,43 @@ class HAKDocs {
      else if(path=="/db/tx")resp=new Dictionary<string,object>{{"results",db.Tx(Get(data,"ops",null),ses.Scope)}};
      else if(path=="/db/query"){var qr=db.Query(data,ses.Scope);if(String.Equals(Get(data,"table","") as string,"kv",StringComparison.Ordinal)&&(ses.Bootstrap||(ses.Role!=null&&!NativeCan(new NativePrincipal(new NativeAccount{Role=ses.Role}),"users.manage"))))RedactAuthRows((List<Dictionary<string,object>>)qr["rows"]);resp=qr;}
      else if(path=="/db/check")resp=db.Check();
-     else if(path=="/db/activate"||path=="/db/deactivate"||path=="/db/reset"){if(ses.Scope!=null&&!ses.Full)throw new HakDbException("scope","Chỉ tài khoản toàn quyền được đổi nguồn dữ liệu");resp=path=="/db/activate"?db.Activate(Get(data,"expected",null) as Dictionary<string,object>):path=="/db/deactivate"?db.Deactivate():db.Reset();}
+     else if(path=="/db/activate"||path=="/db/deactivate"||path=="/db/reset"){if(ses.Scope!=null&&!ses.Full)throw new HakDbException("scope","Chỉ tài khoản toàn quyền được đổi nguồn dữ liệu");if(!NativeStepOk(ses,data,ref code,ref resp)){}else resp=path=="/db/activate"?db.Activate(Get(data,"expected",null) as Dictionary<string,object>):path=="/db/deactivate"?db.Deactivate():db.Reset();}
      else if(path=="/db/backup"){if(ses.Scope!=null&&!ses.Full)throw new HakDbException("scope","Chỉ tài khoản toàn quyền mới sao lưu toàn bộ cơ sở dữ liệu");var bdir=Get(data,"dir",null) as string;resp=String.IsNullOrEmpty(bdir)?db.Backup(Path.Combine(DataDir,"backups",SafeBackupName((string)Get(data,"name","")))):BackupToDir(db,data,bdir);}
      }
     }
    }
-  }catch(HakDbException e){code=e.Code=="conflict"||e.Code=="fk"||e.Code=="unique"?409:e.Code=="scope"?403:e.Code=="bad-request"?400:500;resp=DbErr(e.Code,HidePaths(e.Message),e.Extra);}
+  }catch(HakDbException e){why=e.Code;code=e.Code=="conflict"||e.Code=="fk"||e.Code=="unique"?409:e.Code=="scope"?403:e.Code=="bad-request"?400:500;resp=DbErr(e.Code,HidePaths(e.Message),e.Extra);}
   catch(Exception e){code=500;resp=DbErr("io",HidePaths(e.Message),null);}
+  if(code==401||code==403)SecLog("deny",path,code,why);
   await Reply(stream,code,resp,cors);
+ }
+
+ /* M5: chỉ nhận địa chỉ máy chủ cục bộ (chống DNS rebinding). */
+ static bool HostOk(string host){
+  if(String.IsNullOrEmpty(host))return false;
+  var h=host.Trim().ToLowerInvariant();
+  return h=="127.0.0.1:"+Port||h=="localhost:"+Port||h=="127.0.0.1"||h=="localhost";
+ }
+ /* M5: nhật ký bảo mật của HAKDocs. Chỉ ghi loại sự kiện, đường dẫn (không chuỗi truy vấn), mã trả về và mã lỗi ngắn; không bao giờ ghi mật khẩu, mã phiên, mã bảo vệ hay giấy phép. */
+ static readonly object SecLogGate=new object();
+ static void SecLog(string kind,string path,int code,string reason){
+  try{
+   Func<string,string> clean=x=>{var t=new StringBuilder();foreach(char c in x??""){if(c>=' '&&c!='\t'&&c<127)t.Append(c);if(t.Length>=80)break;}return t.ToString();};
+   string p=clean((path??"").Split('?')[0]);
+   lock(SecLogGate){
+    Directory.CreateDirectory(DataDir);
+    var f=Path.Combine(DataDir,"security.log");var fi=new FileInfo(f);
+    if(fi.Exists&&fi.Length>2*1024*1024){var old=f+".1";if(File.Exists(old))File.Delete(old);File.Move(f,old);}
+    File.AppendAllText(f,DateTime.UtcNow.ToString("o")+"\t"+clean(kind)+"\t"+p+"\t"+code+"\t"+clean(reason)+"\r\n",Encoding.UTF8);
+   }
+  }catch{}
+ }
+ static bool NativeStepOk(DbSession ses,Dictionary<string,object> data,ref int code,ref object resp){
+  if(ses.Role==null)return true;
+  if(!NativeCan(new NativePrincipal(new NativeAccount{Role=ses.Role}),"data.restore"))throw new HakDbException("scope","Vai trò của tài khoản không được đổi nguồn dữ liệu.");
+  int sc;object se;
+  if(NativeAccounts.Value.StepUp(ses.User,Get(data,"password",null) as string,out sc,out se))return true;
+  code=sc;resp=se;return false;
  }
  static readonly Lazy<NativeAccountRoutes> NativeAccounts=new Lazy<NativeAccountRoutes>(
   ()=>new NativeAccountRoutes(Path.Combine(DataDir,"native-credentials.bin")));
@@ -1512,6 +1549,15 @@ class HAKDocs {
   }
   // Register / renew a licence. The native layer verifies the HAK V4 signatures, request binding, expiry and company data itself;
   // nothing the renderer says about the licence is trusted. Needs an administrator session plus the account password again (step-up).
+  // M2: nhập lại mật khẩu (step-up) cho thao tác đổi nguồn dữ liệu; HAKDocs tự xác minh với kho DPAPI, không tin trình duyệt.
+  internal bool StepUp(string username,string password,out int code,out object err){
+   code=200;err=null;
+   if(String.IsNullOrEmpty(username)||String.IsNullOrEmpty(password)||password.Length>256){code=400;err=DbErr("bad-request","Cần nhập lại mật khẩu để xác nhận thao tác này.",null);return false;}
+   lock(EnrollGate){
+    try{bool blocked;var verified=login.Login(username,password,out blocked);if(verified!=null)return true;code=401;err=DbErr("wrong-password","Mật khẩu xác nhận không đúng.",null);return false;}
+    catch(Exception e){if(!RegistryProblem(e))throw;code=503;err=DbErr("native-auth-unavailable","Đăng nhập native chưa khả dụng.",null);return false;}
+   }
+  }
   internal object RegisterLicense(string token,Dictionary<string,object> data,out int code){
    if(String.IsNullOrEmpty(token)||!token.StartsWith(Prefix,StringComparison.Ordinal)||token.Length!=Prefix.Length+64)return Deny(out code);
    string id=token.Substring(Prefix.Length);
@@ -1659,6 +1705,16 @@ class HAKDocs {
    if(account==null||!StillValid(id,account))return Deny(out code);
    if(sessions.ContextOf(id)==null){code=403;return DbErr("scope","Tài khoản chưa được cấp công ty.",null);}
    if(data==null){code=400;return DbErr("bad-request","Yêu cầu không hợp lệ.",null);}
+   // M6: cùng cổng giấy phép với /db/query và /db/tx: công ty chưa có giấy phép bị chặn; hết hạn hoặc đồng hồ lùi thì chỉ cho đọc.
+   {
+    LicenseState lic;
+    try{lic=licenses.Load();}
+    catch(Exception e){if(!RegistryProblem(e))throw;code=503;return DbErr("license-unavailable","Không đọc được sổ giấy phép; dữ liệu được giữ nguyên. Hãy kiểm tra bản cài.",null);}
+    bool enforced=lic!=null&&lic.Entries.Count>0;
+    string ls=NativeLicenseRegistry.StateOf(lic,sessions.ContextOf(id).Active,NowSeconds());
+    if(enforced&&ls=="unlicensed"){code=403;return DbErr("license-missing","Công ty đang làm việc chưa có giấy phép hợp lệ.",null);}
+    if(kind!="query"&&(ls=="expired"||ls=="clock")){code=403;return DbErr("license-expired",ls=="clock"?"Đồng hồ máy bị lùi so với lần ghi nhận trước; tạm chặn ghi nghiệp vụ.":"Giấy phép của công ty đã hết hạn: chỉ xem, xuất và sao lưu.",null);}
+   }
    try{
     var db=openDb();
     object result=kind=="query"?(object)sessions.QueryOwned(id,db,data):new Dictionary<string,object>{{"results",sessions.TxOwned(id,db,Get(data,"ops",null))}};

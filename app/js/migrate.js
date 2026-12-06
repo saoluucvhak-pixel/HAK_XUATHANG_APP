@@ -136,6 +136,14 @@
 
   /* ---------------- nhập ---------------- */
   const call = (p, b) => S().call(p, b);
+  /* M2: phiên native (chế độ tài khoản) phải nhập lại mật khẩu cho thao tác đổi nguồn dữ liệu; HAKDocs tự xác minh. */
+  async function stepBody(label) {
+    const N = HAK.NativeSession;
+    if (!N || N.state !== 'active' || !HAK.Auth || !HAK.Auth.promptPassword) return {};
+    const pw = await HAK.Auth.promptPassword(label);
+    if (pw === null) throw Object.assign(new Error('Đã hủy xác nhận.'), { code: 'OPERATION_CANCELLED' });
+    return { password: pw };
+  }
   async function run(snap, opt) {
     opt = opt || {};
     const step = (name, i, n) => opt.onStep && opt.onStep({ step: name, i, n });
@@ -150,7 +158,7 @@
       await S().openSession(null, 'migrate');
       if (!opt.resume) {
         step('reset', 0, 1);
-        await call('/db/reset', {});
+        await call('/db/reset', await stepBody('xóa dữ liệu SQLite để nhập lại'));
       }
       const kvKeys = Object.keys(snap.keys || {}).filter((k) => k !== YEARBOOK_KEY);
       for (let i = 0; i < kvKeys.length; i++) {
@@ -366,7 +374,7 @@
     let backup = null;
     try {
       backup = await call('/db/backup', { name: 'pre-activate-' + new Date().toISOString().replace(/[:.]/g, '-') });
-      await call('/db/activate', { expected: plan(snap).expected });
+      await call('/db/activate', Object.assign({ expected: plan(snap).expected }, await stepBody('kích hoạt SQLite làm nguồn chính')));
     } catch (e) {
       return { activated: false, ok: false, reason: e.message, detail: e.detail || null, backup };
     }
@@ -380,7 +388,7 @@
   async function rollback() {
     await S().openSession(null, 'migrate');
     await auditEvent('quay lui', 'Tắt SQLite làm nguồn chính; app dùng lại IndexedDB. Dữ liệu SQLite được giữ nguyên.').catch(() => {});
-    await call('/db/deactivate', {});
+    await call('/db/deactivate', await stepBody('tắt SQLite làm nguồn chính'));
     S().hint.set(null);
     return { activated: false };
   }
