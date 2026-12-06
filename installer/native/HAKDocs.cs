@@ -202,6 +202,63 @@ class HAKDocs {
  static string SafeBackupName(string raw){var n=System.Text.RegularExpressions.Regex.Replace(String.IsNullOrEmpty(raw)?"hak-"+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss"):raw,"[^A-Za-z0-9._-]","_");n=System.Text.RegularExpressions.Regex.Replace(n,@"\.{2,}","_").TrimStart('.');if(n.Length>80)n=n.Substring(0,80);if(n.Length==0)n="backup";return n.EndsWith(".db")?n:n+".db";}
  /* Sao lưu vào THƯ MỤC NGƯỜI DÙNG CHỌN — cùng hợp đồng với tools/hakdb/server.cjs (backupToDir): dir tuyệt đối, không có "..", tên HAK_SQLite_<yyyymmdd-HHMMSS>.db, kiểm integrity_check bản vừa ghi, xoay vòng chỉ xóa tệp đúng mẫu đó. (C# 5: không dùng cú pháp mới.) */
  static readonly System.Text.RegularExpressions.Regex AutoBackupName=new System.Text.RegularExpressions.Regex(@"^HAK_SQLite_\d{8}-\d{6}\.db$");
+
+ /* Quy tắc chủ sở hữu hợp đồng: bên xuất là khách hàng nội bộ có company_id. Không rõ/mâu thuẫn => không ai (ngoài quản trị đặc biệt) đọc/ghi được qua đường nghiêm ngặt. */
+ static bool ContractChainOwnershipSelfTest(HakDb db){
+  Func<string,Dictionary<string,object>,Dictionary<string,object>> put=(table,row)=>new Dictionary<string,object>{{"op","put"},{"table",table},{"row",row}};
+  Func<string,object,Dictionary<string,object>> del=(table,key)=>new Dictionary<string,object>{{"op","del"},{"table",table},{"key",key}};
+  var ops=new List<object>{
+   put("customers",new Dictionary<string,object>{{"id","cuA"},{"company_id","A"},{"doc","{}"}}),
+   put("customers",new Dictionary<string,object>{{"id","cuB"},{"company_id","B"},{"doc","{}"}}),
+   put("customers",new Dictionary<string,object>{{"id","cuX"},{"company_id",null},{"doc","{}"}}),
+   put("contracts",new Dictionary<string,object>{{"id","c1"},{"exporter_id","cuA"},{"doc","{}"}}),
+   put("contracts",new Dictionary<string,object>{{"id","c2"},{"exporter_id","cuB"},{"doc","{}"}}),
+   put("contracts",new Dictionary<string,object>{{"id","c3"},{"exporter_id","cuX"},{"doc","{}"}}),
+   put("contracts",new Dictionary<string,object>{{"id","c4"},{"exporter_id",null},{"doc","{}"}}),
+   put("contract_details",new Dictionary<string,object>{{"id","d1"},{"contract_id","c1"},{"doc","{}"}}),
+   put("contract_details",new Dictionary<string,object>{{"id","d2"},{"contract_id","c2"},{"doc","{}"}}),
+   put("contract_addenda",new Dictionary<string,object>{{"id","a1"},{"contract_id","c1"},{"doc","{}"}}),
+   put("customs_decls",new Dictionary<string,object>{{"id","x1"},{"no","1"},{"contract_id","c1"},{"doc","{}"}}),
+   put("customs_decls",new Dictionary<string,object>{{"id","x2"},{"no","2"},{"contract_id","c2"},{"doc","{}"}}),
+   put("customs_decls",new Dictionary<string,object>{{"id","x3"},{"no","3"},{"contract_id",null},{"doc","{}"}}),
+   put("customs_supplements",new Dictionary<string,object>{{"id","s1"},{"decl_id","x1"},{"doc","{}"}}),
+   put("customs_supplements",new Dictionary<string,object>{{"id","s2"},{"decl_id","x2"},{"doc","{}"}}),
+   put("customs_payments",new Dictionary<string,object>{{"id","p1"},{"decl_id","x1"},{"doc","{}"}}),
+   put("customs_payments",new Dictionary<string,object>{{"id","p2"},{"decl_id","x2"},{"doc","{}"}})
+  };
+  db.Tx(ops.ToArray(),null);
+  foreach(var table in new[]{"contracts","contract_details","contract_addenda","customs_decls","customs_supplements","customs_payments"}){
+   var q=new Dictionary<string,object>{{"table",table},{"count",true}};
+   var a=db.QueryOwned(q,new List<string>{"A"});
+   if(Convert.ToInt64(a["total"])!=1)return false;
+   var b=db.QueryOwned(q,new List<string>{"B"});
+   if(Convert.ToInt64(b["total"])!=(table=="contract_addenda"?0:1))return false;
+   if(Convert.ToInt64(db.QueryOwned(q,new List<string>{"C"})["total"])!=0)return false;
+  }
+  // bản ghi owner không rõ (c3 bên xuất không công ty, c4 không bên xuất, x3 mồ côi) không lộ cho bất kỳ công ty nào
+  var all=db.QueryOwned(new Dictionary<string,object>{{"table","contracts"},{"count",true}},new List<string>{"A","B","C"});
+  if(Convert.ToInt64(all["total"])!=2)return false;
+  var allDecl=db.QueryOwned(new Dictionary<string,object>{{"table","customs_decls"},{"count",true}},new List<string>{"A","B","C"});
+  if(Convert.ToInt64(allDecl["total"])!=2)return false;
+  Action<object[],string> mustDeny=(o,who)=>{
+   try{db.TxOwned(o,who);throw new InvalidOperationException("allowed");}
+   catch(HakDbException e){if(e.Code!="scope")throw new InvalidOperationException("code "+e.Code);}
+  };
+  try{
+   db.TxOwned(new object[]{put("contracts",new Dictionary<string,object>{{"id","c5"},{"exporter_id","cuA"},{"doc","{}"}}),put("contract_details",new Dictionary<string,object>{{"id","d5"},{"contract_id","c5"},{"doc","{}"}})},"A");
+   mustDeny(new object[]{put("contracts",new Dictionary<string,object>{{"id","c6"},{"exporter_id","cuB"},{"doc","{}"}})},"A");
+   mustDeny(new object[]{put("contracts",new Dictionary<string,object>{{"id","c7"},{"exporter_id","cuX"},{"doc","{}"}})},"A");
+   mustDeny(new object[]{put("contracts",new Dictionary<string,object>{{"id","c8"},{"exporter_id",null},{"doc","{}"}})},"A");
+   mustDeny(new object[]{put("contracts",new Dictionary<string,object>{{"id","c2"},{"exporter_id","cuA"},{"doc","{}"}})},"A");
+   mustDeny(new object[]{del("contracts","c2")},"A");
+   mustDeny(new object[]{del("contracts","c3")},"A");
+   mustDeny(new object[]{put("contract_details",new Dictionary<string,object>{{"id","d9"},{"contract_id","c2"},{"doc","{}"}})},"A");
+   mustDeny(new object[]{put("customs_payments",new Dictionary<string,object>{{"id","p9"},{"decl_id","x2"},{"doc","{}"}})},"A");
+   mustDeny(new object[]{put("customs_supplements",new Dictionary<string,object>{{"id","s9"},{"decl_id","x3"},{"doc","{}"}})},"A");
+   mustDeny(new object[]{del("customs_decls","x3")},"A");
+  }catch(InvalidOperationException){return false;}
+  return Convert.ToInt64(db.QueryOwned(new Dictionary<string,object>{{"table","contracts"},{"count",true},{"where",new Dictionary<string,object>{{"id","c5"}}}},new List<string>{"A"})["total"])==1;
+ }
  // Synthetic SQLite only; no production database or environment override.
  static bool OwnedQuerySelfTest(){
   string dir=Path.Combine(Path.GetTempPath(),"hak-owned-"+Guid.NewGuid().ToString("N"));
@@ -226,7 +283,8 @@ class HAKDocs {
     q["where"]=new Dictionary<string,object>{{table=="archive_records"?"id":"record_id","unknown"}};
     if(Convert.ToInt64(db.QueryOwned(q,new List<string>{"A","B","C"})["total"])!=0)return false;
    }
-   foreach(var table in new[]{"kv","contracts","contract_details","attachments","record_versions"}){
+   if(!ContractChainOwnershipSelfTest(db))return false;
+   foreach(var table in new[]{"kv","attachments","record_versions","batches","batch_files","bkls_templates"}){
     try{db.QueryOwned(new Dictionary<string,object>{{"table",table}},new List<string>{"A"});return false;}
     catch(HakDbException e){if(e.Code!="scope")return false;}
    }

@@ -79,57 +79,57 @@
     },
     {
       "object": "contracts",
-      "classification": "OWNER_UNKNOWN",
+      "classification": "OWNER_DIRECT (contracts, từ bên xuất nội bộ) / OWNER_INHERITED (các bảng con)",
       "pkFkOwnerKey": "exporter_id/principal_id/buyer_id (không được suy owner từ MST đối tác)",
-      "ownerResolver": "/db/query và /db/tx KHÔNG lọc theo công ty (ngoại lệ B1 'một kho'); /db/native/query|tx từ chối (Table has no verified owner mapping)",
-      "testIds": "—",
-      "status": "GAP",
-      "gapOrNote": "Dữ liệu thật nằm trong kv hak.catalog.v1 (một khối cho mọi công ty); bảng quan hệ là phần chiếu ghi cùng giao dịch khi lưu Danh mục. Cần thiết kế tách theo công ty (docs/KE_HOACH_DATA_OWNERSHIP.md); kiểm kê ứng viên owner: tools/ownership-inventory.cjs"
+      "ownerResolver": "contracts: exporter_id -> customers.company_id (khách hàng nội bộ); con kế thừa qua contract_id / decl_id; không rõ hoặc mâu thuẫn => không ai đọc/ghi được qua /db/native/*",
+      "testIds": "HAKDocs.exe --selftest-owned-query (ContractChainOwnershipSelfTest)",
+      "status": "ENFORCED_STRICT_PATH",
+      "gapOrNote": "Danh mục hak.catalog.v1 giữ dùng chung theo quyết định chủ sở hữu; đường nghiêm ngặt đã có resolver. Đường cũ /db/query và giao diện chưa chuyển; cần chạy ownership-inventory trên bản sao lưu production (cách ly, chỉ đọc) để biết tỷ lệ UNKNOWN"
     },
     {
       "object": "contract_details",
-      "classification": "OWNER_UNKNOWN (kế thừa contracts)",
+      "classification": "OWNER_DIRECT (contracts, từ bên xuất nội bộ) / OWNER_INHERITED (các bảng con)",
       "pkFkOwnerKey": "contract_id → contracts",
-      "ownerResolver": "như contracts",
-      "testIds": "—",
-      "status": "GAP",
-      "gapOrNote": "Dữ liệu thật nằm trong kv hak.catalog.v1 (một khối cho mọi công ty); bảng quan hệ là phần chiếu ghi cùng giao dịch khi lưu Danh mục. Cần thiết kế tách theo công ty (docs/KE_HOACH_DATA_OWNERSHIP.md); kiểm kê ứng viên owner: tools/ownership-inventory.cjs"
+      "ownerResolver": "contracts: exporter_id -> customers.company_id (khách hàng nội bộ); con kế thừa qua contract_id / decl_id; không rõ hoặc mâu thuẫn => không ai đọc/ghi được qua /db/native/*",
+      "testIds": "HAKDocs.exe --selftest-owned-query (ContractChainOwnershipSelfTest)",
+      "status": "ENFORCED_STRICT_PATH",
+      "gapOrNote": "Danh mục hak.catalog.v1 giữ dùng chung theo quyết định chủ sở hữu; đường nghiêm ngặt đã có resolver. Đường cũ /db/query và giao diện chưa chuyển; cần chạy ownership-inventory trên bản sao lưu production (cách ly, chỉ đọc) để biết tỷ lệ UNKNOWN"
     },
     {
       "object": "contract_addenda",
-      "classification": "OWNER_UNKNOWN (kế thừa contracts)",
+      "classification": "OWNER_DIRECT (contracts, từ bên xuất nội bộ) / OWNER_INHERITED (các bảng con)",
       "pkFkOwnerKey": "contract_id → contracts",
-      "ownerResolver": "như contracts",
-      "testIds": "—",
-      "status": "GAP",
-      "gapOrNote": "Dữ liệu thật nằm trong kv hak.catalog.v1 (một khối cho mọi công ty); bảng quan hệ là phần chiếu ghi cùng giao dịch khi lưu Danh mục. Cần thiết kế tách theo công ty (docs/KE_HOACH_DATA_OWNERSHIP.md); kiểm kê ứng viên owner: tools/ownership-inventory.cjs"
+      "ownerResolver": "contracts: exporter_id -> customers.company_id (khách hàng nội bộ); con kế thừa qua contract_id / decl_id; không rõ hoặc mâu thuẫn => không ai đọc/ghi được qua /db/native/*",
+      "testIds": "HAKDocs.exe --selftest-owned-query (ContractChainOwnershipSelfTest)",
+      "status": "ENFORCED_STRICT_PATH",
+      "gapOrNote": "Danh mục hak.catalog.v1 giữ dùng chung theo quyết định chủ sở hữu; đường nghiêm ngặt đã có resolver. Đường cũ /db/query và giao diện chưa chuyển; cần chạy ownership-inventory trên bản sao lưu production (cách ly, chỉ đọc) để biết tỷ lệ UNKNOWN"
     },
     {
       "object": "customs_decls",
-      "classification": "OWNER_UNKNOWN (kế thừa contracts)",
+      "classification": "OWNER_DIRECT (contracts, từ bên xuất nội bộ) / OWNER_INHERITED (các bảng con)",
       "pkFkOwnerKey": "contract_id → contracts",
-      "ownerResolver": "như contracts",
-      "testIds": "—",
-      "status": "GAP",
-      "gapOrNote": "Dữ liệu thật nằm trong kv hak.catalog.v1 (một khối cho mọi công ty); bảng quan hệ là phần chiếu ghi cùng giao dịch khi lưu Danh mục. Cần thiết kế tách theo công ty (docs/KE_HOACH_DATA_OWNERSHIP.md); kiểm kê ứng viên owner: tools/ownership-inventory.cjs"
+      "ownerResolver": "contracts: exporter_id -> customers.company_id (khách hàng nội bộ); con kế thừa qua contract_id / decl_id; không rõ hoặc mâu thuẫn => không ai đọc/ghi được qua /db/native/*",
+      "testIds": "HAKDocs.exe --selftest-owned-query (ContractChainOwnershipSelfTest)",
+      "status": "ENFORCED_STRICT_PATH",
+      "gapOrNote": "Danh mục hak.catalog.v1 giữ dùng chung theo quyết định chủ sở hữu; đường nghiêm ngặt đã có resolver. Đường cũ /db/query và giao diện chưa chuyển; cần chạy ownership-inventory trên bản sao lưu production (cách ly, chỉ đọc) để biết tỷ lệ UNKNOWN"
     },
     {
       "object": "customs_supplements",
-      "classification": "OWNER_UNKNOWN (kế thừa contracts)",
+      "classification": "OWNER_DIRECT (contracts, từ bên xuất nội bộ) / OWNER_INHERITED (các bảng con)",
       "pkFkOwnerKey": "decl_id → customs_decls",
-      "ownerResolver": "như contracts",
-      "testIds": "—",
-      "status": "GAP",
-      "gapOrNote": "Dữ liệu thật nằm trong kv hak.catalog.v1 (một khối cho mọi công ty); bảng quan hệ là phần chiếu ghi cùng giao dịch khi lưu Danh mục. Cần thiết kế tách theo công ty (docs/KE_HOACH_DATA_OWNERSHIP.md); kiểm kê ứng viên owner: tools/ownership-inventory.cjs"
+      "ownerResolver": "contracts: exporter_id -> customers.company_id (khách hàng nội bộ); con kế thừa qua contract_id / decl_id; không rõ hoặc mâu thuẫn => không ai đọc/ghi được qua /db/native/*",
+      "testIds": "HAKDocs.exe --selftest-owned-query (ContractChainOwnershipSelfTest)",
+      "status": "ENFORCED_STRICT_PATH",
+      "gapOrNote": "Danh mục hak.catalog.v1 giữ dùng chung theo quyết định chủ sở hữu; đường nghiêm ngặt đã có resolver. Đường cũ /db/query và giao diện chưa chuyển; cần chạy ownership-inventory trên bản sao lưu production (cách ly, chỉ đọc) để biết tỷ lệ UNKNOWN"
     },
     {
       "object": "customs_payments",
-      "classification": "OWNER_UNKNOWN (kế thừa contracts)",
+      "classification": "OWNER_DIRECT (contracts, từ bên xuất nội bộ) / OWNER_INHERITED (các bảng con)",
       "pkFkOwnerKey": "decl_id → customs_decls",
-      "ownerResolver": "như contracts",
-      "testIds": "—",
-      "status": "GAP",
-      "gapOrNote": "Dữ liệu thật nằm trong kv hak.catalog.v1 (một khối cho mọi công ty); bảng quan hệ là phần chiếu ghi cùng giao dịch khi lưu Danh mục. Cần thiết kế tách theo công ty (docs/KE_HOACH_DATA_OWNERSHIP.md); kiểm kê ứng viên owner: tools/ownership-inventory.cjs"
+      "ownerResolver": "contracts: exporter_id -> customers.company_id (khách hàng nội bộ); con kế thừa qua contract_id / decl_id; không rõ hoặc mâu thuẫn => không ai đọc/ghi được qua /db/native/*",
+      "testIds": "HAKDocs.exe --selftest-owned-query (ContractChainOwnershipSelfTest)",
+      "status": "ENFORCED_STRICT_PATH",
+      "gapOrNote": "Danh mục hak.catalog.v1 giữ dùng chung theo quyết định chủ sở hữu; đường nghiêm ngặt đã có resolver. Đường cũ /db/query và giao diện chưa chuyển; cần chạy ownership-inventory trên bản sao lưu production (cách ly, chỉ đọc) để biết tỷ lệ UNKNOWN"
     },
     {
       "object": "batches",

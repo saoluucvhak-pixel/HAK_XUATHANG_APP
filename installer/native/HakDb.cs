@@ -174,6 +174,32 @@ class HakDb : IDisposable {
  static object[] A(object o){var arr=o as object[];if(arr!=null)return arr;var l=o as System.Collections.ArrayList;if(l!=null)return l.ToArray();return null;}
  /* Data Ownership: OWNER_UNKNOWN và giao diện không dùng ở thời điểm chạy => từ chối mặc định cho phiên giới hạn công ty (kể cả quản trị công ty). record_versions chưa có chuỗi owner đã kiểm chứng (record_id không có khóa ngoại, loại bản ghi chưa xác minh). */
  static bool IsOwnerUnknownUnused(string table){return table=="record_versions";}
+
+ /* Data Ownership (quyết định chủ sở hữu): hợp đồng thuộc công ty nội bộ nếu bên xuất (exporter_id) là khách hàng NỘI BỘ có company_id; không có/mâu thuẫn => OWNER_UNKNOWN (từ chối). Bảng con kế thừa theo khóa cấu trúc. Chỉ dùng trên đường nghiêm ngặt. */
+ static bool IsContractChain(string table){return table=="contracts"||table=="contract_details"||table=="contract_addenda"||table=="customs_decls"||table=="customs_supplements"||table=="customs_payments";}
+ static string ContractOwnerExpr(string table){
+  const string viaContract="(SELECT cu.company_id FROM contracts ct JOIN customers cu ON cu.id=ct.exporter_id WHERE ct.id=";
+  switch(table){
+   case "contracts":return "(SELECT cu.company_id FROM customers cu WHERE cu.id=contracts.exporter_id)";
+   case "contract_details":case "contract_addenda":case "customs_decls":return viaContract+table+".contract_id)";
+   default:return "(SELECT cu.company_id FROM customs_decls d JOIN contracts ct ON ct.id=d.contract_id JOIN customers cu ON cu.id=ct.exporter_id WHERE d.id="+table+".decl_id)";
+  }
+ }
+ string ContractLinkOwner(string table,Dictionary<string,object> row){
+  object v;List<Dictionary<string,object>> r;
+  switch(table){
+   case "contracts":if(!row.TryGetValue("exporter_id",out v)||v==null)return null;r=Rows("SELECT company_id FROM customers WHERE id=?",new List<object>{v});break;
+   case "contract_details":case "contract_addenda":case "customs_decls":if(!row.TryGetValue("contract_id",out v)||v==null)return null;r=Rows("SELECT cu.company_id AS company_id FROM contracts ct JOIN customers cu ON cu.id=ct.exporter_id WHERE ct.id=?",new List<object>{v});break;
+   default:if(!row.TryGetValue("decl_id",out v)||v==null)return null;r=Rows("SELECT cu.company_id AS company_id FROM customs_decls d JOIN contracts ct ON ct.id=d.contract_id JOIN customers cu ON cu.id=ct.exporter_id WHERE d.id=?",new List<object>{v});break;
+  }
+  return r.Count==1?r[0]["company_id"] as string:null;
+ }
+ string ContractRowOwner(Tbl t,string table,Dictionary<string,object> k){
+  var link=table=="contracts"?"exporter_id":(table=="customs_supplements"||table=="customs_payments"?"decl_id":"contract_id");
+  var r=Rows("SELECT "+link+" AS l FROM "+table+" WHERE "+KeySql(t),KeyArgs(t,k));
+  if(r.Count==0)return null;
+  return ContractLinkOwner(table,new Dictionary<string,object>{{link,r[0]["l"]}});
+ }
  static bool IsArchiveChild(string table){return table=="archive_data"||table=="archive_tickets";}
  /* H1: bảng con của hồ sơ lưu trữ không có company_id; chủ sở hữu suy ra từ archive_records.company_id (quan hệ cấu trúc, không suy đoán). */
  void ChildScope(string table,string wsql,List<object> wargs,List<string> scope){
@@ -257,7 +283,8 @@ class HakDb : IDisposable {
   var table=(string)op["table"];var kind=(string)op["op"];var t=Tb(table);
   bool direct=table=="customers"||table=="archive_records"||table=="issued";
   bool child=table=="archive_data"||table=="archive_tickets";
-  if(!direct&&!child)throw new HakDbException("scope","Table has no approved mutation owner mapping.");
+  bool chain=IsContractChain(table);
+  if(!direct&&!child&&!chain)throw new HakDbException("scope","Table has no approved mutation owner mapping.");
   if(kind!="put"&&kind!="del"&&kind!="guard")throw new HakDbException("scope","Operation not allowed on owned data.");
   Dictionary<string,object> row=null,k;
   if(kind=="put"){
@@ -268,7 +295,12 @@ class HakDb : IDisposable {
    k=KeyOf(t,table,op["key"]);
   }
   var args=KeyArgs(t,k);
-  if(direct){
+  if(chain){
+   var cur=ContractRowOwner(t,table,k);
+   var exists=Rows("SELECT 1 AS x FROM "+table+" WHERE "+KeySql(t),args).Count>0;
+   if(exists&&!String.Equals(cur,active,StringComparison.Ordinal))throw new HakDbException("scope","Existing row has a different or unknown owner.");
+   if(kind=="put"){var nw=ContractLinkOwner(table,row);if(!String.Equals(nw,active,StringComparison.Ordinal))throw new HakDbException("scope","New owner is unknown or differs from the active company.");}
+  }else if(direct){
    var existing=Rows("SELECT company_id FROM "+table+" WHERE "+KeySql(t),args);
    if(existing.Count>0&&!String.Equals(existing[0]["company_id"] as string,active,StringComparison.Ordinal))
     throw new HakDbException("scope","Existing row has a different or unknown owner.");
@@ -327,6 +359,8 @@ class HakDb : IDisposable {
     conds.Add("(company_id IS NOT NULL AND company_id IN ("+placeholders+"))");
    else if(table=="archive_data"||table=="archive_tickets")
     conds.Add("EXISTS (SELECT 1 FROM archive_records AS owner WHERE owner.id="+table+".record_id AND owner.company_id IN ("+placeholders+"))");
+   else if(IsContractChain(table))
+    conds.Add(ContractOwnerExpr(table)+" IN ("+placeholders+")");
    else throw new HakDbException("scope","Table has no verified owner mapping.");
    args.AddRange(scope.Cast<object>());
   }else if(scope!=null&&IsArchiveChild(table)){conds.Add("EXISTS (SELECT 1 FROM archive_records AS owner WHERE owner.id="+table+".record_id AND (owner.company_id IS NULL OR owner.company_id IN ("+(scope.Count>0?String.Join(",",scope.Select(x=>"?")):"''")+")))");args.AddRange(scope.Cast<object>());
