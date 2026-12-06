@@ -410,6 +410,8 @@ class HAKDocs {
      denyC("catalog invalid json",new object[]{kvPut("x")},new[]{"A"});
      denyC("catalog non-string",new object[]{put("kv",new Dictionary<string,object>{{"key","hak.catalog.v1"},{"val",5},{"updated_at",1}})},new[]{"A"});
      denyC("del kv by where",new object[]{new Dictionary<string,object>{{"op","del"},{"table","kv"},{"where",new Dictionary<string,object>{{"key","hak.catalog.v1"}}}}},new[]{"A"});
+     denyC("del kv by object key",new object[]{new Dictionary<string,object>{{"op","del"},{"table","kv"},{"key",new Dictionary<string,object>{{"key","hak.catalog.v1"}}}}},new[]{"A"});
+     denyC("del kv by where+val",new object[]{new Dictionary<string,object>{{"op","del"},{"table","kv"},{"where",new Dictionary<string,object>{{"key","hak.catalog.v1"},{"val",new Dictionary<string,object>{{"gt","a"}}}}}}},new[]{"A"});
      denyC("clear kv",new object[]{new Dictionary<string,object>{{"op","clear"},{"table","kv"},{"confirm",true}}},new[]{"A"});
      denyC("child row of B contract: change parent",new object[]{put("contract_details",new Dictionary<string,object>{{"id","dd1"},{"contract_id","kShared"},{"doc","{\"x\":1}"}})},new[]{"A"});
      denyC("child row of B contract: omit parent",new object[]{put("contract_details",new Dictionary<string,object>{{"id","dd1"},{"doc","{\"x\":1}"}})},new[]{"A"});

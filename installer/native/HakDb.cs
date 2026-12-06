@@ -222,6 +222,7 @@ class HakDb : IDisposable {
     var ex0=Rows("SELECT sha256 FROM attachments WHERE id=?",new List<object>{id});object nb0,sh0;string ps0=null;
     if(row.TryGetValue("bytes",out nb0)){var bd0=D(nb0);object b640;if(bd0!=null&&bd0.TryGetValue("$b64",out b640)&&b640 is string){try{ps0=BitConverter.ToString(SHA256.Create().ComputeHash(Convert.FromBase64String((string)b640))).Replace("-","").ToLowerInvariant();}catch(FormatException){}}}
     bool hasBytes=row.ContainsKey("bytes");bool shaChanged=row.TryGetValue("sha256",out sh0)&&ex0.Count==1&&!String.Equals(Convert.ToString(sh0),Convert.ToString(ex0[0]["sha256"]),StringComparison.OrdinalIgnoreCase);
+    foreach(var mc in new[]{"path","mime","size","doc"}){object nv0;if(t.Cols.Contains(mc)&&row.TryGetValue(mc,out nv0)){var cv0=Rows("SELECT "+mc+" AS v FROM attachments WHERE id=?",new List<object>{id});if(cv0.Count==1&&Convert.ToString(cv0[0]["v"])!=Convert.ToString(nv0))throw new HakDbException("scope","Tệp đang đồng sở hữu với công ty khác: không được đổi thuộc tính").With("table",table);}}
     if(shaChanged||(hasBytes&&(ps0==null||ex0.Count!=1||!String.Equals(ps0,Convert.ToString(ex0[0]["sha256"]),StringComparison.OrdinalIgnoreCase))))throw new HakDbException("scope","Tệp đang đồng sở hữu với công ty khác: không được đổi nội dung").With("table",table);
    }
    return false;
@@ -315,7 +316,7 @@ class HakDb : IDisposable {
     var id=Convert.ToString(r["id"]);var own=OwnersOf("batches",id);string state=own.Count==0?"unknown":own.Contains(OwnConflict)?"conflict":null;if(state==null)continue;
     HashSet<string> c;byBatch.TryGetValue(Convert.ToString(r["type"])+"|"+Convert.ToString(r["filename"]),out c);
     if(allowed!=null&&state=="conflict"&&(c==null||!c.Any(x=>allowed.Contains(x))))continue;
-    bl.Add(new Dictionary<string,object>{{"id",id},{"state",state},{"type",r["type"]},{"filename",r["filename"]},{"candidates",c==null?new List<object>():c.Cast<object>().ToList()}});
+    bl.Add(new Dictionary<string,object>{{"id",id},{"state",state},{"type",r["type"]},{"filename",r["filename"]},{"candidates",c==null?new List<object>():c.Where(x=>allowed==null||allowed.Contains(x)).Cast<object>().ToList()}});
     if(bl.Count>=500)break;
    }
    foreach(var r in Rows("SELECT id,mime,size FROM attachments ORDER BY id LIMIT 100000",new List<object>())){
@@ -568,8 +569,8 @@ class HakDb : IDisposable {
    else{var w=Where(t,table,D(op.ContainsKey("where")?op["where"]:null)??new Dictionary<string,object>());if(w.Item1.Length==0)throw new HakDbException("bad-request","Xóa theo điều kiện cần where không rỗng");wsql=w.Item1;wargs=w.Item2;}
    bool catTouch=false;
    if(table=="kv"&&OwnEnforced()){
-    if(op.ContainsKey("key"))catTouch=String.Equals(Convert.ToString(op["key"]),CatalogKey,StringComparison.Ordinal);
-    else{var wa=new List<object>(wargs);wa.Add(CatalogKey);catTouch=Rows("SELECT 1 AS x FROM kv WHERE ("+wsql+") AND key=?",wa).Count>0;}
+    if(scope!=null&&!op.ContainsKey("key")){var wd2=D(op.ContainsKey("where")?op["where"]:null);if(wd2!=null&&wd2.ContainsKey("val"))throw new HakDbException("scope","Không được xóa kv theo nội dung val với phiên có phạm vi").With("table",table);}
+    var wa=new List<object>(wargs);wa.Add(CatalogKey);catTouch=Rows("SELECT 1 AS x FROM kv WHERE ("+wsql+") AND key=?",wa).Count>0;
    }
    if(scope!=null&&catTouch)CatalogGuardDelete(scope);
    if(scope!=null&&IsChainTable(table)&&OwnEnforced()){
@@ -613,7 +614,7 @@ class HakDb : IDisposable {
    if(table=="audit_log"||table=="quarantine")throw new HakDbException("bad-request","Bảng "+table+" không được xóa toàn bộ");
    if((t.Company||IsArchiveChild(table))&&scope!=null)throw new HakDbException("scope","Tài khoản giới hạn công ty không được xóa toàn bảng "+table);
    if(table=="kv"&&OwnEnforced()){
-    if(scope!=null)CatalogGuardDelete(scope);
+    if(scope!=null)throw new HakDbException("scope","Phiên có phạm vi công ty không được xóa toàn bộ kv").With("table",table);
     var kvn=Run("DELETE FROM kv",new List<object>());CatalogStamp(null);
     return new Dictionary<string,object>{{"table",table},{"deleted",kvn}};
    }
