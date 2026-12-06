@@ -486,6 +486,53 @@ class HAKDocs {
    return target;
   }finally{try{if(File.Exists(temp))File.Delete(temp);}catch{}}
  }
+ /* Manifest V2 trong luồng thật: danh tính hiện tại = sản phẩm + databaseId của kho + MST theo từng công ty trong sổ giấy phép đã xác minh bằng chữ ký. */
+ static HakDb.BackupIdentity CurrentBackupIdentity(string dataDir,string databaseId){
+  var state=new NativeLicenseRegistry(Path.Combine(dataDir,"native-licenses.bin")).Load();
+  if(state==null||state.Entries==null||state.Entries.Count==0)return null;
+  var owners=new Dictionary<string,string>(StringComparer.Ordinal);
+  foreach(var e in state.Entries)owners[e.CompanyId]=e.Tax;
+  return new HakDb.BackupIdentity{productId="com.hakgroup.xuathang",databaseId=databaseId,owners=owners};
+ }
+ /* Trả true khi có manifest và hợp lệ; false khi bản sao cũ chưa có manifest (chỉ dựa vào xác nhận quản lý bản sao). Ném lỗi khi sai sản phẩm, MST, schema, checksum, databaseId hoặc manifest hỏng. */
+ internal static bool VerifyRestoreManifest(string snapshot,HakDb.BackupIdentity current){
+  string sidecar=snapshot+".manifest.json";
+  if(!File.Exists(sidecar))return false;
+  if((File.GetAttributes(sidecar)&FileAttributes.ReparsePoint)!=0||new FileInfo(sidecar).Length>1024*1024)throw new HakDbException("scope","Backup manifest is not a regular file.");
+  if(current==null)throw new HakDbException("scope","Backup manifest cannot be bound: no verified licences on this installation.");
+  HakDb.BackupManifestV2 manifest;
+  try{manifest=new JavaScriptSerializer().Deserialize<HakDb.BackupManifestV2>(File.ReadAllText(sidecar,Encoding.UTF8));}
+  catch(Exception){throw new HakDbException("scope","Backup manifest is corrupt.");}
+  if(!HakDb.ValidateManifestV2(snapshot,manifest,current))throw new HakDbException("scope","Backup belongs to a different database; explicit replacement approval required.");
+  return true;
+ }
+ static bool BackupManifestRestoreSelfTest(){
+  string dir=Path.Combine(Path.GetTempPath(),"hak-manifest-"+Guid.NewGuid().ToString("N"));
+  Directory.CreateDirectory(dir);
+  try{
+   string snap=Path.Combine(dir,"HAK_SQLite_20260105-000000.db");string dbid;
+   using(var work=HakDb.Open(Path.Combine(dir,"work.db"),SchemaSqlText())){dbid=work.Meta("database_id");work.Backup(snap);}
+   Func<string,string,HakDb.BackupIdentity> id=(mst,product)=>new HakDb.BackupIdentity{productId=product,databaseId=dbid,owners=new Dictionary<string,string>{{"A",mst}}};
+   var good=id("0401447476","com.hakgroup.xuathang");
+   if(VerifyRestoreManifest(snap,good))return false;                       // chưa có manifest: bản cũ, không chặn
+   PersistBackupManifest(snap,good);
+   if(!VerifyRestoreManifest(snap,good))return false;                       // hợp lệ
+   try{VerifyRestoreManifest(snap,id("0401447477","com.hakgroup.xuathang"));return false;}catch(HakDbException e){if(e.Code!="scope")return false;}   // sai MST
+   try{VerifyRestoreManifest(snap,id("0401447476","com.other.product"));return false;}catch(HakDbException e){if(e.Code!="scope")return false;}       // sai sản phẩm
+   try{VerifyRestoreManifest(snap,null);return false;}catch(HakDbException e){if(e.Code!="scope")return false;}                                      // không có giấy phép để ràng buộc
+   var other=id("0401447476","com.hakgroup.xuathang");other.databaseId=Guid.NewGuid().ToString("D");
+   try{VerifyRestoreManifest(snap,other);return false;}catch(HakDbException){}                                                                        // sai databaseId
+   byte[] original=File.ReadAllBytes(snap);
+   var tampered=(byte[])original.Clone();tampered[tampered.Length/2]^=0xFF;File.WriteAllBytes(snap,tampered);
+   try{VerifyRestoreManifest(snap,good);return false;}catch(HakDbException){}                                                                         // sai checksum
+   File.WriteAllBytes(snap,original);
+   if(!VerifyRestoreManifest(snap,good))return false;                       // khôi phục lại nguyên vẹn thì đạt
+   File.WriteAllText(snap+".manifest.json","{ không phải json");
+   try{VerifyRestoreManifest(snap,good);return false;}catch(HakDbException e){if(e.Code!="scope")return false;}                                      // manifest hỏng
+   return true;
+  }catch(Exception e){Console.Error.WriteLine("backup-manifest selftest: "+e.GetType().Name+": "+e.Message);return false;}
+  finally{try{Directory.Delete(dir,true);}catch{}}
+ }
  static string SchemaSqlText(){using(var rs=Assembly.GetExecutingAssembly().GetManifestResourceStream("hak.schema.v1.sql"))using(var rd=new StreamReader(rs,Encoding.UTF8))return rd.ReadToEnd();}
  /* L-25: không đưa đường dẫn tuyệt đối của máy chủ (ổ đĩa, thư mục người dùng) vào thông báo lỗi trả về trình duyệt. */
  static string HidePaths(string m){if(m==null)return m;return System.Text.RegularExpressions.Regex.Replace(m,@"(?:[A-Za-z]:|\\\\[^\\/\s]+)[\\/][^\s\""':]*","[đường dẫn đã ẩn]");}
@@ -578,6 +625,7 @@ class HAKDocs {
   using(var sourceStream=File.OpenRead(source)){
    var id=ReadRestoreTargetIdentity(target);
    var digest=CheckRotationProof(source,id);
+   VerifyRestoreManifest(source,CurrentBackupIdentity(root,id)); // Manifest V2: sai sản phẩm, MST, schema, checksum hoặc databaseId thì dừng trước khi tạo bản tạm
    var targetDigest=HashSqliteStream(targetStream);
    var stagingRoot=Path.Combine(root,"restore-staging");
    Directory.CreateDirectory(stagingRoot);
@@ -964,6 +1012,9 @@ class HAKDocs {
   if(integrity!="ok"){try{File.Delete(dest);}catch{}throw new HakDbException("io","Bản sao lưu vừa ghi không đạt kiểm tra toàn vẹn ("+integrity+"), đã xóa bản đó. Dữ liệu gốc không bị ảnh hưởng.");}
   try{WriteRotationProof(dest,r);}
   catch(Exception){throw new HakDbException("io","Đã giữ lại bản SQLite vừa ghi, nhưng chưa ghi được xác nhận quản lý bản sao. Chưa xoay vòng bản cũ.");}
+  string manifestState="none";
+  try{var cur=CurrentBackupIdentity(DataDir,(string)r["databaseId"]);if(cur!=null){PersistBackupManifest(dest,cur);manifestState="v2";}}
+  catch(Exception){manifestState="skipped";} // thiếu hoặc sai định dạng MST trong sổ giấy phép: bản sao vẫn hợp lệ nhờ xác nhận quản lý bản sao, chỉ chưa có manifest
   var removed=new List<string>();int keep=0;{var keepRaw=Get(data,"keep",null);if(keepRaw is int)keep=(int)keepRaw;else if(keepRaw is long&&(long)keepRaw>=0&&(long)keepRaw<=Int32.MaxValue)keep=(int)(long)keepRaw;} /* cùng luật với Node: chỉ số nguyên ≥ 1; chuỗi hoặc số thập phân bị bỏ qua (không xoay vòng) */
   if(keep>=1){var mine=new List<FileInfo>();foreach(var f in Directory.GetFiles(root)){var n=Path.GetFileName(f);if(AutoBackupName.IsMatch(n)&&!String.Equals(n,Path.GetFileName(dest),StringComparison.OrdinalIgnoreCase)){
     // Retention is lineage-scoped. Unknown, corrupt or foreign snapshots are
@@ -982,8 +1033,9 @@ class HAKDocs {
     CheckRotationProof(candidate,(string)r["databaseId"]);
     File.Delete(candidate);removed.Add(mine[i].Name);
     File.Delete(RotationProofPath(candidate));
+    try{File.Delete(candidate+".manifest.json");}catch{}
    }catch{}}}
-  var res=new Dictionary<string,object>();foreach(var kv in r)res[kv.Key]=kv.Value;res["integrity"]=integrity;res["removed"]=removed;res["dir"]=root;res["keep"]=keep;return res;
+  var res=new Dictionary<string,object>();foreach(var kv in r)res[kv.Key]=kv.Value;res["integrity"]=integrity;res["manifest"]=manifestState;res["removed"]=removed;res["dir"]=root;res["keep"]=keep;return res;
  }
  static async Task HandleDb(Stream stream,string method,string path,Dictionary<string,string> headers,bool cors){
   int code=200;object resp=null;string why="";
@@ -2066,6 +2118,7 @@ class HAKDocs {
   if(args.Length==1&&args[0]=="--selftest-company-context")return NativeCompanyContext.SelfTest()?0:1;
   if(args.Length==1&&args[0]=="--selftest-persistent-lockout")return PersistentLoginThrottle.SelfTest()?0:1;
   if(args.Length==1&&args[0]=="--selftest-owned-query")return OwnedQuerySelfTest()?0:1;
+  if(args.Length==1&&args[0]=="--selftest-backup-manifest-restore")return BackupManifestRestoreSelfTest()?0:1;
   if(args.Length==1&&args[0]=="--selftest-sqlite-restore-cutover")return SqliteRestoreCutoverSelfTest()?0:1;
   if(args.Length==1&&args[0]=="--selftest-install-admin")return InstallAdminAuth.SelfTest()?0:1;
   if(args.Length==1&&args[0]=="--setup-install-admin")return InstallAdminAuth.RunInteractive(DataDir,true);
