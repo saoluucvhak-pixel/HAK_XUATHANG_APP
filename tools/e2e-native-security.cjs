@@ -208,6 +208,83 @@ async function main() {
   await ok('Ownership: báo cáo owner thấy ràng buộc đang áp dụng', http('/db/ownership', { action: 'report' }, install), 200).then((r) =>
     assert.equal(r.json.enforced, true)
   );
+  // ===== L3: Danh mục dùng chung nhưng hợp đồng / tờ khai gắn công ty bị cách ly (đọc, ghi, bảng quan hệ) =====
+  const CAT = 'hak.catalog.v1';
+  const cust = [
+    { id: 'e2e-cuH', name: 'HAK Co', companyId: 'hak' },
+    { id: 'e2e-cuD', name: 'DH Co', companyId: 'dh' },
+    { id: 'e2e-cuX', name: 'Đối tác ngoài' },
+  ];
+  const ctr = (id, exporterId, extra) => ({ id, exporterId, buyerId: 'e2e-cuX', details: [], ...extra });
+  const catIds = async (who) => {
+    const r = await rows('kv', { key: CAT }, who);
+    if (!r.length) return { c: [], d: [], raw: null };
+    const b = JSON.parse(r[0].val);
+    return { c: (b.contracts || []).map((x) => x.id).sort(), d: (b.customs || []).map((x) => x.id).sort(), raw: b };
+  };
+  const putCat = (who, b) => tx([kvput(CAT, b)], who);
+  await ok(
+    'L3: công ty HAK lưu hợp đồng của HAK',
+    putCat(adminHak, { customers: cust, contracts: [ctr('e2e-ch1', 'e2e-cuH')], customs: [], note: 'e2e' }),
+    200
+  );
+  assert.deepEqual((await catIds(entry)).c, [], 'L3: tài khoản chỉ thuộc DH không được thấy hợp đồng của HAK');
+  const dhView = (await catIds(entry)).raw || { customers: cust, contracts: [], customs: [] };
+  await ok(
+    'L3: công ty DH lưu hợp đồng của DH',
+    putCat(entry, {
+      ...dhView,
+      customers: cust,
+      contracts: [ctr('e2e-cd1', 'e2e-cuD')],
+      customs: [{ id: 'e2e-td1', contractId: 'e2e-cd1', no: 'e2e-td1' }],
+    }),
+    200
+  );
+  assert.deepEqual((await catIds(viewer)).c, ['e2e-ch1'], 'L3: tài khoản chỉ thuộc HAK chỉ thấy hợp đồng HAK');
+  assert.deepEqual((await catIds(entry)).c, ['e2e-cd1']);
+  assert.deepEqual((await catIds(entry)).d, ['e2e-td1']);
+  assert.deepEqual((await catIds(viewer)).d, []);
+  assert.deepEqual((await catIds(adminHak)).c, ['e2e-cd1', 'e2e-ch1'], 'L3: quản trị thuộc cả hai công ty đọc được cả hai');
+  const raw2 = (await catIds(adminHak)).raw;
+  assert.equal(raw2.note, 'e2e', 'L3: trường ngoài hợp đồng được giữ nguyên qua lần hợp nhất');
+  await ok(
+    'L3: DH thêm hợp đồng của HAK bị từ chối',
+    putCat(entry, { customers: cust, contracts: [ctr('e2e-cd1', 'e2e-cuD'), ctr('e2e-ch2', 'e2e-cuH')], customs: [] }),
+    403
+  );
+  await ok(
+    'L3: DH sửa hợp đồng của HAK bị từ chối',
+    putCat(entry, { customers: cust, contracts: [ctr('e2e-cd1', 'e2e-cuD'), ctr('e2e-ch1', 'e2e-cuH', { note: 'DH sửa' })], customs: [] }),
+    403
+  );
+  await ok(
+    'L3: DH gắn tờ khai vào hợp đồng của HAK bị từ chối',
+    putCat(entry, {
+      customers: cust,
+      contracts: [ctr('e2e-cd1', 'e2e-cuD')],
+      customs: [{ id: 'e2e-td9', contractId: 'e2e-ch1', no: 'x' }],
+    }),
+    403
+  );
+  assert.deepEqual((await catIds(adminHak)).c, ['e2e-cd1', 'e2e-ch1'], 'L3: các lần bị từ chối không làm đổi Danh mục');
+  await ok('L3: người xem không ghi được Danh mục', putCat(viewer, { customers: cust, contracts: [], customs: [] }), 403);
+  const crow = (id, exp) => ({ op: 'put', table: 'contracts', row: { id, exporter_id: exp, doc: '{}' } });
+  await ok('L3: DH ghi bảng hợp đồng của DH', tx([crow('e2e-cd1', 'e2e-cuD')], entry), 200);
+  await ok('L3: HAK ghi bảng hợp đồng của HAK', tx([crow('e2e-ch1', 'e2e-cuH')], adminHak), 200);
+  await ok('L3: DH ghi đè bảng hợp đồng của HAK bị từ chối', tx([crow('e2e-ch1', 'e2e-cuH')], entry), 403);
+  await ok('L3: HAK xóa dòng hợp đồng của DH bị từ chối', tx([{ op: 'del', table: 'contracts', key: 'e2e-cd1' }], adminHak), 403);
+  await ok('L3: DH xóa toàn bảng hợp đồng bị từ chối', tx([{ op: 'clear', table: 'contracts', confirm: true }], entry), 403);
+  assert.equal((await rows('contracts', { id: 'e2e-ch1' }, entry)).length, 0, 'L3: bảng hợp đồng của HAK không lộ cho DH');
+  assert.equal((await rows('contracts', { id: 'e2e-cd1' }, viewer)).length, 0, 'L3: bảng hợp đồng của DH không lộ cho người chỉ thuộc HAK');
+  assert.equal((await rows('contracts', { id: 'e2e-cd1' }, entry)).length, 1);
+  // dọn: mỗi công ty gỡ phần của mình
+  await ok('L3 dọn: DH xóa dòng hợp đồng', tx([{ op: 'del', table: 'contracts', key: 'e2e-cd1' }], entry), 200);
+  await ok('L3 dọn: HAK xóa dòng hợp đồng', tx([{ op: 'del', table: 'contracts', key: 'e2e-ch1' }], adminHak), 200);
+  await ok('L3 dọn: DH gỡ hợp đồng khỏi Danh mục', putCat(entry, { customers: cust, contracts: [], customs: [] }), 200);
+  await ok('L3 dọn: HAK gỡ hợp đồng khỏi Danh mục', putCat(adminHak, { customers: cust, contracts: [], customs: [] }), 200);
+  assert.deepEqual((await catIds(adminHak)).c, []);
+  await ok('L3 dọn: xóa khóa Danh mục thử', tx([{ op: 'del', table: 'kv', key: CAT }], adminHak), 200);
+
   // Quy trình xác minh owner: chỉ tài khoản toàn quyền
   await ok('Ownership: người xem không xem được báo cáo owner', http('/db/ownership', { action: 'report' }, viewer), 403);
   await ok('Ownership: quản trị công ty không xem được báo cáo owner', http('/db/ownership', { action: 'report' }, adminHak), 403);

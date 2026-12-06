@@ -908,6 +908,8 @@
           toast('Cài đặt chung có thay đổi CHƯA LƯU — quay lại Cài đặt → Chung bấm 💾 Lưu (hoặc Hủy thay đổi).', 'warning');
       });
       if (HAK.ExcelTemplate && HAK.ExcelTemplate.initUI) HAK.ExcelTemplate.initUI();
+      const ownTab = $('[data-bs-target="#tab-ownership"]');
+      if (ownTab && HAK.OwnershipUI) ownTab.addEventListener('shown.bs.tab', () => HAK.OwnershipUI.mount($('#ownershipBody')));
       this.render();
     },
     render() {

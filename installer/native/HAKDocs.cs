@@ -341,14 +341,75 @@ class HAKDocs {
     db.Tx(new object[]{del("batches","T|y.xlsx")},new List<string>{"B"});
     if(j(ids("batches",new[]{"B"}))!="")return F(13);
    }catch(InvalidOperationException){return F(14);}
+   // ===== L3: Danh mục dùng chung nhưng hợp đồng / tờ khai gắn công ty được cách ly theo quan hệ nghiệp vụ =====
+   {
+    Func<string,object,string,Dictionary<string,object>> party=(id,co,name)=>{var d=new Dictionary<string,object>{{"id",id},{"name",name}};if(co!=null)d["companyId"]=co;return d;};
+    Func<string,string,string,Dictionary<string,object>> ctr=(id,exp,buyer)=>new Dictionary<string,object>{{"id",id},{"exporterId",exp},{"buyerId",buyer},{"details",new object[0]}};
+    Func<string,string,Dictionary<string,object>> decl=(id,cid)=>new Dictionary<string,object>{{"id",id},{"contractId",cid},{"no",id}};
+    Func<object[],object[],object[],string> blob=(cu,ct,cs)=>new JavaScriptSerializer().Serialize(new Dictionary<string,object>{{"customers",cu},{"contracts",ct},{"customs",cs},{"extra","giữ"}});
+    var custs=new object[]{party("pA","A","A Co"),party("pB","B","B Co"),party("pX",null,"Đối tác ngoài")};
+    var full=blob(custs,new object[]{ctr("k1","pA","pX"),ctr("k2","pB","pX"),ctr("k3","pX","pA"),ctr("k4","pX","pX")},new object[]{decl("d1","k1"),decl("d2","k2"),decl("d3","k4"),decl("d4","k3")});
+    Func<string,List<string>,string[],string[]> catIds=(arr,sc,dummy)=>{
+     var r=db.Query(new Dictionary<string,object>{{"table","kv"},{"where",new Dictionary<string,object>{{"key","hak.catalog.v1"}}}},sc);
+     var rows=(List<Dictionary<string,object>>)r["rows"];if(rows.Count!=1)return new[]{"<none>"};
+     var b=(Dictionary<string,object>)new JavaScriptSerializer().DeserializeObject((string)rows[0]["val"]);
+     var list=(object[])b[arr];return list.Select(x=>Convert.ToString(((Dictionary<string,object>)x)["id"])).OrderBy(x=>x,StringComparer.Ordinal).ToArray();
+    };
+    Func<string,Dictionary<string,object>> kvPut=v=>put("kv",new Dictionary<string,object>{{"key","hak.catalog.v1"},{"val",v},{"updated_at",1}});
+    db.Tx(new object[]{kvPut(full),
+     put("contracts",new Dictionary<string,object>{{"id","k1"},{"exporter_id","pA"},{"doc","{}"}}),put("contracts",new Dictionary<string,object>{{"id","k2"},{"exporter_id","pB"},{"doc","{}"}}),put("contracts",new Dictionary<string,object>{{"id","k4"},{"exporter_id","pX"},{"doc","{}"}}),
+     put("customs_decls",new Dictionary<string,object>{{"id","d1"},{"no","d1"},{"contract_id","k1"},{"doc","{}"}}),put("customs_decls",new Dictionary<string,object>{{"id","d2"},{"no","d2"},{"contract_id","k2"},{"doc","{}"}})},null);
+    if(j(catIds("contracts",new List<string>{"A"},null))!="k1,k3,k4"||j(catIds("customs",new List<string>{"A"},null))!="d1,d3,d4")return F(50);
+    if(j(catIds("contracts",new List<string>{"B"},null))!="k2,k4"||j(catIds("customs",new List<string>{"B"},null))!="d2,d3")return F(51);
+    if(j(catIds("contracts",new List<string>{"A","B"},null))!="k1,k2,k3,k4")return F(52);
+    if(j(catIds("contracts",null,null))!="k1,k2,k3,k4")return F(53);
+    if(j(ids("contracts",new[]{"A"}))!="c1,c2,c3,k1,k4"||j(ids("contracts",new[]{"B"}))!="c1,c2,c3,k2,k4")return F(54); // c1..c3: dữ liệu mẫu cũ chưa có công ty liên quan = dùng chung
+    if(j(ids("customs_decls",new[]{"A"}))!="d1")return F(55);
+    // A sửa hợp đồng của mình: bản ghi của B vẫn còn nguyên (kể cả extra)
+    var viewA=(Dictionary<string,object>)new JavaScriptSerializer().DeserializeObject(((List<Dictionary<string,object>>)db.Query(new Dictionary<string,object>{{"table","kv"},{"where",new Dictionary<string,object>{{"key","hak.catalog.v1"}}}},new List<string>{"A"})["rows"])[0]["val"].ToString());
+    var cts=((object[])viewA["contracts"]).ToList();((Dictionary<string,object>)cts[0])["note"]="A sửa";viewA["contracts"]=cts.ToArray();
+    db.Tx(new object[]{kvPut(new JavaScriptSerializer().Serialize(viewA))},new List<string>{"A"});
+    if(j(catIds("contracts",null,null))!="k1,k2,k3,k4"||j(catIds("customs",null,null))!="d1,d2,d3,d4")return F(56);
+    var raw=db.Query(new Dictionary<string,object>{{"table","kv"},{"where",new Dictionary<string,object>{{"key","hak.catalog.v1"}}}},null)["rows"] as List<Dictionary<string,object>>;
+    if(!((string)raw[0]["val"]).Contains("A sửa")||!((string)raw[0]["val"]).Contains("giữ"))return F(57);
+    // A xóa k1 (của mình) và bỏ d1; k2/d2 của B được giữ dù A không thấy
+    var del1=new Dictionary<string,object>(viewA);del1["contracts"]=((object[])viewA["contracts"]).Where(x=>Convert.ToString(((Dictionary<string,object>)x)["id"])!="k1").ToArray();del1["customs"]=((object[])viewA["customs"]).Where(x=>Convert.ToString(((Dictionary<string,object>)x)["id"])!="d1").ToArray();
+    db.Tx(new object[]{kvPut(new JavaScriptSerializer().Serialize(del1))},new List<string>{"A"});
+    if(j(catIds("contracts",null,null))!="k2,k3,k4"||j(catIds("customs",null,null))!="d2,d3,d4")return F(58);
+    Action<string,object[],string[]> denyC=(what,ops,sc)=>{try{db.Tx(ops,new List<string>(sc));throw new InvalidOperationException(what);}catch(HakDbException e){if(e.Code!="scope")throw new InvalidOperationException(what+":"+e.Code);}};
+    try{
+     var addB=new Dictionary<string,object>(del1);addB["contracts"]=((object[])del1["contracts"]).Concat(new object[]{ctr("k9","pB","pX")}).ToArray();
+     denyC("add B contract",new object[]{kvPut(new JavaScriptSerializer().Serialize(addB))},new[]{"A"});
+     var k2m=ctr("k2","pB","pX");k2m["note"]="x";
+     var modB=new Dictionary<string,object>(del1);modB["contracts"]=((object[])del1["contracts"]).Concat(new object[]{k2m}).ToArray();
+     denyC("modify B contract",new object[]{kvPut(new JavaScriptSerializer().Serialize(modB))},new[]{"A"});
+     var declB=new Dictionary<string,object>(del1);declB["customs"]=((object[])del1["customs"]).Concat(new object[]{decl("d8","k2")}).ToArray();
+     denyC("add decl on B contract",new object[]{kvPut(new JavaScriptSerializer().Serialize(declB))},new[]{"A"});
+     denyC("put B contract row",new object[]{put("contracts",new Dictionary<string,object>{{"id","k2"},{"exporter_id","pB"},{"doc","{}"}})},new[]{"A"});
+     denyC("del B contract row",new object[]{del("contracts","k2")},new[]{"A"});
+     denyC("del B decl row",new object[]{del("customs_decls","d2")},new[]{"A"});
+     denyC("clear contracts",new object[]{new Dictionary<string,object>{{"op","clear"},{"table","contracts"},{"confirm",true}}},new[]{"A"});
+     denyC("del catalog key",new object[]{del("kv","hak.catalog.v1")},new[]{"A"});
+    }catch(InvalidOperationException){return F(59);}
+    if(j(catIds("contracts",null,null))!="k2,k3,k4"||j(catIds("customs",null,null))!="d2,d3,d4")return F(60); // không có thay đổi nào lọt qua
+    // A thêm hợp đồng + tờ khai của mình: được; rồi gửi khối rỗng: chỉ mục của A / dùng chung bị xóa, mục của B còn nguyên
+    var addA=new Dictionary<string,object>(del1);addA["contracts"]=((object[])del1["contracts"]).Concat(new object[]{ctr("k5","pA","pX")}).ToArray();addA["customs"]=((object[])del1["customs"]).Concat(new object[]{decl("d5","k5")}).ToArray();
+    db.Tx(new object[]{kvPut(new JavaScriptSerializer().Serialize(addA)),put("contracts",new Dictionary<string,object>{{"id","k5"},{"exporter_id","pA"},{"doc","{}"}})},new List<string>{"A"});
+    if(j(catIds("contracts",null,null))!="k2,k3,k4,k5")return F(61);
+    db.Tx(new object[]{kvPut(blob(custs,new object[0],new object[0]))},new List<string>{"A"});
+    if(j(catIds("contracts",null,null))!="k2"||j(catIds("customs",null,null))!="d2")return F(62);
+    if(j(catIds("contracts",new List<string>{"B"},null))!="k2")return F(63);
+   }
    // xác minh thủ công: báo cáo thấy bản ghi chưa xác định; gán owner có căn cứ làm công ty đó thấy được
    var rep=db.OwnershipReport();
    if(((List<object>)rep["batches"]).Count!=2||((List<object>)rep["attachments"]).Count!=2)return F(40);
-   db.OwnershipAssign("batches","T|w.xlsx","A","tester","đối chiếu hồ sơ giấy");
-   db.OwnershipAssign("batches","T|z.xlsx","B","tester","đối chiếu hồ sơ giấy");
+   db.OwnershipAssign("batches","T|w.xlsx","A","tester","đối chiếu hồ sơ giấy",null);
+   db.OwnershipAssign("batches","T|z.xlsx","B","tester","đối chiếu hồ sơ giấy",null);
    if(j(ids("batches",new[]{"A"}))!="T|n.xlsx,T|w.xlsx,T|x.xlsx"||j(ids("batches",new[]{"B"}))!="T|z.xlsx")return F(41);
-   try{db.OwnershipAssign("batches","none","A","tester","x");return F(42);}catch(HakDbException){}
-   try{db.OwnershipAssign("batches","T|w.xlsx","A","tester"," ");return F(43);}catch(HakDbException){}
+   try{db.OwnershipAssign("batches","none","A","tester","đối chiếu hồ sơ giấy",null);return F(42);}catch(HakDbException){}
+   try{db.OwnershipAssign("batches","T|x.xlsx","B","tester","đối chiếu hồ sơ giấy",null);return F(45);}catch(HakDbException){}
+   try{db.OwnershipAssign("batches","T|n.xlsx","B","tester","đối chiếu hồ sơ giấy",new List<string>{"A"});return F(46);}catch(HakDbException){}
+   try{db.OwnershipAssign("batches","T|w.xlsx","A","tester"," ",null);return F(43);}catch(HakDbException){}
    if(Convert.ToInt64(db.Query(new Dictionary<string,object>{{"table","audit_log"},{"count",true},{"where",new Dictionary<string,object>{{"action","ownership-assign"}}}},null)["total"])!=2)return F(44);
    // quay lui: bỏ dấu chủ sở hữu, đường cũ trở lại như trước, dữ liệu còn nguyên
    var cnt=db.Counts();
@@ -1258,7 +1319,7 @@ class HAKDocs {
       var oact=Get(data,"action","") as string;
       if(oact=="report")resp=db.OwnershipReport();
       else if(oact=="rollback"){if(!NativeStepOk(ses,data,ref code,ref resp)){}else{db.OwnershipRollback();SecLog("ownership-rollback",path,200,"ok");resp=new Dictionary<string,object>{{"rolledBack",true}};}}
-      else if(oact=="assign"){if(!NativeStepOk(ses,data,ref code,ref resp)){}else{resp=db.OwnershipAssign(Get(data,"entity","") as string,Get(data,"id","") as string,Get(data,"company","") as string,ses.User,Get(data,"reason","") as string);SecLog("ownership-assign",path,200,"ok");}}
+      else if(oact=="assign"){if(!NativeStepOk(ses,data,ref code,ref resp)){}else{resp=db.OwnershipAssign(Get(data,"entity","") as string,Get(data,"id","") as string,Get(data,"company","") as string,ses.User,Get(data,"reason","") as string,ses.Scope);SecLog("ownership-assign",path,200,"ok");}}
       else throw new HakDbException("bad-request","Hành động không hỗ trợ");
      }
      else if(path=="/db/backup"){if(ses.Scope!=null&&!ses.Full)throw new HakDbException("scope","Chỉ tài khoản toàn quyền mới sao lưu toàn bộ cơ sở dữ liệu");var bdir=Get(data,"dir",null) as string;resp=String.IsNullOrEmpty(bdir)?db.Backup(Path.Combine(DataDir,"backups",SafeBackupName((string)Get(data,"name","")))):BackupToDir(db,data,bdir);}

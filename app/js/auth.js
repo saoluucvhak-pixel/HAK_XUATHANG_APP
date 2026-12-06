@@ -961,6 +961,12 @@
     return u ? P().roleOf(u) : null;
   }
   const can = (perm) => !!P() && P().can(role(), perm);
+  /** Quản trị chính: chế độ một người (toàn quyền), hoặc tài khoản đầu tiên (profileId) đang là Quản trị. Máy chủ vẫn kiểm tra lại. */
+  function isPrimary() {
+    const d = rawData();
+    if (!(d && d.v === 2 && d.mode === 'account')) return role() === 'single';
+    return role() === 'admin' && !!cur && cur.id === d.profileId;
+  }
   /** Ném lỗi PERMISSION_DENIED (và ghi nhật ký) nếu phiên hiện tại không có quyền `perm`. */
   function authorize(perm) {
     if (can(perm)) return true;
@@ -1674,6 +1680,7 @@
     isAdmin: () => !!cur,
     role,
     can,
+    isPrimary,
     authorize,
     guardedLeave,
     recoveryAvailable,
