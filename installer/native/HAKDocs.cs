@@ -469,6 +469,7 @@ class HAKDocs {
      denyC("A ghi đợt Q|z của B",new object[]{put("batches",new Dictionary<string,object>{{"id","Q|z"},{"type","Q"},{"filename","z"},{"doc","{\"x\":3}"}})},new[]{"A"});
      try{db.Tx(new object[]{put("batches",new Dictionary<string,object>{{"id","Q2"},{"type","Q"},{"filename","2"},{"doc","{}"}})},new List<string>{"A|B"});return F(70);}catch(HakDbException e){if(e.Code!="scope")return F(70);}
      try{db.OwnershipAssign("batches","Q|z","A|B","tester","đối chiếu hồ sơ giấy",null);return F(71);}catch(HakDbException){}
+     db.Tx(new object[]{del("batches","Q|z")},new List<string>{"B"}); // dọn dữ liệu thử để các bước sau giữ nguyên trạng thái
     }catch(InvalidOperationException){return F(72);}
    }
    // xác minh thủ công: báo cáo thấy bản ghi chưa xác định; gán owner có căn cứ làm công ty đó thấy được
