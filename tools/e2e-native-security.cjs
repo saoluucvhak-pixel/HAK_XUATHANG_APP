@@ -269,7 +269,7 @@ async function main() {
   const edit = await tx([{ op: 'put', table: 'audit_log', row: { seq: 1, at: 1, action: 'x' } }], adminHak);
   assert.ok(edit.status >= 400, 'Audit: không sửa được nhật ký (nhận ' + edit.status + ')');
   assert.notEqual((await rows('audit_log', { seq: 1 }, adminHak))[0]?.action, 'x', 'Audit: dòng cũ không đổi');
-  await ok('Audit: không xóa toàn bộ nhật ký', tx([{ op: 'clear', table: 'audit_log', confirm: true }], adminHak), 400);
+  await ok('Audit: không xóa toàn bộ nhật ký', tx([{ op: 'clear', table: 'audit_log', confirm: true }], adminHak), 403);
 
   // ===== M5: Host lạ bị từ chối; nhật ký native ghi từ chối nhưng không ghi bí mật =====
   const rawGet = (hostHeader) =>
