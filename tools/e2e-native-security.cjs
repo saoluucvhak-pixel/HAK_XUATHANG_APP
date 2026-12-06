@@ -1,0 +1,133 @@
+// Bảo mật lớp dữ liệu native (HAKDocs.exe thật + kho DPAPI giả, dữ liệu giả): H1 bảng con hồ sơ không bị đọc/ghi/xóa chéo công ty,
+// H2 khóa kv không bị qua mặt bằng row.key ≠ key hoặc xóa theo where, H3 không lộ băm mật khẩu cho phiên không phải quản trị.
+// Mỗi ca có cặp hợp lệ (phải được) và không hợp lệ (phải bị 403, dữ liệu không đổi).
+//   node tools/e2e-native-security.cjs   (HAK_DB_EXTERNAL_TOKEN, HAKDocs.exe đã dựng kho giả bằng --provision-native-fixture)
+const assert = require('node:assert/strict');
+const fx = require('./native-fixture.cjs');
+
+const base = process.env.HAK_DB_URL || 'http://127.0.0.1:' + Number(process.env.HAK_DB_PORT || 31879);
+const token = process.env.HAK_DB_EXTERNAL_TOKEN;
+assert.ok(token, 'Cần HAKDocs.exe thật (HAK_DB_EXTERNAL_TOKEN).');
+
+async function http(pathname, body, session) {
+  const headers = { 'X-HAK-Client': 'documents-v1', 'X-HAK-Token': token, 'Content-Type': 'application/json' };
+  if (session) headers['X-HAK-Session'] = session;
+  const r = await fetch(base + pathname, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await r.text();
+  let json = null;
+  try {
+    json = JSON.parse(text);
+  } catch (e) {
+    /* không phải JSON */
+  }
+  return { status: r.status, json, text };
+}
+const ok = async (name, promise, status) => {
+  const r = await promise;
+  assert.equal(r.status, status, name + ': cần ' + status + ' nhưng nhận ' + r.status + ' ' + r.text);
+  console.log('ĐẠT: ' + name + ' (' + status + ')');
+  return r;
+};
+const login = async (u, company) =>
+  (await ok(u + ' đăng nhập', http('/db/native/login', { username: u, password: fx.PASSWORD, ...(company ? { company } : {}) }), 200)).json
+    .session;
+const tx = (ops, s) => http('/db/tx', { ops }, s);
+const rec = (id, cid) => ({ op: 'put', table: 'archive_records', row: { id, company_id: cid, meta: '{}' } });
+const dat = (id, payload) => ({ op: 'put', table: 'archive_data', row: { record_id: id, payload } });
+const kvput = (key, val) => ({ op: 'put', table: 'kv', row: { key, val: JSON.stringify(val), updated_at: Date.now() } });
+const rows = async (table, where, s, cols) =>
+  (await ok('đọc ' + table, http('/db/query', { table, ...(where ? { where } : {}), ...(cols ? { cols } : {}) }, s), 200)).json.rows;
+
+async function main() {
+  const adminHak = await login('qa_admin', 'hak');
+  const adminDh = await login('qa_admin', 'dh');
+  await ok('Dữ liệu hak', tx([rec('sec-hak', 'hak'), dat('sec-hak', 'gz:HAK')], adminHak), 200);
+  await ok('Dữ liệu dh', tx([rec('sec-dh', 'dh'), dat('sec-dh', 'gz:DH')], adminDh), 200);
+  await ok('Khóa kv mẫu', tx([kvput('hak.zzz.sec', { v: 1 })], adminHak), 200);
+  const authRow = async (s) => (await rows('kv', { key: 'hak.auth.v1' }, s))[0];
+  const adminAuth = await authRow(adminHak);
+  assert.ok(
+    adminAuth && JSON.parse(adminAuth.val).users.some((u) => u.hash),
+    'Quản trị đọc được bản ghi tài khoản đầy đủ (cần cho quản lý người dùng)'
+  );
+  const kvCount = async () => (await rows('kv', undefined, adminHak, ['key'])).length;
+  const before = {
+    kv: await kvCount(),
+    data: (await rows('archive_data', undefined, adminHak, ['record_id'])).map((r) => r.record_id).sort(),
+  };
+  assert.deepEqual(before.data, ['sec-dh', 'sec-hak'], 'Quản trị (hak, dh) thấy cả hai hồ sơ');
+
+  // ===== H1: người chỉ có công ty dh (qa_entry) =====
+  const entry = await login('qa_entry');
+  assert.deepEqual(
+    (await rows('archive_data', undefined, entry, ['record_id'])).map((r) => r.record_id),
+    ['sec-dh'],
+    'H1: đọc archive_data chỉ thấy công ty dh'
+  );
+  assert.equal((await rows('archive_data', { record_id: 'sec-hak' }, entry)).length, 0, 'H1: không đọc được hồ sơ hak theo khóa');
+  assert.equal((await rows('archive_tickets', undefined, entry, ['record_id'])).filter((r) => r.record_id === 'sec-hak').length, 0);
+  await ok('H1: xóa dữ liệu hồ sơ hak theo khóa', tx([{ op: 'del', table: 'archive_data', key: 'sec-hak' }], entry), 403);
+  await ok(
+    'H1: xóa theo where trải qua hai công ty',
+    tx([{ op: 'del', table: 'archive_data', where: { record_id: { gt: '' } } }], entry),
+    403
+  );
+  await ok('H1: ghi đè dữ liệu hồ sơ hak', tx([dat('sec-hak', 'gz:TAMPER')], entry), 403);
+  await ok('H1: xóa toàn bảng archive_data', tx([{ op: 'clear', table: 'archive_data', confirm: true }], entry), 403);
+  await ok('H1 hợp lệ: ghi hồ sơ của công ty mình', tx([rec('sec-dh2', 'dh'), dat('sec-dh2', 'gz:DH2')], entry), 200);
+  await ok('H1 hợp lệ: sửa dữ liệu hồ sơ của công ty mình', tx([dat('sec-dh2', 'gz:DH2b')], entry), 200);
+  const after = await rows('archive_data', undefined, adminHak, ['record_id', 'payload']);
+  assert.equal(after.find((r) => r.record_id === 'sec-hak').payload, 'gz:HAK', 'H1: dữ liệu hak không đổi sau các thao tác bị từ chối');
+  assert.deepEqual(after.map((r) => r.record_id).sort(), ['sec-dh', 'sec-dh2', 'sec-hak']);
+
+  // ===== H2: khóa kv =====
+  const viewer = await login('qa_viewer');
+  await ok(
+    'H2: row.key khác key (xóa tài khoản qua tùy chọn giao diện)',
+    tx([{ op: 'del', table: 'kv', row: { key: 'hak.theme' }, key: 'hak.auth.v1' }], viewer),
+    403
+  );
+  await ok('H2: người nhập liệu xóa kv theo where', tx([{ op: 'del', table: 'kv', where: { key: { gt: '' } } }], entry), 403);
+  await ok('H2: người nhập liệu xóa kv bằng khóa tài khoản', tx([{ op: 'del', table: 'kv', key: 'hak.auth.v1' }], entry), 403);
+  const boot = (await ok('Phiên chưa đăng nhập', http('/db/session', {}), 200)).json;
+  assert.equal(boot.bootstrap, true, 'Bản cài đã ghi danh native nên phiên mở đầu là bootstrap');
+  await ok(
+    'H2: bootstrap row.key ≠ key',
+    tx([{ op: 'del', table: 'kv', row: { key: 'hak.theme' }, key: 'hak.auth.v1' }], boot.session),
+    403
+  );
+  await ok('H2: bootstrap xóa theo where', tx([{ op: 'del', table: 'kv', where: { key: { gt: '' } } }], boot.session), 403);
+  await ok('H2 hợp lệ: bootstrap ghi khóa giao diện cho phép', tx([kvput('hak.theme', 'dark')], boot.session), 200);
+  await ok('H2 hợp lệ: người xem ghi tùy chọn cá nhân', tx([kvput('hak.theme', 'light')], viewer), 200);
+  await ok('H2 hợp lệ: người nhập liệu ghi khóa nghiệp vụ', tx([kvput('hak.zzz.sec2', { v: 2 })], entry), 200);
+  assert.ok(await authRow(adminHak), 'H2: bản ghi tài khoản vẫn còn');
+  assert.equal(await kvCount(), before.kv + 2, 'H2: chỉ hai khóa hợp lệ mới được thêm (hak.theme, hak.zzz.sec2), không khóa nào bị xóa');
+
+  // ===== H3: không lộ băm mật khẩu =====
+  const secretFields = (val) => /"(hash|salt|iter|alg|kdf|rec)"/.test(val);
+  for (const [name, s] of [
+    ['người xem', viewer],
+    ['người nhập liệu', entry],
+    ['phiên chưa đăng nhập', boot.session],
+  ]) {
+    const r = await authRow(s);
+    assert.ok(r, 'H3: ' + name + ' vẫn thấy bản ghi tài khoản (để hiển thị)');
+    assert.ok(!secretFields(r.val), 'H3: ' + name + ' không được thấy băm/muối/mã khôi phục');
+    assert.ok(
+      JSON.parse(r.val).users.every((u) => u.username),
+      'H3: ' + name + ' vẫn thấy tên đăng nhập (dữ liệu không nhạy cảm)'
+    );
+    const all = await rows('kv', undefined, s);
+    assert.ok(!all.some((x) => x.key === 'hak.auth.v1' && secretFields(x.val)), 'H3: đọc cả bảng kv cũng không lộ');
+  }
+  assert.ok(secretFields((await authRow(adminHak)).val), 'H3 hợp lệ: quản trị vẫn đọc đủ để quản lý người dùng');
+  console.log('Bảo mật native H1–H3: toàn bộ ca hợp lệ và không hợp lệ đều đạt.');
+}
+main().catch((e) => {
+  console.error(e);
+  process.exitCode = 1;
+});

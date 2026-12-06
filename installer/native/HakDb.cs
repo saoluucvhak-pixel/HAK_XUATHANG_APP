@@ -172,6 +172,13 @@ class HakDb : IDisposable {
  public int SchemaVersion(){return Int32.Parse(Meta("schema_version"));}
  static Dictionary<string,object> D(object o){return o as Dictionary<string,object>;}
  static object[] A(object o){var arr=o as object[];if(arr!=null)return arr;var l=o as System.Collections.ArrayList;if(l!=null)return l.ToArray();return null;}
+ static bool IsArchiveChild(string table){return table=="archive_data"||table=="archive_tickets";}
+ /* H1: bảng con của hồ sơ lưu trữ không có company_id; chủ sở hữu suy ra từ archive_records.company_id (quan hệ cấu trúc, không suy đoán). */
+ void ChildScope(string table,string wsql,List<object> wargs,List<string> scope){
+  var a=new List<object>(wargs);a.AddRange(scope.Cast<object>());
+  var bad=Rows("SELECT COUNT(*) AS n FROM "+table+" WHERE ("+wsql+") AND EXISTS (SELECT 1 FROM archive_records AS owner WHERE owner.id="+table+".record_id AND owner.company_id IS NOT NULL AND owner.company_id NOT IN ("+(scope.Count>0?String.Join(",",scope.Select(x=>"?")):"''")+"))",a);
+  if(Convert.ToInt64(bad[0]["n"])>0)throw new HakDbException("scope","Có bản ghi ngoài phạm vi công ty được phép").With("table",table);
+ }
  bool InScope(Tbl t,Dictionary<string,object> row,List<string> scope){if(!t.Company||scope==null)return true;object c;if(!row.TryGetValue("company_id",out c)||c==null)return true;return scope.Contains(Convert.ToString(c));}
  Dictionary<string,object> KeyOf(Tbl t,string table,object key){
   var k=D(key);if(k==null){if(t.Pk.Count!=1)throw new HakDbException("bad-request","Thiếu khóa chính của "+table);k=new Dictionary<string,object>{{t.Pk[0],key}};}
@@ -189,6 +196,11 @@ class HakDb : IDisposable {
    if(!InScope(t,row,scope))throw new HakDbException("scope","Ngoài phạm vi công ty được phép ("+table+")").With("table",table);
    var k=KeyOf(t,table,t.Pk.ToDictionary(c=>c,c=>row[c]));var cur=CurRev(t,table,k);
    if(t.Company&&cur!=null&&scope!=null){var old=Rows("SELECT company_id FROM "+table+" WHERE "+KeySql(t),KeyArgs(t,k));if(old.Count>0&&old[0]["company_id"]!=null&&!scope.Contains(Convert.ToString(old[0]["company_id"])))throw new HakDbException("scope","Bản ghi thuộc công ty ngoài phạm vi").With("table",table);}
+   if(scope!=null&&IsArchiveChild(table)){
+    ChildScope(table,KeySql(t),KeyArgs(t,k),scope);
+    var par=Rows("SELECT company_id FROM archive_records WHERE id=?",new List<object>{row["record_id"]});
+    if(par.Count>0&&par[0]["company_id"]!=null&&!scope.Contains(Convert.ToString(par[0]["company_id"])))throw new HakDbException("scope","Hồ sơ cha thuộc công ty ngoài phạm vi").With("table",table);
+   }
    if(hasIf&&t.Rev){
     if(ifRev==null&&cur!=null)throw new HakDbException("conflict","Bản ghi đã tồn tại ("+table+")").With("table",table).With("key",row[t.Pk[0]]).With("expected",null).With("actual",cur);
     if(ifRev!=null&&(cur==null||cur.Value!=Convert.ToInt64(ifRev)))throw new HakDbException("conflict","Bản ghi đã đổi bởi nơi khác ("+table+")").With("table",table).With("key",row[t.Pk[0]]).With("expected",Convert.ToInt64(ifRev)).With("actual",cur);
@@ -207,6 +219,7 @@ class HakDb : IDisposable {
     if(hasIf&&t.Rev){var cur=CurRev(t,table,k);if(ifRev==null?cur!=null:(cur==null||cur.Value!=Convert.ToInt64(ifRev)))throw new HakDbException("conflict","Bản ghi đã đổi bởi nơi khác ("+table+")").With("table",table).With("actual",cur);}}
    else{var w=Where(t,table,D(op.ContainsKey("where")?op["where"]:null)??new Dictionary<string,object>());if(w.Item1.Length==0)throw new HakDbException("bad-request","Xóa theo điều kiện cần where không rỗng");wsql=w.Item1;wargs=w.Item2;}
    if(t.Company&&scope!=null){var a=new List<object>(wargs);a.AddRange(scope.Cast<object>());var bad=Rows("SELECT COUNT(*) AS n FROM "+table+" WHERE ("+wsql+") AND company_id IS NOT NULL AND company_id NOT IN ("+(scope.Count>0?String.Join(",",scope.Select(x=>"?")):"''")+")",a);if(Convert.ToInt64(bad[0]["n"])>0)throw new HakDbException("scope","Có bản ghi ngoài phạm vi công ty được phép").With("table",table);}
+   if(scope!=null&&IsArchiveChild(table))ChildScope(table,wsql,wargs,scope);
    return new Dictionary<string,object>{{"table",table},{"deleted",Run("DELETE FROM "+table+" WHERE "+wsql,wargs)}};
   }
   if(kind=="append"){
@@ -221,7 +234,7 @@ class HakDb : IDisposable {
   if(kind=="clear"){
    if(!(op.ContainsKey("confirm")&&op["confirm"] is bool&&(bool)op["confirm"]))throw new HakDbException("bad-request","Xóa toàn bảng cần confirm:true");
    if(table=="audit_log"||table=="quarantine")throw new HakDbException("bad-request","Bảng "+table+" không được xóa toàn bộ");
-   if(t.Company&&scope!=null)throw new HakDbException("scope","Tài khoản giới hạn công ty không được xóa toàn bảng "+table);
+   if((t.Company||IsArchiveChild(table))&&scope!=null)throw new HakDbException("scope","Tài khoản giới hạn công ty không được xóa toàn bảng "+table);
    return new Dictionary<string,object>{{"table",table},{"deleted",Run("DELETE FROM "+table,new List<object>())}};
   }
   if(kind=="guard"){var k=KeyOf(t,table,op["key"]);var cur=CurRev(t,table,k);
@@ -312,6 +325,7 @@ class HakDb : IDisposable {
     conds.Add("EXISTS (SELECT 1 FROM archive_records AS owner WHERE owner.id="+table+".record_id AND owner.company_id IN ("+placeholders+"))");
    else throw new HakDbException("scope","Table has no verified owner mapping.");
    args.AddRange(scope.Cast<object>());
+  }else if(scope!=null&&IsArchiveChild(table)){conds.Add("EXISTS (SELECT 1 FROM archive_records AS owner WHERE owner.id="+table+".record_id AND (owner.company_id IS NULL OR owner.company_id IN ("+(scope.Count>0?String.Join(",",scope.Select(x=>"?")):"''")+")))");args.AddRange(scope.Cast<object>());
   }else if(t.Company&&scope!=null){conds.Add("(company_id IS NULL OR company_id IN ("+(scope.Count>0?String.Join(",",scope.Select(x=>"?")):"''")+"))");args.AddRange(scope.Cast<object>());}
   var from=" FROM "+table+(conds.Count>0?" WHERE "+String.Join(" AND ",conds):"");
   var outD=new Dictionary<string,object>();

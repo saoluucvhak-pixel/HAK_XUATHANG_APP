@@ -124,12 +124,28 @@ class HAKDocs {
   }
   return true;
  }
+ /* H2: khóa kv được tính đúng như HakDb.OneOp dùng: put theo row.key, del theo op.key; del theo where hoặc op không rõ khóa trả null (bị từ chối với phiên giới hạn). */
  static string KvKeyOf(Dictionary<string,object> op){
-  var row=Get(op,"row",null) as Dictionary<string,object>;
-  if(row!=null)return Get(row,"key",null) as string;
+  var kind=Get(op,"op","") as string;
+  if(kind=="put"||kind=="append"){var row=Get(op,"row",null) as Dictionary<string,object>;return row!=null?Get(row,"key",null) as string:null;}
   var key=Get(op,"key",null);
   var keyed=key as Dictionary<string,object>;
   return keyed!=null?Get(keyed,"key",null) as string:key as string;
+ }
+ static readonly string[] AuthSecretFields=new[]{"hash","salt","iter","alg","kdf"};
+ static void StripAuthSecrets(object node){
+  var d=node as Dictionary<string,object>;
+  if(d!=null){foreach(var f in AuthSecretFields)d.Remove(f);foreach(var v in d.Values.ToList())StripAuthSecrets(v);return;}
+  var l=node as System.Collections.IList;
+  if(l!=null)foreach(var v in l)StripAuthSecrets(v);
+ }
+ /* H3: phiên chưa đăng nhập (đã ghi danh native) và phiên không phải quản trị không được đọc băm mật khẩu/muối/mã khôi phục trong hak.auth.v1. */
+ static void RedactAuthRows(List<Dictionary<string,object>> rows){
+  foreach(var r in rows){
+   if(!r.ContainsKey("key")||!String.Equals(Convert.ToString(r["key"]),"hak.auth.v1",StringComparison.Ordinal)||!r.ContainsKey("val"))continue;
+   try{var o=Json.Deserialize<Dictionary<string,object>>(Convert.ToString(r["val"]));if(o==null)continue;StripAuthSecrets(o);o.Remove("rec");r["val"]=Json.Serialize(o);}
+   catch{r["val"]="{}";}
+  }
  }
  // True when the write must be refused: bootstrap sessions are limited to allow-listed kv keys;
  // changing the account record (hak.auth.v1) needs a native administrator.
@@ -144,7 +160,7 @@ class HAKDocs {
    string kind=Get(op,"op","") as string;
    if(ses.Bootstrap){
     if(!kv||(kind!="put"&&kind!="del")||!BootstrapKey(KvKeyOf(op),true))return true;
-   }else if(ses.Role!=null&&kv&&!admin&&(kind=="clear"||String.Equals(KvKeyOf(op),"hak.auth.v1",StringComparison.Ordinal)))return true;
+   }else if(ses.Role!=null&&kv&&!admin&&(kind=="clear"||(kind!="guard"&&String.IsNullOrEmpty(KvKeyOf(op)))||String.Equals(KvKeyOf(op),"hak.auth.v1",StringComparison.Ordinal)))return true;
   }
   return false;
  }
@@ -983,9 +999,9 @@ class HAKDocs {
      if(ses.Bootstrap&&path=="/db/query"&&!String.Equals(Get(data,"table","") as string,"kv",StringComparison.Ordinal))throw new HakDbException("scope","Cần đăng nhập để đọc dữ liệu nghiệp vụ.");
      if(path=="/db/tx"&&TxForbidden(ses,Get(data,"ops",null)))throw new HakDbException("scope","Thao tác ghi này cần quyền cao hơn hoặc phải đăng nhập.");
      var db=GetDb();
-     if(ses.Bootstrap&&path=="/db/query"){var kvRows=db.Query(data,ses.Scope);var kept=new List<Dictionary<string,object>>();foreach(var r in (List<Dictionary<string,object>>)kvRows["rows"])if(BootstrapKey(Convert.ToString(r.ContainsKey("key")?r["key"]:null),false))kept.Add(r);kvRows["rows"]=kept;if(kvRows.ContainsKey("total"))kvRows["total"]=(long)kept.Count;resp=kvRows;}
+     if(ses.Bootstrap&&path=="/db/query"){var kvRows=db.Query(data,ses.Scope);var kept=new List<Dictionary<string,object>>();foreach(var r in (List<Dictionary<string,object>>)kvRows["rows"])if(BootstrapKey(Convert.ToString(r.ContainsKey("key")?r["key"]:null),false))kept.Add(r);RedactAuthRows(kept);kvRows["rows"]=kept;if(kvRows.ContainsKey("total"))kvRows["total"]=(long)kept.Count;resp=kvRows;}
      else if(path=="/db/tx")resp=new Dictionary<string,object>{{"results",db.Tx(Get(data,"ops",null),ses.Scope)}};
-     else if(path=="/db/query")resp=db.Query(data,ses.Scope);
+     else if(path=="/db/query"){var qr=db.Query(data,ses.Scope);if(String.Equals(Get(data,"table","") as string,"kv",StringComparison.Ordinal)&&(ses.Bootstrap||(ses.Role!=null&&!NativeCan(new NativePrincipal(new NativeAccount{Role=ses.Role}),"users.manage"))))RedactAuthRows((List<Dictionary<string,object>>)qr["rows"]);resp=qr;}
      else if(path=="/db/check")resp=db.Check();
      else if(path=="/db/activate"||path=="/db/deactivate"||path=="/db/reset"){if(ses.Scope!=null&&!ses.Full)throw new HakDbException("scope","Chỉ tài khoản toàn quyền được đổi nguồn dữ liệu");resp=path=="/db/activate"?db.Activate(Get(data,"expected",null) as Dictionary<string,object>):path=="/db/deactivate"?db.Deactivate():db.Reset();}
      else if(path=="/db/backup"){if(ses.Scope!=null&&!ses.Full)throw new HakDbException("scope","Chỉ tài khoản toàn quyền mới sao lưu toàn bộ cơ sở dữ liệu");var bdir=Get(data,"dir",null) as string;resp=String.IsNullOrEmpty(bdir)?db.Backup(Path.Combine(DataDir,"backups",SafeBackupName((string)Get(data,"name","")))):BackupToDir(db,data,bdir);}
