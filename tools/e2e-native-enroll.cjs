@@ -103,7 +103,7 @@ async function phaseA() {
   const loginRace = await Promise.all(Array.from({ length: 8 }, () => login('qa_boss', SECRET)));
   assert.ok(
     loginRace.every((r) => r.status === 200),
-    'L10: đăng nhập đồng thời đều thành công'
+    'L10: đăng nhập đồng thời đều thành công: ' + loginRace.map((r) => r.status + ' ' + r.text.slice(0, 120)).join(' | ')
   );
   assert.equal(new Set(loginRace.map((r) => r.json.session)).size, 8, 'L10: mỗi lần đăng nhập một phiên riêng');
   console.log('ĐẠT: L10 đăng nhập đồng thời (8 phiên khác nhau)');
