@@ -1496,6 +1496,9 @@ class HAKDocs {
     if(mapped==null||mapped.Count==0||mapped.Any(a=>!PlausibleAccount(a))){code=422;return DbErr("migrate-incompatible","Có tài khoản chưa chuyển được sang kho native; kho cũ được giữ nguyên.",null);}
     // never widen a company list or raise a role beyond the JS record; keep an existing account's list when it is narrower
     foreach(var a in mapped){var old=current.Users.FirstOrDefault(x=>x.Id==a.Id);if(old!=null&&old.Companies!=null&&old.Companies.Count>0)a.Companies=old.Companies.Where(c=>companies.Contains(c)).ToList();}
+    // M1: chỉ quản trị chính được thay đổi thông tin đăng nhập của quản trị chính; quản trị phụ không đổi được băm, muối hay tên đăng nhập của họ qua đồng bộ.
+    if(!account.Primary){var pOld=current.Users.FirstOrDefault(x=>x.Id==current.PrimaryId);var pNew=mapped.FirstOrDefault(x=>x.Id==current.PrimaryId);
+     if(pOld!=null&&(pNew==null||pNew.Hash!=pOld.Hash||pNew.Salt!=pOld.Salt||pNew.Username!=pOld.Username||pNew.Alg!=pOld.Alg||pNew.Iter!=pOld.Iter)){code=403;return DbErr("scope","Chỉ quản trị chính được đổi thông tin đăng nhập của quản trị chính; kho cũ được giữ nguyên.",null);}}
     var snapshot=new CredentialSnapshot{Version=1,PrimaryId=current.PrimaryId,Users=mapped};
     if(!ValidNativeAccounts(snapshot.Users,snapshot.PrimaryId)){code=409;return DbErr("last-admin","Danh sách tài khoản sẽ làm mất quản trị chính; kho cũ được giữ nguyên.",null);}
     var me=mapped.FirstOrDefault(a=>a.Id==account.Id&&!a.Disabled&&a.Role=="admin");

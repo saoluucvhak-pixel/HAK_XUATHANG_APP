@@ -129,6 +129,28 @@ async function main() {
     assert.ok(!all.some((x) => x.key === 'hak.auth.v1' && secretFields(x.val)), 'H3: đọc cả bảng kv cũng không lộ');
   }
   assert.ok(secretFields((await authRow(adminHak)).val), 'H3 hợp lệ: quản trị vẫn đọc đủ để quản lý người dùng');
+  // ===== M1: quản trị phụ không chiếm được quản trị chính qua đồng bộ =====
+  const original = adminAuth.val;
+  const forged = JSON.parse(original);
+  const primary = forged.users.find((u) => u.username === 'qa_install');
+  Object.assign(primary, fx.p2Record('attacker-secret-1', 'attacker-salt'));
+  await ok('M1: quản trị phụ ghi băm mới cho quản trị chính', tx([kvput('hak.auth.v1', forged)], adminHak), 200);
+  await ok('M1: đồng bộ băm bị đổi của quản trị chính bị từ chối', http('/db/native/sync', {}, adminHak), 403);
+  await ok(
+    'M1: ghi lại bản ghi gốc',
+    tx([{ op: 'put', table: 'kv', row: { key: 'hak.auth.v1', val: original, updated_at: Date.now() } }], adminHak),
+    200
+  );
+  await ok(
+    'M1: mật khẩu cũ của quản trị chính vẫn dùng được',
+    http('/db/native/login', { username: 'qa_install', password: fx.PASSWORD }),
+    200
+  );
+  await ok(
+    'M1: mật khẩu kẻ tấn công không dùng được',
+    http('/db/native/login', { username: 'qa_install', password: 'attacker-secret-1' }),
+    401
+  );
   console.log('Bảo mật native H1–H3: toàn bộ ca hợp lệ và không hợp lệ đều đạt.');
 }
 main().catch((e) => {
