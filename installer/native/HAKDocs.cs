@@ -286,11 +286,11 @@ class HAKDocs {
    }
    foreach(var f in new[]{"f1","f2","f3","f4"})seed.Add(put("attachments",new Dictionary<string,object>{{"id",f},{"size",1},{"sha256","s"+f},{"doc","{}"}}));
    db.Tx(seed.ToArray(),null);
-   db.SetMeta("active_backend","sqlite");
    Func<string,string[],string[]> ids=(table,sc)=>{var r=db.Query(new Dictionary<string,object>{{"table",table},{"order",new object[]{new object[]{table=="batch_files"?"batch_id":"id","asc"}}}},new List<string>(sc));return ((List<Dictionary<string,object>>)r["rows"]).Select(x=>Convert.ToString(x[table=="batch_files"?"batch_id":"id"])).ToArray();};
    Func<string[],string> j=a=>String.Join(",",a);
    // trước migration: hành vi cũ (chưa có journal) => chưa áp dụng ràng buộc
    if(ids("batches",new[]{"A"}).Length!=4)return F(1);
+   db.SetMeta("active_backend","sqlite");
    var before=db.Counts();
    var res=db.OwnershipBackfill(Path.Combine(dir,"backups"));
    if(Convert.ToInt32(res["batchesDetermined"])!=2||Convert.ToInt32(res["batchesConflict"])!=1||Convert.ToInt32(res["batchesUnknown"])!=1)return F(2);
