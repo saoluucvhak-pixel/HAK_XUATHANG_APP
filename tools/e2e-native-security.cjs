@@ -178,6 +178,13 @@ async function main() {
   await ok('Ownership: quản trị đọc record_versions', http('/db/query', { table: 'record_versions' }, adminHak), 403);
   await ok('Ownership: người xem đọc record_versions', http('/db/query', { table: 'record_versions' }, viewer), 403);
 
+  // Ràng buộc owner chỉ áp dụng khi SQLite là nguồn chính: kích hoạt tạm rồi tắt lại sau ca kiểm
+  const kvTotal = (await ok('đếm kv', http('/db/query', { table: 'kv', count: true }, install), 200)).json.total;
+  await ok(
+    'Ownership: kích hoạt SQLite để kiểm owner',
+    http('/db/activate', { expected: { kv: kvTotal }, password: fx.PASSWORD }, install),
+    200
+  );
   // Đợt Excel / tệp PDF mới được đóng dấu công ty đang làm việc; công ty khác không thấy, không ghi đè, không xóa
   const batch = { op: 'put', table: 'batches', row: { id: 'T|own-e2e.xlsx', type: 'T', filename: 'own-e2e.xlsx', doc: '{}' } };
   const batchFile = { op: 'put', table: 'batch_files', row: { batch_id: 'T|own-e2e.xlsx', bytes: { $b64: 'AA==' }, sha256: 'h', size: 1 } };
@@ -205,6 +212,9 @@ async function main() {
     200
   );
 
+  await ok('Ownership: báo cáo owner thấy ràng buộc đang áp dụng', http('/db/ownership', { action: 'report' }, install), 200).then((r) =>
+    assert.equal(r.json.enforced, true)
+  );
   // Quy trình xác minh owner: chỉ tài khoản toàn quyền
   await ok('Ownership: người xem không xem được báo cáo owner', http('/db/ownership', { action: 'report' }, viewer), 403);
   await ok('Ownership: quản trị công ty không xem được báo cáo owner', http('/db/ownership', { action: 'report' }, adminHak), 403);
@@ -214,6 +224,7 @@ async function main() {
     403
   );
   await ok('Ownership: quản trị chính xem được báo cáo owner', http('/db/ownership', { action: 'report' }, install), 200);
+  await ok('Ownership: tắt SQLite nguồn chính sau ca kiểm', http('/db/deactivate', { password: fx.PASSWORD }, install), 200);
 
   // ===== Audit: actor và công ty lấy từ phiên native, không tin client khai =====
   const audit = (entityId, extra) => ({
