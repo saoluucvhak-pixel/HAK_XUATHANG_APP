@@ -523,6 +523,7 @@
     } finally {
       txBusy = false;
     }
+    warnExpiry();
   }
   /** Khởi động: phục hồi giao dịch dang dở (chưa commit → quay về ảnh chụp). { ok, rolled, reason? } */
   const recoverJournal = () => journalRollback();
@@ -716,39 +717,71 @@
     }
     return { now, mark, anomaly };
   }
-  /** Cảnh báo hết hạn riêng từng giấy phép (chỉ cảnh báo, không khóa). */
-  function warnExpiry(st) {
-    const clk = clockCheck();
-    if (!HAK.UI || !HAK.UI.toast) return;
-    if (clk.anomaly)
-      root.setTimeout(
-        () =>
-          HAK.UI.toast(
-            'Đồng hồ máy đang lùi so với lần dùng trước (' +
-              fmtDate(clk.mark) +
-              '). Hạn giấy phép được tính theo mốc thời gian đã ghi nhận; hãy chỉnh lại đồng hồ.',
-            'warning'
-          ),
-        1500
-      );
-    Object.values(st.licenses || {}).forEach((l, i) => {
-      const left = l.expiresAt - clk.now;
-      if (left > 14 * 86400) return;
+  const EXPIRY_MILESTONES = [1, 3, 7, 15, 30];
+  const expirySeen = new Map();
+  let expiryTimer;
+  function expiryNotice(expiresAt, now) {
+    if (!Number.isFinite(expiresAt) || !Number.isFinite(now)) return null;
+    const days = Math.max(0, Math.ceil((expiresAt - now) / 86400));
+    const milestone = days === 0 ? 0 : EXPIRY_MILESTONES.find((d) => days <= d);
+    return milestone === undefined ? null : { days, milestone };
+  }
+  function warnExpiry(wallMs) {
+    if (!HAK.UI?.toast || !HAK.Auth?.company) return;
+    const id = HAK.Auth.company();
+    const allowed = HAK.Auth.allowedCompanies?.() || [];
+    const selected = companies().filter((c) => (id === '*' ? allowed.includes(c.id) : c.id === id));
+    if (!selected.length) return;
+    const { now } = clockCheck(wallMs);
+    for (const company of selected) {
+      const l = getLicense(company.tax);
+      const notice = l && expiryNotice(l.expiresAt, now);
+      if (!notice) continue;
+      const key = JSON.stringify([l.expiresAt, l.issuedAt, notice.milestone]);
+      const storeKey = 'hak.expiry.notice.' + l.tax;
+      let seen = expirySeen.get(l.tax);
+      try {
+        seen = root.sessionStorage?.getItem(storeKey) || seen;
+      } catch (e) {
+        /* Dùng bộ nhớ phiên khi trình duyệt chặn sessionStorage. */
+      }
+      if (seen === key) continue;
+      expirySeen.set(l.tax, key);
+      try {
+        root.sessionStorage?.setItem(storeKey, key);
+      } catch (e) {
+        /* Đã ghi nhận trong bộ nhớ phiên. */
+      }
       const who = 'Giấy phép HAK của ' + l.name + ' (MST ' + l.tax + ')';
-      root.setTimeout(
-        () =>
-          HAK.UI.toast(
-            left <= 0
-              ? who +
-                  ' đã hết hạn từ ' +
-                  fmtDate(l.expiresAt) +
-                  '. Chỉ xem, in, xuất báo cáo và sao lưu được; không nhập / sửa / xóa / đồng bộ. Hãy xin HAK cấp lại.'
-              : who + ' sẽ hết hạn ngày ' + fmtDate(l.expiresAt) + '. Hãy xin HAK cấp lại.',
-            'warning'
-          ),
-        2000 + i * 400
+      HAK.UI.toast(
+        notice.days === 0
+          ? who + ' đã hết hạn từ ' + fmtDate(l.expiresAt) + '. Chỉ xem, in, xuất báo cáo và sao lưu theo quyền.'
+          : who + ' còn ' + notice.days + ' ngày, hết hạn ngày ' + fmtDate(l.expiresAt) + '. Hãy liên hệ HAK để gia hạn.',
+        'warning'
       );
+    }
+  }
+  function watchExpiry() {
+    warnExpiry();
+    if (expiryTimer || typeof document === 'undefined') return;
+    expiryTimer = root.setInterval(() => warnExpiry(), 60000);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) warnExpiry();
     });
+  }
+  function warnClock() {
+    const clk = clockCheck();
+    if (!clk.anomaly || !HAK.UI?.toast) return;
+    root.setTimeout(
+      () =>
+        HAK.UI.toast(
+          'Đồng hồ máy đang lùi so với lần dùng trước (' +
+            fmtDate(clk.mark) +
+            '). Hạn giấy phép được tính theo mốc thời gian đã ghi nhận; hãy chỉnh lại đồng hồ.',
+          'warning'
+        ),
+      1500
+    );
   }
   /** Công ty có giấy phép lệch MST bị chặn (không có trong phạm vi làm việc); các công ty còn lại vẫn dùng được. */
   function warnBlocked(bad) {
@@ -788,7 +821,7 @@
       const r = enforce(st);
       if (r.ok) {
         warnBlocked(r.bad);
-        return warnExpiry(st);
+        return warnClock();
       }
       if (r.conflict) {
         // Hai cửa sổ cùng sửa cấu hình: không phải lỗi giấy phép, chỉ cần tải lại.
@@ -882,6 +915,9 @@
     get: getLicense,
     state,
     clockCheck,
+    expiryNotice,
+    warnExpiry,
+    watchExpiry,
     ensureMachine,
     commitGrant,
     previewCompanyChanges,

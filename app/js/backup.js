@@ -10,6 +10,7 @@
   'use strict';
   const HAK = (root.HAK = root.HAK || {});
   const APP = 'hak-bienban-backup',
+    PRODUCT_ID = 'com.hakgroup.xuathang',
     LAST_KEY = 'hak.backup.last',
     LICENSE_KEY = 'hak.license.v1', // trạng thái giấy phép HAK gắn với máy này: không đưa vào sao lưu, không bị khôi phục ghi đè / xóa
     LOCKOUT_KEY = 'hak.auth.lockout.v1', // khóa thử sai đăng nhập của máy này: không sao lưu, khôi phục không xóa/đặt lại được
@@ -162,6 +163,20 @@
     const bytes = new TextEncoder().encode(String(text));
     return Array.from(new Uint8Array(await c.digest('SHA-256', bytes)), (v) => v.toString(16).padStart(2, '0')).join('');
   }
+  function portableManifestHeader(keys, scope, exportedAt, appVersion) {
+    const companies = keys['hak.config.v1']?.companies;
+    return {
+      productId: PRODUCT_ID,
+      source: 'application-export',
+      schemaVersion: 1,
+      appVersion,
+      exportedAt,
+      scope: scope || { kind: 'full' },
+      owners: Array.isArray(companies)
+        ? companies.filter(Boolean).map((company) => ({ companyId: company.id || null, tax: company.tax || null }))
+        : [],
+    };
+  }
   /** Dựng nội dung sao lưu từ kết quả collect() (toàn bộ) hoặc BackupMonth.select() (theo tháng — có thêm "scope"). MỘT bộ dựng file cho cả hai. */
   async function serialize(coll) {
     const { yearbook, keys, items, batches, issued, attachments, bklsTemplates, scope } = coll;
@@ -181,13 +196,22 @@
       bklsTemplates: tplJson,
       yearbook: ybJson,
     };
+    const exportedAt = new Date().toISOString();
+    const header = portableManifestHeader(keys, scope, exportedAt, HAK.VERSION || null);
     const sha256 = {};
+    const sizes = {};
+    const encoder = new TextEncoder();
     for (const k of Object.keys(secStr)) {
       const h = await sha256Text(secStr[k]);
-      if (h) sha256[k] = h;
+      if (!h) throw new Error('Không có SHA-256 để tạo bản sao lưu có kiểm tra toàn vẹn.');
+      sha256[k] = h;
+      sizes[k] = encoder.encode(secStr[k]).byteLength;
     }
     const manifest = {
-      v: 1,
+      v: 2,
+      header,
+      headerSha256: await sha256Text(JSON.stringify(header)),
+      sizes,
       counts: {
         keys: Object.keys(keys).length,
         archive: items.length,
@@ -199,13 +223,7 @@
       sha256,
     };
     const parts = [
-      '{"app":"' +
-        APP +
-        '","v":1,"exportedAt":"' +
-        new Date().toISOString() +
-        '"' +
-        (scope ? ',"scope":' + JSON.stringify(scope) : '') +
-        ',"keys":',
+      '{"app":"' + APP + '","v":2,"exportedAt":"' + exportedAt + '"' + (scope ? ',"scope":' + JSON.stringify(scope) : '') + ',"keys":',
       keysJson,
       ',"archive":[',
     ];
@@ -382,24 +400,30 @@
   /* v2.17.0 (theo hak-migration-manager: sao lưu TRƯỚC khi ghi đè): trước khi khôi phục, chụp cài đặt + danh mục + tài khoản đang có vào 'hak.prerestore.v1' để HOÀN TÁC.
    * Chỉ phần cài đặt / danh mục (localStorage); hồ sơ Lưu trữ nhập vào là thêm / cập nhật theo phiên bản nên không bị xóa. Bản chụp không nằm trong sao lưu toàn bộ. */
   const PRE_KEY = 'hak.prerestore.v1';
+  const canUndoKey = (k) => k.startsWith('hak.') && ![LAST_KEY, AUTO_KEY, SQL_KEY, PRE_KEY, LICENSE_KEY, LOCKOUT_KEY].includes(k);
+
   // SQLite là nguồn chính: chỉ cập nhật cache sau khi máy chủ xác nhận ghi.
   // Store.set() thông thường là API đồng bộ, không thể xác nhận một thao tác khôi phục.
-  async function writeRestoreKey(key, value) {
+  async function writeRestoreKey(key, value, expected = JSON.stringify(HAK.Store.get(key, undefined))) {
     if (HAK.Storage && HAK.Storage.mode !== 'idb') {
       HAK.Storage.assertOpen();
-      const expected = JSON.stringify(HAK.Store.get(key, undefined));
       await HAK.DB.kvCas(
         key,
         (cur) => (JSON.stringify(cur) !== expected ? 'Dữ liệu đã thay đổi. Tải lại trước khi khôi phục.' : null),
         value
       );
       HAK.Store.set(key, value, { dbCommitted: true });
-    } else if (HAK.Store.set(key, value) === false) throw new Error('Không ghi được "' + key + '".');
+    } else if (JSON.stringify(HAK.Store.get(key, undefined)) !== expected)
+      throw new Error('Dữ liệu đã thay đổi. Tải lại trước khi khôi phục.');
+    else if (HAK.Store.set(key, value) === false) throw new Error('Không ghi được "' + key + '".');
   }
   async function removeRestoreKey(key) {
     if (HAK.Storage && HAK.Storage.mode !== 'idb') {
       HAK.Storage.assertOpen();
-      await HAK.DB.kvDel(key);
+      const expected = JSON.stringify(HAK.Store.get(key, undefined));
+      await HAK.DB.kvDel(key, (current) =>
+        JSON.stringify(current) === expected ? null : 'Dữ liệu đã thay đổi. Tải lại trước khi hoàn tác.'
+      );
       HAK.Store.remove(key, { dbCommitted: true });
     } else HAK.Store.remove(key);
   }
@@ -413,18 +437,9 @@
       if (prev && prev.incomplete && prev.keys) return true;
       const keys = {};
       HAK.Store.keys().forEach((k) => {
-        if (
-          k.indexOf('hak.') === 0 &&
-          k !== LAST_KEY &&
-          k !== AUTO_KEY &&
-          k !== SQL_KEY &&
-          k !== PRE_KEY &&
-          k !== LICENSE_KEY &&
-          k !== LOCKOUT_KEY
-        )
-          keys[k] = HAK.Store.get(k, null);
+        if (canUndoKey(k)) keys[k] = HAK.Store.get(k, null);
       });
-      await writeRestoreKey(PRE_KEY, { at: Date.now(), keys, incomplete: true });
+      await writeRestoreKey(PRE_KEY, { at: Date.now(), keys, changes: {}, incomplete: true });
       return true;
     } catch (e) {
       return false;
@@ -434,7 +449,7 @@
   async function markSnapshotComplete() {
     try {
       const p = HAK.Store.get(PRE_KEY, null);
-      if (p && p.incomplete) await writeRestoreKey(PRE_KEY, { at: p.at, keys: p.keys });
+      if (p && p.incomplete) await writeRestoreKey(PRE_KEY, { at: p.at, keys: p.keys, changes: p.changes });
     } catch (e) {
       console.warn('Không đánh dấu hoàn tất bản chụp trước khi khôi phục', e);
     }
@@ -443,39 +458,79 @@
     const p = HAK.Store.get(PRE_KEY, null);
     return p && p.keys ? { at: p.at, n: Object.keys(p.keys).length } : null;
   };
-  /** Hoàn tác lần khôi phục gần nhất: trả cài đặt / danh mục về bản chụp; khóa mới do khôi phục tạo ra (không có trong bản chụp) bị gỡ. */
+  async function writeJournaledRestoreKey(key, value, checkContext) {
+    const snapshot = HAK.Store.get(PRE_KEY, null);
+    if (!snapshot?.incomplete) throw Error('Bản chụp khôi phục đã thay đổi.');
+    const expected = JSON.stringify(HAK.Store.get(key, undefined));
+    if (snapshot.changes) {
+      const current = HAK.Store.get(key, null);
+      const previous = snapshot.changes[key];
+      const resumed = previous?.values.some((v) => JSON.stringify(v) === JSON.stringify(current));
+      const changes = {
+        ...snapshot.changes,
+        [key]: { values: resumed ? [current, value] : [value], before: resumed ? previous.before : current },
+      };
+      await writeRestoreKey(PRE_KEY, { ...snapshot, changes });
+    }
+    checkContext();
+    await writeRestoreKey(key, value, expected);
+  }
+  let restoreBusy = false;
+  async function withRestoreLock(action) {
+    if (restoreBusy) throw Error('Đang có thao tác khôi phục hoặc hoàn tác. Vui lòng chờ thao tác kết thúc.');
+    restoreBusy = true;
+    try {
+      return await action();
+    } finally {
+      restoreBusy = false;
+    }
+  }
   async function undoRestore() {
-    if (HAK.LicenseGate) HAK.LicenseGate.assertWritable(); // giấy phép hết hạn: chặn ghi (D1)
-    if (HAK.Auth && HAK.Auth.requireStepUp) await HAK.Auth.requireStepUp('data.restore'); // quyền theo vai trò + xác nhận lại mật khẩu (B4)
+    if (HAK.LicenseGate) HAK.LicenseGate.assertWritable();
+    return withRestoreLock(undoRestoreUnlocked);
+  }
+  async function restoreFile(file, opts) {
+    if (HAK.LicenseGate) HAK.LicenseGate.assertWritable();
+    return withRestoreLock(() => restoreFileUnlocked(file, opts));
+  }
+  /** Hoàn tác chỉ các giá trị do lần khôi phục ghi và chưa bị chỉnh sửa sau đó. */
+  async function undoRestoreUnlocked() {
+    const account = () => JSON.stringify([HAK.Auth?.current?.()?.id, HAK.Auth?.company?.()]);
+    const startedIn = account();
+    const check = () => {
+      if (HAK.LicenseGate) HAK.LicenseGate.assertWritable();
+      if (account() !== startedIn) throw new Error('Tài khoản hoặc công ty đã thay đổi. Chưa thể hoàn tác.');
+    };
+    check();
+    if (HAK.Auth?.requireStepUp) await HAK.Auth.requireStepUp('data.restore');
+    check();
     const p = HAK.Store.get(PRE_KEY, null);
     if (!p || !p.keys) throw new Error('Chưa có bản chụp trước khi khôi phục.');
     let set = 0,
-      removed = 0;
-    for (const k of HAK.Store.keys()) {
-      if (accountActive() && AUTH_KEYS.includes(k)) continue;
-      if (
-        k.indexOf('hak.') === 0 &&
-        k !== LAST_KEY &&
-        k !== AUTO_KEY &&
-        k !== SQL_KEY &&
-        k !== PRE_KEY &&
-        k !== LICENSE_KEY &&
-        k !== LOCKOUT_KEY &&
-        !(k in p.keys)
-      ) {
+      removed = 0,
+      skipped = 0;
+    const changes = p.changes || Object.fromEntries(Object.entries(p.keys).map(([k, before]) => [k, { before }]));
+    for (const [k, change] of Object.entries(changes)) {
+      if (!canUndoKey(k) || (accountActive() && AUTH_KEYS.includes(k))) continue;
+      check();
+      const current = HAK.Store.get(k, null);
+      if (JSON.stringify(current) === JSON.stringify(change.before)) continue;
+      if (p.changes && !change.values.some((v) => JSON.stringify(current) === JSON.stringify(v))) {
+        skipped++;
+        continue;
+      }
+      if (change.before === null) {
+        if (!p.changes) continue;
         await removeRestoreKey(k);
         removed++;
-      }
-    }
-    for (const k of Object.keys(p.keys)) {
-      if (accountActive() && AUTH_KEYS.includes(k)) continue;
-      if (p.keys[k] !== null) {
-        await writeRestoreKey(k, p.keys[k]);
+      } else {
+        await writeRestoreKey(k, change.before);
         set++;
       }
     }
+    check();
     await removeRestoreKey(PRE_KEY);
-    return { set, removed };
+    return { set, removed, skipped };
   }
   /**
    * L-14 (D-08): bộ lọc đã lưu nằm ở khóa "hak.sf.presets@<mã tài khoản>@<mã công ty>[.bak…]". Mã tài khoản sinh ra riêng trên từng máy,
@@ -502,10 +557,10 @@
   const CAT = 'hak.catalog.v1';
   /** Kiểm tra cấu trúc bản sao TRƯỚC khi ghi bất cứ gì (ném lỗi nếu hỏng). */
   function validateBackup(j) {
-    if (!j || j.app !== APP || typeof j.keys !== 'object' || !Array.isArray(j.archive))
+    if (!j || j.app !== APP || !j.keys || Array.isArray(j.keys) || typeof j.keys !== 'object' || !Array.isArray(j.archive))
       throw new Error('Đây không phải file sao lưu toàn bộ của app.');
     // Định dạng sao lưu do bản app MỚI HƠN tạo ra: không đoán — từ chối để không khôi phục thiếu / sai dữ liệu
-    if (j.v !== undefined && j.v !== 1)
+    if (j.v !== undefined && j.v !== 1 && j.v !== 2)
       throw new Error(
         'File sao lưu này dùng định dạng phiên bản ' +
           j.v +
@@ -568,32 +623,45 @@
       );
   }
   async function verifyManifest(j) {
-    if (!j || j.manifest === undefined) return 'unverified';
+    if (j.manifest === undefined && j.v !== 2) return 'unverified';
     const m = j.manifest;
-    if (!m || typeof m !== 'object') throw new Error('File sao lưu bị hỏng (manifest không hợp lệ).');
-    if (m.counts && typeof m.counts === 'object') {
-      const actualCounts = {
-        keys: Object.keys(j.keys || {}).length,
-        archive: (j.archive || []).length,
-        batches: (j.batches || []).length,
-        issued: (j.issued || []).length,
-        attachments: (j.attachments || []).length,
-        bklsTemplates: (j.bklsTemplates || []).length,
-      };
-      for (const k of Object.keys(actualCounts)) {
-        if (m.counts[k] !== undefined && m.counts[k] !== actualCounts[k]) {
-          throw new Error('File sao lưu bị hỏng (số lượng bản ghi không khớp).');
-        }
-      }
+    if (!m || m.v !== (j.v === 2 ? 2 : 1) || !m.counts || !m.sha256 || typeof m.counts !== 'object' || typeof m.sha256 !== 'object')
+      throw new Error('File sao lưu bị hỏng (manifest không hợp lệ).');
+    if (m.v === 2) {
+      const h = m.header;
+      if (
+        !h ||
+        !m.sizes ||
+        !Number.isFinite(Date.parse(j.exportedAt)) ||
+        (h.appVersion !== null && (typeof h.appVersion !== 'string' || !/^\d+\.\d+\.\d+$/.test(h.appVersion))) ||
+        (j.scope !== undefined && (j.scope?.kind !== 'month' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(j.scope.month)))
+      )
+        throw new Error('File sao lưu bị hỏng (thông tin phạm vi hoặc phiên bản không hợp lệ).');
+      const expected = JSON.stringify(portableManifestHeader(j.keys, j.scope, j.exportedAt, h.appVersion));
+      const digest = await sha256Text(expected);
+      if (JSON.stringify(h) !== expected || !digest || digest !== m.headerSha256)
+        throw new Error('File sao lưu bị hỏng (thông tin sản phẩm, công ty hoặc nguồn sao lưu không khớp).');
     }
-    if (m.sha256 && typeof m.sha256 === 'object') {
-      for (const k of Object.keys(m.sha256)) {
-        const val = j[k] === undefined ? (k === 'yearbook' ? null : k === 'keys' ? {} : []) : j[k];
-        const actual = await sha256Text(JSON.stringify(val));
-        if (actual && actual !== m.sha256[k]) {
-          throw new Error('File sao lưu bị hỏng (sai mã kiểm tra toàn vẹn dữ liệu).');
-        }
-      }
+    const actualCounts = {
+      keys: Object.keys(j.keys || {}).length,
+      archive: (j.archive || []).length,
+      batches: (j.batches || []).length,
+      issued: (j.issued || []).length,
+      attachments: (j.attachments || []).length,
+      bklsTemplates: (j.bklsTemplates || []).length,
+    };
+    for (const k of Object.keys(actualCounts)) {
+      if (m.counts[k] !== actualCounts[k]) throw new Error('File sao lưu bị hỏng (số lượng bản ghi không khớp).');
+    }
+    for (const k of [...Object.keys(actualCounts), 'yearbook']) {
+      if (!Object.prototype.hasOwnProperty.call(m.sha256, k) || !/^[a-f0-9]{64}$/.test(m.sha256[k]))
+        throw new Error('File sao lưu bị hỏng (thiếu mã kiểm tra toàn vẹn dữ liệu).');
+      const val = j[k] === undefined ? (k === 'yearbook' ? null : k === 'keys' ? {} : []) : j[k];
+      const section = JSON.stringify(val);
+      if (m.v === 2 && m.sizes[k] !== new TextEncoder().encode(section).byteLength)
+        throw new Error('File sao lưu bị hỏng (kích thước dữ liệu không khớp).');
+      const actual = await sha256Text(section);
+      if (!actual || actual !== m.sha256[k]) throw new Error('File sao lưu bị hỏng (sai mã kiểm tra toàn vẹn dữ liệu).');
     }
     return 'verified';
   }
@@ -668,10 +736,11 @@
     return { j, legacy: false, plan, manifest };
   }
   /** Chạy tuần tự các bước ghi, ghi lại bước nào xong / lỗi / chưa chạy và bước nào hoàn tác được. */
-  async function runSteps(steps) {
+  async function runSteps(steps, checkContext) {
     const report = steps.map((x) => ({ id: x.id, label: x.label, undoable: !!x.undoable, status: 'pending', n: 0 }));
     for (let i = 0; i < steps.length; i++) {
       try {
+        checkContext?.();
         const r = await steps[i].run();
         report[i].status = 'done';
         report[i].n = r && typeof r === 'object' ? r : { n: r };
@@ -720,13 +789,29 @@
    *            'replace' (KHÔI PHỤC về đúng thời điểm sao lưu: cài đặt + danh mục thay bằng bản sao; hồ sơ Lưu trữ / đợt Excel / nhật ký vẫn gộp theo phiên bản, KHÔNG xóa dữ liệu chỉ có trên máy này).
    * opts.parsed: kết quả inspect() để khỏi đọc lại file. Trả { …, report } hoặc ném lỗi có .report.
    */
-  async function restoreFile(file, opts) {
-    if (HAK.LicenseGate) HAK.LicenseGate.assertWritable(); // giấy phép hết hạn: chặn ghi (D1)
-    if (HAK.Auth && HAK.Auth.requireStepUp) await HAK.Auth.requireStepUp('data.restore'); // quyền theo vai trò + xác nhận lại mật khẩu (B4)
+  async function restoreFileUnlocked(file, opts) {
+    const context = () => JSON.stringify([HAK.Auth?.current?.()?.id || null, HAK.Auth?.company?.() || null]);
+    const startedIn = context();
+    const checkContext = () => {
+      if (context() !== startedIn) throw Error('Tài khoản hoặc công ty đã thay đổi. Chưa thể khôi phục.');
+      if (HAK.LicenseGate) HAK.LicenseGate.assertWritable();
+    };
+    const checkRestorePermission = async () => {
+      checkContext();
+      if (HAK.Auth?.requireStepUp) await HAK.Auth.requireStepUp('data.restore');
+      checkContext();
+    };
+    if (HAK.Auth?.requireStepUp) await HAK.Auth.requireStepUp('data.restore');
     const keepAuth = accountActive() || !!(opts && opts.keepAuth);
     let mode = opts && opts.mode === 'replace' ? 'replace' : 'merge';
     const ins = (opts && opts.parsed) || (await inspect(file)),
-      j = ins.j; // v2.7.5: .zip hoặc .json
+      j = JSON.parse(JSON.stringify(ins.j)); // snapshot preview; revalidate before any mutation
+    if (ins.legacy) {
+      if (!j || j.app !== 'hak-bienban-archive' || !Array.isArray(j.items)) throw new Error('File Lưu trữ không hợp lệ.');
+    } else {
+      validateBackup(j);
+      await verifyManifest(j);
+    }
     if (kindOf(j) === 'month') {
       // quy tắc 34: bản tháng CHỈ nhập bổ sung — không thay thế (sẽ xóa / ghi đè dữ liệu tháng khác)
       if (opts && opts.mode === 'replace')
@@ -741,6 +826,7 @@
       if (why) throw new Error(why);
     }
     await validateArchive(ins.legacy ? j.items : j.archive); // L-12: kiểm trước khi ghi bất cứ gì
+    await checkRestorePermission();
     if (ins.legacy) {
       // file sao lưu riêng Lưu trữ (bản cũ)
       const r = await HAK.Archive.importItems(j.items);
@@ -751,6 +837,7 @@
       throw new Error(
         'Không chụp được bản hiện tại trước khi khôi phục (bộ nhớ trình duyệt đầy?). Chưa thay đổi gì — hãy Sao lưu toàn bộ ra file rồi dọn bớt dữ liệu trước.'
       );
+    await checkRestorePermission();
     const out = {
       legacy: false,
       keys: 0,
@@ -813,12 +900,12 @@
               out.conflicts = (rp.conflicts || []).length;
               out.dupPayments = ((rp.customs || {}).duplicatePayments || []).length;
               out.maybePayments = ((rp.customs || {}).maybe || []).length;
-              await writeRestoreKey(CAT, merged);
+              await writeJournaledRestoreKey(CAT, merged, checkContext);
               out.keys++;
               continue;
             }
             if (merge && k !== CAT && HAK.Store.get(k, null) !== null) continue; // nhập bổ sung: không đè cài đặt đang có
-            await writeRestoreKey(k, j.keys[k0]);
+            await writeJournaledRestoreKey(k, j.keys[k0], checkContext);
             out.keys++;
           }
           return { n: out.keys };
@@ -862,7 +949,7 @@
         },
       },
     ];
-    out.report = await runSteps(steps);
+    out.report = await runSteps(steps, checkContext);
     await markSnapshotComplete();
     return out;
   }
@@ -1265,7 +1352,14 @@
       }
       const inner = z.file(ZIP_INNER);
       if (!inner) throw new Error('File sao lưu tự động thiếu dữ liệu bên trong.');
-      await inner.async('string');
+      let backup;
+      try {
+        backup = JSON.parse(await inner.async('string'));
+      } catch (e) {
+        throw new Error('File sao lưu tự động chứa JSON không hợp lệ.');
+      }
+      if (!backup || backup.app !== APP || backup.v !== 2) throw new Error('File sao lưu tự động thiếu định dạng Manifest V2.');
+      await verifyManifest(backup);
     }
   }
   const autoDue = (c) => c.on && !(c.last && c.last.ok && c.last.at <= Date.now() && Date.now() - c.last.at < AUTO_EVERY);
@@ -1701,6 +1795,10 @@
     );
   }
   /** Hộp chọn: Nhập bổ sung (an toàn, theo phiên bản) | Khôi phục về thời điểm sao lưu (ghi đè danh mục & cài đặt) | Hủy. Trả 'merge' | 'replace' | null. */
+  const restoreIntegrityWarning = (info) =>
+    info.manifest === 'unverified'
+      ? '<p class="alert alert-warning">Bản sao lưu cũ chưa có mã kiểm tra toàn vẹn. Chỉ tiếp tục nếu bạn tin cậy nguồn tệp.</p>'
+      : '';
   function chooseMode(info) {
     if (HAK.Backup && HAK.Backup._choose) return Promise.resolve(HAK.Backup._choose(info));
     return new Promise((ok) => {
@@ -1713,6 +1811,7 @@
       const c = info.plan.catalog;
       m.innerHTML =
         '<div class="modal-dialog modal-lg"><div class="modal-content"><div class="modal-header"><h5 class="modal-title">Nhập từ bản sao lưu — chọn cách nhập</h5></div><div class="modal-body">' +
+        restoreIntegrityWarning(info) +
         planHtml(info.plan) +
         '<div class="border rounded p-2 mb-2"><b>Nhập bổ sung (khuyên dùng)</b><div class="small">Gộp theo phiên bản: dữ liệu <b>mới hơn trên máy này được giữ</b> (vd. máy 700 BDMT phiên bản 4 + bản sao 500 BDMT phiên bản 2 → giữ 700); hợp đồng đã mở lại vẫn mở; cài đặt đang có không bị đè; nhập lặp lại cho cùng kết quả.</div></div>' +
         '<div class="border border-danger rounded p-2"><b>Thay thế (ghi đè các mục có trong file)</b><div class="small">Cài đặt và <b>danh mục hợp đồng' +
@@ -1757,6 +1856,7 @@
         '</b> tờ khai, <b>' +
         (cn.customers || 0) +
         '</b> khách hàng mà các hồ sơ đó gắn tới.</p>' +
+        restoreIntegrityWarning(info) +
         planHtml(info.plan) +
         '<div class="border rounded p-2"><b>Chỉ NHẬP BỔ SUNG</b><div class="small">Thêm phần còn thiếu, cập nhật phần cũ hơn; <b>không xóa hay ghi đè các tháng khác</b>, không thay cài đặt. Nhập lại cùng file không tạo bản trùng.</div></div>' +
         '</div><div class="modal-footer"><button class="btn btn-primary" data-choice="merge" type="button">Nhập bổ sung</button><button class="btn btn-secondary" data-choice="cancel" type="button">Hủy</button></div></div></div>';
@@ -2085,7 +2185,9 @@
                   r.set +
                   ' mục cài đặt / danh mục, gỡ ' +
                   r.removed +
-                  ' mục mới. Hồ sơ Lưu trữ đã nhập vẫn giữ.',
+                  ' mục mới' +
+                  (r.skipped ? ', giữ ' + r.skipped + ' mục đã được chỉnh sửa sau khôi phục' : '') +
+                  '. Hồ sơ Lưu trữ đã nhập vẫn giữ.',
                 'success'
               );
               HAK.reloadAfterWrites ? HAK.reloadAfterWrites(1200) : root.setTimeout(() => root.location.reload(), 1200);

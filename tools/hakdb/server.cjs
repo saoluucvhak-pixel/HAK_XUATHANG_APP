@@ -8,7 +8,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { HakDb, HakDbError } = require('./engine.cjs');
+const { HakDb, HakDbError, sha256File } = require('./engine.cjs');
 
 const MAX_BODY = 36 * 1024 * 1024;
 const SESSION_TTL = 8 * 3600 * 1000;
@@ -21,7 +21,7 @@ const localStamp = (d) =>
 /**
  * Sao lưu vào THƯ MỤC NGƯỜI DÙNG CHỌN (Thư mục sao lưu SQLite): dir phải là đường dẫn tuyệt đối, không có "..", không ghi ra ngoài dir.
  * Tên tệp luôn là HAK_SQLite_<yyyymmdd-HHMMSS>.db (body.name chỉ được dùng nếu ĐÚNG mẫu đó). Ghi xong mở lại tệp chạy integrity_check (không đạt → xóa bản vừa ghi, báo lỗi).
- * body.keep (số nguyên ≥ 1): xoay vòng — chỉ XÓA tệp khớp mẫu HAK_SQLite_<yyyymmdd-HHMMSS>.db trong dir, giữ keep bản mới nhất; tệp khác không bao giờ bị đụng.
+ * body.keep (số nguyên ≥ 1): xoay vòng các bản có xác nhận nguồn hợp lệ, giữ lại bản mới và các tệp chưa được xác minh.
  */
 /** Lý do tiếng Việt cho lỗi hệ thống tệp (không đưa mã / thông báo tiếng Anh của hệ điều hành cho người dùng). */
 function fsReason(e) {
@@ -33,7 +33,52 @@ function fsReason(e) {
   if (c === 'ENAMETOOLONG') return 'đường dẫn quá dài';
   return 'lỗi hệ thống tệp';
 }
-function backupToDir(db, body, clean) {
+// Quy tắc giống HAKDocs: tệp xác nhận giữ ngoài snapshot, gắn với đường dẫn,
+// databaseId, kích thước và SHA-256. Bản tham chiếu dùng HMAC lưu khóa riêng
+// trong data-dir; định dạng không dùng thay cho xác nhận Windows DPAPI.
+const retentionFile = (snapshot) => snapshot + '.retention';
+function publishExclusive(file, bytes) {
+  const stage = fs.mkdtempSync(path.join(path.dirname(file), '.hak-retention-'));
+  const stagedFile = path.join(stage, 'proof');
+  try {
+    const fd = fs.openSync(stagedFile, 'wx', 0o600);
+    try {
+      fs.writeFileSync(fd, bytes);
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
+    fs.linkSync(stagedFile, file);
+  } finally {
+    try {
+      fs.rmSync(stage, { recursive: true, force: true });
+    } catch {
+      /* giữ staging nếu hệ điều hành không cho dọn */
+    }
+  }
+}
+function retentionKey(file) {
+  const stat = fs.lstatSync(file, { throwIfNoEntry: false });
+  if (!stat) {
+    try {
+      publishExclusive(file, crypto.randomBytes(32));
+    } catch (e) {
+      if (e.code !== 'EEXIST') throw e;
+    }
+  }
+  const info = fs.lstatSync(file);
+  if (!info.isFile() || info.size !== 32 || (process.platform !== 'win32' && (info.mode & 0o077) !== 0))
+    throw new Error('Invalid retention key');
+  const key = fs.readFileSync(file);
+  if (key.length !== 32) throw new Error('Invalid retention key');
+  return key;
+}
+const rotationProof = (key, file, databaseId, size, sha256) =>
+  crypto
+    .createHmac('sha256', key)
+    .update(JSON.stringify(['com.hakgroup.xuathang/sqlite-backup-retention/v1', file, databaseId, size, sha256]))
+    .digest();
+function backupToDir(db, body, clean, keyFile) {
   const dir = String(body.dir);
   if (dir.indexOf('\0') >= 0 || !path.isAbsolute(dir) || dir.split(/[\\/]+/).includes('..'))
     throw new HakDbError('bad-request', 'Thư mục sao lưu không hợp lệ: cần đường dẫn đầy đủ (ví dụ D:\\SaoLuu\\HAK), không chứa "..".');
@@ -60,7 +105,12 @@ function backupToDir(db, body, clean) {
         : 'Không ghi được bản sao lưu (' + fsReason(e) + ').'
     );
   }
-  const integrity = HakDb.integrityOfFile(dest);
+  let integrity = 'ok';
+  try {
+    HakDb.inspectSnapshot(dest, r.databaseId);
+  } catch (e) {
+    integrity = 'Snapshot identity or integrity verification failed';
+  }
   if (integrity !== 'ok') {
     try {
       fs.rmSync(dest, { force: true });
@@ -72,20 +122,46 @@ function backupToDir(db, body, clean) {
       'Bản sao lưu vừa ghi không đạt kiểm tra toàn vẹn (' + integrity + '), đã xóa bản đó. Dữ liệu gốc không bị ảnh hưởng.'
     );
   }
+  let key;
+  try {
+    key = retentionKey(keyFile);
+    publishExclusive(retentionFile(dest), rotationProof(key, dest, r.databaseId, r.size, r.sha256));
+  } catch {
+    throw new HakDbError('io', 'Đã giữ lại bản SQLite vừa ghi, nhưng chưa ghi được xác nhận quản lý bản sao. Chưa xoay vòng bản cũ.');
+  }
   const removed = [];
   const keep = Number.isInteger(body.keep) && body.keep >= 1 ? body.keep : 0;
   if (keep) {
     // L-25: xoay vòng theo thời điểm ghi (mới nhất giữ lại), không theo tên; trùng thời điểm thì so tên — giống HAKDocs.cs
+    const verified = (f) => {
+      const file = path.join(root, f);
+      const stat = fs.lstatSync(file);
+      const proof = fs.lstatSync(retentionFile(file));
+      if (!stat.isFile() || !proof.isFile() || proof.size !== 32) throw new Error('Invalid retention proof');
+      const recorded = fs.readFileSync(retentionFile(file));
+      const expected = rotationProof(key, file, r.databaseId, stat.size, sha256File(file));
+      if (recorded.length !== expected.length || !crypto.timingSafeEqual(recorded, expected)) throw new Error('Invalid retention proof');
+      HakDb.inspectSnapshot(file, r.databaseId);
+      return { f, t: stat.mtimeMs };
+    };
     const mine = fs
       .readdirSync(root)
-      .filter((f) => AUTO_NAME.test(f) && f !== path.basename(dest)) // BK-1: không bao giờ xóa chính bản vừa ghi
-      .map((f) => ({ f, t: fs.statSync(path.join(root, f)).mtimeMs }))
+      .filter((f) => AUTO_NAME.test(f) && f !== path.basename(dest))
+      .flatMap((f) => {
+        try {
+          return [verified(f)];
+        } catch {
+          return []; // preserve unknown, foreign, legacy and corrupt snapshots
+        }
+      })
       .sort((x, y) => y.t - x.t || (x.f < y.f ? 1 : x.f > y.f ? -1 : 0))
       .map((x) => x.f);
     for (const f of mine.slice(Math.max(0, keep - 1))) {
       try {
-        fs.rmSync(path.join(root, f), { force: true });
+        verified(f); // recheck immediately before deletion; not a filesystem lock
+        fs.unlinkSync(path.join(root, f));
         removed.push(f);
+        fs.unlinkSync(retentionFile(path.join(root, f)));
       } catch (e) {
         /* không xóa được thì thôi — không làm hỏng việc sao lưu */
       }
@@ -241,7 +317,7 @@ function createServer(opt) {
           const name = clean(body.name || 'hak-' + new Date().toISOString().replace(/[:.]/g, '-'));
           return reply(res, 200, db.backup(path.join(dataDir, 'backups', name.endsWith('.db') ? name : name + '.db')), cors);
         }
-        return reply(res, 200, backupToDir(db, body, clean), cors);
+        return reply(res, 200, backupToDir(db, body, clean, path.join(dataDir, '.backup-retention.key')), cors);
       }
       code = 404;
       return reply(res, 404, { error: { code: 'bad-request', message: 'Không có điểm cuối ' + url } }, cors);

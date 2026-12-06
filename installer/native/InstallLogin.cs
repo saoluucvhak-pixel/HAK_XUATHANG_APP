@@ -36,7 +36,7 @@ internal static class InstallLogin
             AddWide(fields, new Label { Text = "Hoặc tạo tài khoản để đăng nhập", AutoSize = true, Margin = new Padding(3, 12, 3, 5) });
             var name = AddInput(fields, "Họ tên", 80, false);
             var username = AddInput(fields, "Tên đăng nhập", 32, false);
-            var password = AddInput(fields, "Mật khẩu (ít nhất 6 ký tự)", 256, true);
+            var password = AddInput(fields, "Mật khẩu (ít nhất 8 ký tự)", 256, true);
             var confirm = AddInput(fields, "Nhập lại mật khẩu", 256, true);
             var create = new Button { Text = "Tạo tài khoản", AutoSize = true };
             AddWide(fields, create);
@@ -63,9 +63,9 @@ internal static class InstallLogin
                     ShowError(form, "Nhập họ tên và tên đăng nhập 2–32 ký tự (chữ không dấu, số hoặc dấu . _ -).");
                     return;
                 }
-                if (password.Text.Length < 6 || password.Text != confirm.Text)
+                if (password.Text.Length < 8 || password.Text != confirm.Text)
                 {
-                    ShowError(form, "Mật khẩu phải có ít nhất 6 ký tự và hai lần nhập phải khớp.");
+                    ShowError(form, "Mật khẩu phải có ít nhất 8 ký tự và hai lần nhập phải khớp.");
                     return;
                 }
                 try

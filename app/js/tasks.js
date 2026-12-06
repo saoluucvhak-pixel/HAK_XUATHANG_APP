@@ -154,38 +154,44 @@
    * Trả 'ok' (đã drain; từ lúc này không nhận việc mới cho tới endDrain) hoặc 'cancelled'.
    */
   async function drain(opts = {}) {
+    if (draining) return 'cancelled';
     const action = opts.action || 'đổi công ty';
     const ask = opts.ask || defaultAsk;
     const timeoutMs = opts.timeoutMs == null ? api.timeoutMs : opts.timeoutMs;
     const pollMs = opts.pollMs || 100;
-    draining = true; // từ giờ chặn việc mới (cả khi đang hỏi người dùng)
-    const cancel = () => ((draining = false), 'cancelled');
-    const dirty = collectDirty();
-    if (dirty.length) {
-      const choice = await ask({ kind: 'dirty', items: dirty, action });
-      if (choice === 'save') {
-        for (const d of dirty) {
-          let ok = false;
-          try {
-            ok = d.save ? await d.save() : false;
-          } catch (e) {
-            ok = false;
+    draining = true;
+    let completed = false;
+    try {
+      const dirty = collectDirty();
+      let discard = false;
+      if (dirty.length) {
+        const choice = await ask({ kind: 'dirty', items: dirty, action });
+        if (choice === 'save') {
+          for (const d of dirty) {
+            if (!d.save || !(await d.save())) return 'cancelled';
           }
-          if (!ok) return cancel(); // lưu không xong: ở lại, không mất dữ liệu
-        }
-      } else if (choice === 'discard') dirty.forEach((d) => d.discard && d.discard());
-      else return cancel();
-    }
-    let started = Date.now();
-    while (running.size) {
-      if (Date.now() - started > timeoutMs) {
-        const choice = await ask({ kind: 'tasks', tasks: list(), action });
-        if (choice !== 'wait') return cancel(); // không ép thoát, không báo thành công
-        started = Date.now();
+        } else if (choice === 'discard') discard = true;
+        else return 'cancelled';
       }
-      await new Promise((r) => setTimeout(r, pollMs));
+      let started = Date.now();
+      while (running.size) {
+        if (Date.now() - started > timeoutMs) {
+          const choice = await ask({ kind: 'tasks', tasks: list(), action });
+          if (choice !== 'wait') return 'cancelled';
+          started = Date.now();
+        }
+        await new Promise((r) => setTimeout(r, pollMs));
+      }
+      if (discard) dirty.forEach((d) => d.discard && d.discard());
+      completed = true;
+      return 'ok';
+    } catch (e) {
+      console.error('Không thể kết thúc phiên làm việc:', e);
+      if (HAK.UI?.toast) HAK.UI.toast('Chưa thể ' + action + '. Kiểm tra tác vụ hoặc biểu mẫu đang mở rồi thử lại.', 'error');
+      return 'cancelled';
+    } finally {
+      if (!completed) draining = false;
     }
-    return 'ok';
   }
   const endDrain = () => {
     draining = false;

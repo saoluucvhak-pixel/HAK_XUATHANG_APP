@@ -321,11 +321,11 @@
       throw asError(e);
     }
   }
-  async function del(store, key) {
+  async function del(store, key, revision) {
     S().assertOpen();
     const m = map(store);
     try {
-      const ops = [{ op: 'del', table: m.table, key }];
+      const ops = [{ op: 'del', table: m.table, key, ifRev: revision }];
       if (store === 'kv' && key === CATALOG_KEY) ops.push(...catalogClearOps());
       await S().call('/db/tx', { ops });
     } catch (e) {
@@ -381,7 +381,14 @@
   /* ---------------- kv ---------------- */
   const kvAll = () => getAll('kv');
   const kvPut = (key, val) => put('kv', { key, val, ts: Date.now() });
-  const kvDel = (key) => del('kv', key);
+  async function kvDel(key, check) {
+    if (!check) return del('kv', key);
+    S().assertOpen();
+    const row = await getRow('kv', key);
+    const error = check(row ? row.rec.val : undefined);
+    if (error) throw Object.assign(new Error(error), { conflict: true });
+    if (row) await del('kv', key, row.rev);
+  }
   const kvClear = () => clear('kv');
   /**
    * So sánh-và-ghi một bản ghi kv: check(giá trị hiện tại | undefined) → chuỗi lỗi hoặc null; nếu null thì ghi `next`.

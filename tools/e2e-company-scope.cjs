@@ -123,14 +123,17 @@ async function login(p) {
   });
 
   const reopen = async (co) => {
-    if (co)
-      await p.evaluate((c) => {
-        const s = JSON.parse(sessionStorage.getItem('hak.session'));
-        s.co = c;
-        sessionStorage.setItem('hak.session', JSON.stringify(s));
-      }, co);
+    // Raw Playwright reload bypasses the app's guarded reload. Complete the
+    // fixture writes first so this test measures persisted company isolation.
+    await p.evaluate(async (c) => {
+      await HAK.Store.flush();
+      if (!c) return;
+      const s = JSON.parse(sessionStorage.getItem('hak.session'));
+      s.co = c;
+      sessionStorage.setItem('hak.session', JSON.stringify(s));
+    }, co);
     await p.reload();
-    await p.waitForFunction(() => window.HAK && HAK.Auth && HAK.Auth.company(), null, { timeout: 20000 });
+    await p.waitForFunction((c) => window.HAK?.Auth?.company() && (!c || HAK.Auth.company() === c), co, { timeout: 20000 });
     await p.waitForTimeout(2500);
   };
   await reopen('hak');

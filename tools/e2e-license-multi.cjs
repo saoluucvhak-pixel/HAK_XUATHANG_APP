@@ -214,7 +214,7 @@ async function main() {
       await context.close();
     }
 
-    // 2) Hết hạn từng giấy phép: chỉ cảnh báo, nêu đúng công ty; không khóa.
+    // 2) Cảnh báo hết hạn theo công ty đang làm việc; vẫn cho phép mở công ty.
     {
       const { context, page, errors } = await newContext(browser);
       await openApp(page);
@@ -230,10 +230,18 @@ async function main() {
         HAK.Store.set(HAK.License.KEY, s);
       });
       await reload(page);
-      await page.getByText('Đại Hiệp (MST 4000858740) đã hết hạn').waitFor({ timeout: 8000 });
-      assert.equal(await page.locator('#licGate').count(), 0, 'hết hạn không khóa app');
-      assert.equal(await page.getByText('Hoàng Anh Khôi (MST 0401447476) đã hết hạn').count(), 0, 'giấy phép còn hạn không bị cảnh báo');
+      const expired = page.getByText('(MST 4000858740) đã hết hạn');
       await pickOrEnter(page);
+      const licensed = await companiesOf(page);
+      const validCompany = licensed.find((company) => company.tax === HAK_CO.MST);
+      const expiredCompany = licensed.find((company) => company.tax === DH_CO.MST);
+      assert.equal(await page.evaluate(() => HAK.Auth.company()), validCompany.id);
+      assert.equal(await expired.count(), 0, 'công ty còn hạn không thấy cảnh báo của công ty khác');
+      await page.locator('#btnCompany').click();
+      await page.locator('#auCos button[data-co=' + JSON.stringify(expiredCompany.id) + ']').click();
+      await expired.waitFor({ timeout: 8000 });
+      assert.equal(await page.locator('#licGate').count(), 0, 'hết hạn vẫn mở được công ty');
+      assert.equal(await page.getByText('(MST 0401447476) đã hết hạn').count(), 0);
       assert.equal((await allowed(page)).length, 2);
       assert.deepEqual(errors, []);
       await context.close();

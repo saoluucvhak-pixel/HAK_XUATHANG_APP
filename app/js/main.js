@@ -582,6 +582,10 @@
       const info = await X.readFile(file, (p) => Loading.set(p));
       const bytes = HAK.Batches ? await file.arrayBuffer() : null; // file gốc → lưu bền để mở lại app vẫn còn
       if (App.type !== type) return;
+      if (HAK.Tasks?.draining) {
+        toast('Chưa nhập file vì đang đổi công ty hoặc đăng xuất. Hãy nhập lại trong phiên làm việc phù hợp.', 'warning');
+        return;
+      }
       const sl = App.slot();
       const bi = sl.batches.findIndex((b) => b.fileName === file.name);
       const replaced = bi >= 0;
@@ -687,7 +691,19 @@
     }
   }
   async function handleFiles(list) {
-    for (const f of Array.from(list || [])) await handleFile(f);
+    const files = Array.from(list || []);
+    const read = async () => {
+      for (const f of files) {
+        if (HAK.Tasks?.draining) break;
+        await handleFile(f);
+      }
+    };
+    try {
+      if (HAK.Tasks) await HAK.Tasks.track('Nhập phiếu cân Excel', read);
+      else await read();
+    } catch (e) {
+      toast(e.message || 'Chưa thể nhập file Excel.', 'error');
+    }
   }
 
   /** Phân tích lại 1 ngăn dữ liệu (theo sheet / ánh xạ cột của chính ngăn đó). */
@@ -1711,6 +1727,16 @@
       if (HAK.Storage && HAK.Storage.mode === 'blocked') {
         HAK.Storage.showBlocked();
         return false;
+      }
+      if (HAK.Storage && HAK.Storage.mode === 'sqlite') {
+        // Config.load() chạy lúc nạp script, TRƯỚC khi SQLite đổ dữ liệu vào bộ nhớ trình duyệt. Hồ sơ trình duyệt mới (đổi máy, xóa dữ liệu trình duyệt,
+        // nâng cấp) giữ số phiên bản cũ nên áp giấy phép báo "xung đột" giả và hiện màn "Cần tải lại". Nạp lại sau khi đổ dữ liệu để rev khớp.
+        try {
+          if (HAK.Config && HAK.Config.load) HAK.Config.load();
+          if (HAK.Vehicles && HAK.Vehicles.loadSaved) HAK.Vehicles.loadSaved();
+        } catch (e) {
+          console.warn('Không nạp lại cấu hình sau khi đọc SQLite:', e);
+        }
       }
       return true;
     });

@@ -43,6 +43,7 @@ const CLEAR_ORDER = [
   'kv',
 ];
 async function resetData() {
+  if (process.env.HAK_E2E_NO_RESET) return; // HAKDocs đã có kho tài khoản native: phiên khởi động không xóa được dữ liệu nghiệp vụ (bằng chứng)
   if (!EXTERNAL) {
     const db = srv.hakdb.db,
       keep = new Set(['meta', 'audit_log', 'sqlite_sequence']);
@@ -83,6 +84,11 @@ Module._load = function (request) {
           },
           process.env.HAK_DB_URL || 'http://127.0.0.1:' + port
         );
+        // Các bài e2e khác không được tự chuyển tài khoản sang kho native (làm đổi chế độ máy chủ giữa chừng); bài chuyển tài khoản đặt HAK_E2E_NATIVE_ENROLL=1.
+        if (!process.env.HAK_E2E_NATIVE_ENROLL)
+          await c.addInitScript(() => {
+            window.HAK_NATIVE_ENROLL = false;
+          });
         await c.route('**/native/hakdocs-token.js', (r) =>
           r.fulfill({ contentType: 'application/javascript', body: "window.HAK_DOCS_TOKEN='" + TOKEN + "';" })
         );

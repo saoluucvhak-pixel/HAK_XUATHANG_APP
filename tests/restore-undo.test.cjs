@@ -86,8 +86,10 @@ function sqlite() {
     if (error) throw Error(error);
     durable.set(key, structuredClone(value));
   };
-  HAK.DB.kvDel = async (key) => {
+  HAK.DB.kvDel = async (key, check) => {
     if (key === failing) throw Error('SQLite delete failed');
+    const error = check?.(durable.get(key));
+    if (error) throw Error(error);
     durable.delete(key);
   };
   const seed = (key, value) => {
@@ -140,4 +142,26 @@ test('SQLite: hoàn tác phải chờ ghi; lỗi vẫn giữ bản chụp để 
   assert.deepEqual(s.durable.get('hak.config.v1'), { a: 1 });
   assert.equal(s.durable.has('hak.tpl.moi'), false);
   assert.equal(s.durable.has('hak.prerestore.v1'), false);
+});
+
+test('hoàn tác giữ cài đặt ngoài lần khôi phục và cài đặt được sửa sau đó', async () => {
+  boot(false);
+  HAK.Store.set('hak.config.v1', { a: 1 });
+  await HAK.Backup.restoreFile(fileOf(backupOf({ 'hak.config.v1': { a: 9 }, 'hak.tpl.moi': { x: 1 } })), { mode: 'replace' });
+  HAK.Store.set('hak.config.v1', { a: 10 });
+  HAK.Store.set('hak.tpl.luu-sau', { x: 2 });
+  const outcome = await HAK.Backup.undoRestore();
+  assert.equal(outcome.skipped, 1);
+  assert.deepEqual(HAK.Store.get('hak.config.v1'), { a: 10 });
+  assert.deepEqual(HAK.Store.get('hak.tpl.luu-sau'), { x: 2 });
+  assert.equal(HAK.Store.get('hak.tpl.moi', null), null);
+});
+
+test('SQLite: mục mới đã được cửa sổ khác sửa không bị xóa khi hoàn tác', async () => {
+  const s = sqlite();
+  await HAK.Backup.restoreFile(fileOf(backupOf({ 'hak.tpl.moi': { x: 1 } })), { mode: 'replace' });
+  s.durable.set('hak.tpl.moi', { x: 2 });
+  await assert.rejects(HAK.Backup.undoRestore(), /đã thay đổi/);
+  assert.deepEqual(s.durable.get('hak.tpl.moi'), { x: 2 });
+  assert.ok(s.durable.has('hak.prerestore.v1'));
 });

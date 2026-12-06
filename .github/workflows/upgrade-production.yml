@@ -1,0 +1,142 @@
+name: Nâng cấp từ bản production 2.27.1 đã kích hoạt
+
+# Chạy tay (workflow_dispatch). Cài đúng bộ cài PRODUCTION v2.27.1 (kiểm SHA-256), kích hoạt giấy phép thật bằng secret HAK_TEST_LICENSE_BUNDLE,
+# tạo tài khoản + dữ liệu thử, nâng cấp bằng bộ cài ứng viên dựng từ chính commit này, rồi kiểm dữ liệu / tài khoản / giấy phép / phiên native.
+# Lần chạy tay: 3. Giấy phép và khóa chỉ nằm trong bộ nhớ của bước Node; log và artifact chỉ có hash, số bản ghi và kết quả ĐẠT/LỖI.
+on:
+  workflow_dispatch:
+  # Cho phép chạy khi workflow mới chỉ có trên nhánh làm việc (chưa gộp vào main): đẩy một thay đổi vào chính tệp này là chạy.
+  push:
+    branches: [claude/intelligent-brahmagupta-utz19c]
+    paths: ['.github/workflows/upgrade-production.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  upgrade:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm i --no-save playwright@1.63.0
+      - name: Kiểm secret giấy phép (không in giá trị)
+        shell: pwsh
+        env:
+          HAK_TEST_LICENSE_BUNDLE: ${{ secrets.HAK_TEST_LICENSE_BUNDLE }}
+        run: |
+          if (-not $env:HAK_TEST_LICENSE_BUNDLE) { throw 'Thiếu secret HAK_TEST_LICENSE_BUNDLE. Thêm secret rồi chạy lại.' }
+          'Secret có mặt (' + $env:HAK_TEST_LICENSE_BUNDLE.Length + ' ký tự).'
+      - name: Dựng HAKDocs.exe và bộ cài ứng viên từ commit này
+        timeout-minutes: 15
+        shell: pwsh
+        run: |
+          & ./installer/native/build.ps1
+          if (-not (Test-Path app/native/HAKDocs.exe)) { throw 'HAKDocs.exe was not built' }
+          choco install nsis -y --no-progress
+          Copy-Item app installer/app -Recurse
+          Set-Content -Path installer/app/native/hakdocs-token.js -Value "window.HAK_DOCS_TOKEN='';" -Encoding ascii
+          Copy-Item installer/icon/app.ico installer/app/app.ico
+          $mk = @("${env:ProgramFiles(x86)}\NSIS\makensis.exe", "$env:ProgramFiles\NSIS\makensis.exe", 'C:\ProgramData\chocolatey\lib\nsis\tools\makensis.exe') | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $mk) { $mk = (Get-Command makensis -ErrorAction Stop).Source }
+          Push-Location installer
+          try { & $mk setup.nsi; if ($LASTEXITCODE -ne 0) { throw 'makensis failed' } } finally { Pop-Location }
+          $cand = Resolve-Path installer/HAK_QuanLyXuatHang_Setup.exe
+          "HAK_CANDIDATE_SETUP=$cand" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          'Bộ cài ứng viên SHA-256: ' + (Get-FileHash -Algorithm SHA256 $cand).Hash.ToLowerInvariant()
+      - name: Tải bộ cài production 2.27.1 và kiểm SHA-256
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          $dest = Join-Path $env:RUNNER_TEMP 'HAK_QuanLyXuatHang_Setup_v2.27.1.exe'
+          Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/releases/download/v2.27.1/HAK_QuanLyXuatHang_Setup_v2.27.1.exe' -OutFile $dest
+          $hash = (Get-FileHash -Algorithm SHA256 $dest).Hash.ToLowerInvariant()
+          if ($hash -ne '069fd7bb5dd32b1b65d1c73598ceddb0da9ec5f6bd788c1064d93556db4a5c98') { throw "SHA-256 bản production không khớp: $hash" }
+          if ((Get-Item $dest).Length -ne 2551897) { throw 'Kích thước bản production không khớp' }
+          "HAK_PROD_SETUP=$dest" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "Bản production 2.27.1 đạt SHA-256 $hash"
+      - name: Cài 2.27.1, kích hoạt giấy phép thật, tạo dữ liệu thử
+        timeout-minutes: 15
+        shell: pwsh
+        env:
+          HAK_BROWSER_CHANNEL: msedge
+          HAK_TEST_LICENSE_BUNDLE: ${{ secrets.HAK_TEST_LICENSE_BUNDLE }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $env:RUNNER_TEMP 'hak-upgrade'
+          $install = Join-Path $root 'app'
+          $evidence = Join-Path $root 'evidence'
+          New-Item -ItemType Directory -Force -Path $evidence | Out-Null
+          "HAK_UPGRADE_INSTALL=$install" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "HAK_UPGRADE_EVIDENCE=$evidence" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          $data = Join-Path $root 'du lieu HAK'
+          "HAK_UPGRADE_DATA=$data" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          $setup = Start-Process -FilePath $env:HAK_PROD_SETUP -ArgumentList "/S /D=$install" -Wait -PassThru -WindowStyle Hidden
+          if ($setup.ExitCode -ne 0) { throw "Cài 2.27.1 lỗi (mã $($setup.ExitCode))" }
+          if (-not (Select-String -Path (Join-Path $install 'js\version.js') -Pattern "2.27.1" -Quiet)) { throw 'Chưa phải bản 2.27.1' }
+          $before = [ordered]@{ version = '2.27.1'; hakDocsSha256 = (Get-FileHash -Algorithm SHA256 (Join-Path $install 'native\HAKDocs.exe')).Hash.ToLowerInvariant(); bytes = (Get-Item (Join-Path $install 'native\HAKDocs.exe')).Length }
+          $before | ConvertTo-Json | Set-Content (Join-Path $evidence 'install-before.json')
+          $env:HAK_DATA_DIR = $data
+          $env:HAK_DB_ACTIVATE = '1'
+          $p = Start-Process -FilePath (Join-Path $install 'native\HAKDocs.exe') -ArgumentList '--serve' -PassThru -WindowStyle Hidden
+          "HAK_UPGRADE_PID=$($p.Id)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          $up = $false
+          for ($i = 0; $i -lt 40 -and -not $up; $i++) { try { Invoke-RestMethod 'http://127.0.0.1:31879/status' -TimeoutSec 2 | Out-Null; $up = $true } catch { Start-Sleep -Milliseconds 500 } }
+          if (-not $up) { throw 'HAKDocs 2.27.1 không trả lời' }
+          $env:HAK_INSTALL_DIR = $install
+          $env:HAK_EVIDENCE_DIR = $evidence
+          $env:NODE_OPTIONS = "--require $env:GITHUB_WORKSPACE/tools/pw-channel.cjs"
+          node tools/upgrade-prod/run.cjs before
+          if ($LASTEXITCODE -ne 0) { throw 'Chuẩn bị trên bản 2.27.1 lỗi' }
+      - name: Nâng cấp bằng bộ cài ứng viên khi HAKDocs 2.27.1 đang chạy
+        timeout-minutes: 10
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $running = Get-Process -Id $env:HAK_UPGRADE_PID -ErrorAction SilentlyContinue
+          if (-not $running) { throw 'HAKDocs 2.27.1 phải đang chạy khi nâng cấp (kịch bản app đang mở)' }
+          $setup = Start-Process -FilePath $env:HAK_CANDIDATE_SETUP -ArgumentList "/S /D=$env:HAK_UPGRADE_INSTALL" -Wait -PassThru -WindowStyle Hidden
+          if ($setup.ExitCode -ne 0) { throw "Nâng cấp lỗi (mã $($setup.ExitCode))" }
+          if (Get-Process -Id $env:HAK_UPGRADE_PID -ErrorAction SilentlyContinue) { throw 'Bộ cài phải dừng HAKDocs cũ của thư mục này' }
+          $exe = Join-Path $env:HAK_UPGRADE_INSTALL 'native\HAKDocs.exe'
+          $bc = Join-Path $env:HAK_UPGRADE_INSTALL 'native\BouncyCastle.Cryptography.dll'
+          if (-not (Test-Path $bc)) { throw 'Thiếu thư viện Ed25519 sau nâng cấp' }
+          $version = (Select-String -Path (Join-Path $env:HAK_UPGRADE_INSTALL 'js\version.js') -Pattern "HAK.VERSION = '([^']+)'").Matches[0].Groups[1].Value
+          $after = [ordered]@{ version = $version; hakDocsSha256 = (Get-FileHash -Algorithm SHA256 $exe).Hash.ToLowerInvariant(); bouncyCastleSha256 = (Get-FileHash -Algorithm SHA256 $bc).Hash.ToLowerInvariant(); candidateSetupSha256 = (Get-FileHash -Algorithm SHA256 $env:HAK_CANDIDATE_SETUP).Hash.ToLowerInvariant() }
+          $after | ConvertTo-Json | Set-Content (Join-Path $env:HAK_UPGRADE_EVIDENCE 'install-after.json')
+          $before = Get-Content (Join-Path $env:HAK_UPGRADE_EVIDENCE 'install-before.json') -Raw | ConvertFrom-Json
+          if ($before.hakDocsSha256 -eq $after.hakDocsSha256) { throw 'HAKDocs.exe không được thay bằng bản mới' }
+          if (-not (Get-ChildItem (Split-Path $env:HAK_UPGRADE_INSTALL) -Directory -Filter 'app.previous-v*')) { throw 'Không thấy bản cũ được giữ lại' }
+          "Nâng cấp thành công, phiên bản $version, HAKDocs.exe đã đổi hash"
+      - name: Kiểm sau nâng cấp (đăng nhập, chuyển tài khoản, giấy phép thật ở native, dữ liệu)
+        timeout-minutes: 15
+        shell: pwsh
+        env:
+          HAK_BROWSER_CHANNEL: msedge
+          HAK_TEST_LICENSE_BUNDLE: ${{ secrets.HAK_TEST_LICENSE_BUNDLE }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:HAK_DATA_DIR = $env:HAK_UPGRADE_DATA
+          $env:HAK_DB_ACTIVATE = '1'
+          $p = Start-Process -FilePath (Join-Path $env:HAK_UPGRADE_INSTALL 'native\HAKDocs.exe') -ArgumentList '--serve' -PassThru -WindowStyle Hidden
+          try {
+            $up = $false
+            for ($i = 0; $i -lt 40 -and -not $up; $i++) { try { Invoke-RestMethod 'http://127.0.0.1:31879/status' -TimeoutSec 2 | Out-Null; $up = $true } catch { Start-Sleep -Milliseconds 500 } }
+            if (-not $up) { throw 'HAKDocs ứng viên không trả lời' }
+            $env:HAK_INSTALL_DIR = $env:HAK_UPGRADE_INSTALL
+            $env:HAK_EVIDENCE_DIR = $env:HAK_UPGRADE_EVIDENCE
+            $env:NODE_OPTIONS = "--require $env:GITHUB_WORKSPACE/tools/pw-channel.cjs"
+            node tools/upgrade-prod/run.cjs after
+            if ($LASTEXITCODE -ne 0) { throw 'Kiểm sau nâng cấp lỗi' }
+          } finally { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+      - name: Tải lên bằng chứng (chỉ hash, số bản ghi, kết quả)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: upgrade-evidence
+          path: ${{ runner.temp }}/hak-upgrade/evidence/*.json
+          if-no-files-found: ignore

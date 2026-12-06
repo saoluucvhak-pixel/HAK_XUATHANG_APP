@@ -110,3 +110,107 @@ test('L-02: bản sao lưu cũ không có manifest vẫn khôi phục được (
   await HAK.Backup.restoreFile(bufFile(legacy, 'legacy.json'), { keepAuth: false, mode: 'replace' });
   assert.deepEqual(HAK.Store.get('hak.config.v1'), { marker: 'restored-legacy' });
 });
+
+test('manifest rỗng hoặc thiếu hash không được báo verified và không ghi dữ liệu', async () => {
+  boot();
+  HAK.Store.set('hak.config.v1', { marker: 'original' });
+  const built = await HAK.Backup.buildFull();
+  for (const kind of ['empty', 'missing', 'count']) {
+    const j = JSON.parse(built.parts.join(''));
+    if (kind === 'empty') j.manifest = {};
+    if (kind === 'missing') delete j.manifest.sha256.archive;
+    if (kind === 'count') delete j.manifest.counts.keys;
+    await assert.rejects(() => HAK.Backup.restoreFile(bufFile(Buffer.from(JSON.stringify(j)), 'bad.json')), /hỏng/i);
+    assert.deepEqual(HAK.Store.get('hak.config.v1'), { marker: 'original' });
+  }
+});
+
+test('Manifest V2 giữ đúng phạm vi tháng và từ chối mất manifest hoặc sai metadata trước khi ghi', async () => {
+  boot();
+  HAK.VERSION = '2.27.1';
+  HAK.Store.set('hak.config.v1', { marker: 'Đại Hiệp' });
+  HAK.BackupMonth = { select: async (data, month) => ({ ...data, scope: { kind: 'month', month } }) };
+  const built = await HAK.Backup.buildMonth('2026-12');
+  const fileOf = (data) => bufFile(Buffer.from(JSON.stringify(data)), 'backup.json');
+  const source = JSON.parse(built.parts.join(''));
+  assert.equal(source.v, 2);
+  assert.equal(source.manifest.header.productId, 'com.hakgroup.xuathang');
+  assert.equal(source.manifest.header.appVersion, HAK.VERSION);
+  assert.equal(source.manifest.sizes.keys, Buffer.byteLength(JSON.stringify(source.keys)));
+  assert.equal((await HAK.Backup.inspect(fileOf(source))).manifest, 'verified');
+  for (const alter of [
+    (data) => delete data.manifest,
+    (data) => delete data.scope,
+    (data) => (data.scope.month = '2026-11'),
+    (data) => (data.manifest.header.productId = 'other.product'),
+    (data) => data.manifest.header.owners.push({ companyId: 'other', tax: '4000858740' }),
+    (data) => data.manifest.sizes.keys++,
+  ]) {
+    const bad = JSON.parse(built.parts.join(''));
+    alter(bad);
+    await assert.rejects(() => HAK.Backup.restoreFile(fileOf(bad), { mode: 'merge' }), /hỏng/i);
+    assert.deepEqual(HAK.Store.get('hak.config.v1'), { marker: 'Đại Hiệp' });
+    assert.equal(HAK.Store.keys().length, 1);
+  }
+  const { counts, sha256 } = source.manifest;
+  source.v = 1;
+  source.manifest = { v: 1, counts, sha256 };
+  assert.equal((await HAK.Backup.inspect(fileOf(source))).manifest, 'verified');
+});
+
+test('restore kiểm tra lại manifest sau preview, trước khi ghi', async () => {
+  boot();
+  HAK.Store.set('hak.config.v1', { marker: 'original' });
+  const built = await HAK.Backup.buildFull();
+  const file = bufFile(Buffer.from(built.parts.join('')), 'backup.json');
+  const parsed = await HAK.Backup.inspect(file);
+  parsed.j.keys['hak.config.v1'].marker = 'tampered';
+  await assert.rejects(() => HAK.Backup.restoreFile(file, { parsed, mode: 'replace' }), /hỏng/i);
+  assert.deepEqual(HAK.Store.get('hak.config.v1'), { marker: 'original' });
+});
+
+test('đổi công ty khi đang đọc bản sao lưu thì dừng trước khi chụp và ghi dữ liệu', async () => {
+  boot();
+  HAK.Store.set('hak.config.v1', { marker: 'original' });
+  let company = 'a';
+  HAK.Auth = { company: () => company, current: () => ({ id: 'tester' }), requireStepUp: async () => true };
+  const payload = JSON.stringify({
+    app: 'hak-bienban-backup',
+    v: 1,
+    keys: { 'hak.config.v1': { marker: 'restored' } },
+    archive: [],
+  });
+  const file = bufFile(Buffer.from(payload), 'backup.json');
+  file.text = async () => {
+    company = 'b';
+    return payload;
+  };
+  await assert.rejects(() => HAK.Backup.restoreFile(file, { mode: 'replace' }), /đã thay đổi/);
+  assert.deepEqual(HAK.Store.get('hak.config.v1'), { marker: 'original' });
+  assert.equal(HAK.Store.keys().length, 1);
+});
+
+test('giấy phép hết hạn sau khi đọc bản sao lưu thì không bắt đầu khôi phục', async () => {
+  boot();
+  HAK.Store.set('hak.config.v1', { marker: 'original' });
+  let expired = false;
+  HAK.LicenseGate = {
+    assertWritable: () => {
+      if (expired) throw Error('Giấy phép đã hết hạn');
+    },
+  };
+  const payload = JSON.stringify({
+    app: 'hak-bienban-backup',
+    v: 1,
+    keys: { 'hak.config.v1': { marker: 'restored' } },
+    archive: [],
+  });
+  const file = bufFile(Buffer.from(payload), 'backup.json');
+  file.text = async () => {
+    expired = true;
+    return payload;
+  };
+  await assert.rejects(() => HAK.Backup.restoreFile(file, { mode: 'replace' }), /hết hạn/);
+  assert.deepEqual(HAK.Store.get('hak.config.v1'), { marker: 'original' });
+  assert.equal(HAK.Store.keys().length, 1);
+});

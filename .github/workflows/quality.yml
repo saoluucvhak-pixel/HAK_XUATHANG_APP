@@ -37,7 +37,19 @@ jobs:
           node-version: 22
       - run: npm ci   # gồm pdfjs-dist (devDependency) để đọc lại file PDF xuất ra
       - run: npm i --no-save playwright@1.63.0   # chỉ dùng trong CI, không thêm vào dependencies
-      - run: npx playwright install --with-deps chromium
+      - name: Cài Chromium (thử lại khi kho apt/mạng runner chập chờn)
+        run: |
+          # Lỗi #628/#629: apt hết thời gian khi tải gói font (security.ubuntu.com) -> cả bước chết.
+          # Không bỏ smoke: thử lại tối đa 4 lần, mỗi lần làm mới chỉ mục apt và tăng số lần tải lại.
+          printf 'Acquire::Retries "5";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' | sudo tee /etc/apt/apt.conf.d/80-hak-retries >/dev/null
+          for attempt in 1 2 3 4; do
+            if npx playwright install --with-deps chromium; then exit 0; fi
+            echo "Lần $attempt thất bại, làm mới apt rồi thử lại"
+            sudo apt-get update || true
+            sleep $((attempt * 15))
+          done
+          echo "Không cài được Chromium sau 4 lần" >&2
+          exit 1
       - run: npm run smoke
       - run: npm run ui-audit   # tràn ngang, tương phản WCAG AA (4 chủ đề × sáng/tối), nhãn truy cập
       - run: npm run e2e   # hai tàu cân xen kẽ: nhập, đổi sheet, chọn phiếu, lưu, mở lại, Excel, báo cáo
@@ -147,6 +159,58 @@ jobs:
           if ($verify.ExitCode -ne 0) { throw 'Native password compatibility failed' }
           $throttle = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--selftest-login-throttle' -Wait -PassThru
           if ($throttle.ExitCode -ne 0) { throw 'Native login throttle self-test failed' }
+          $accounts = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--selftest-native-accounts' -Wait -PassThru
+          if ($accounts.ExitCode -ne 0) { throw 'Native account validation self-test failed' }
+          $installAdmin = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--selftest-install-admin' -Wait -PassThru
+          if ($installAdmin.ExitCode -ne 0) { throw 'Install Admin SID binding self-test failed' }
+          $store = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--selftest-credential-store' -Wait -PassThru
+          if ($store.ExitCode -ne 0) { throw 'Native credential store self-test failed' }
+          $login = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--selftest-native-login' -Wait -PassThru
+          if ($login.ExitCode -ne 0) { throw 'Native login integration self-test failed' }
+          $nativeRoutes = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--selftest-native-account-routes' -Wait -PassThru
+          if ($nativeRoutes.ExitCode -ne 0) { throw 'Native account endpoint dispatch self-test failed' }
+          $sessions = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--selftest-native-sessions' -Wait -PassThru
+          if ($sessions.ExitCode -ne 0) { throw 'Native authenticated session self-test failed' }
+          # Compare native account-mode permission matrix against the existing JS policy.
+          $permFixture = Join-Path $env:RUNNER_TEMP 'hak-native-permissions.json'
+          node -e "const p=require('./app/js/permissions.js'),fs=require('node:fs'),rows=[];for(const role of ['admin','entry','view','unknown',null])for(const permission of [...Object.keys(p.MATRIX),'unknown',null])rows.push({role,permission,allowed:p.can(role,permission),stepUp:p.needsStepUp(permission)});fs.writeFileSync(process.argv[1],JSON.stringify(rows))" $permFixture
+          if ($LASTEXITCODE -ne 0) { throw 'Permission fixture generation failed' }
+          $perms = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList @('--selftest-native-permissions', ('"' + $permFixture + '"')) -Wait -PassThru
+          Remove-Item $permFixture -Force
+          if ($perms.ExitCode -ne 0) { throw 'Native permission matrix differs from JS policy' }
+          $context = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--selftest-company-context' -Wait -PassThru
+          if ($context.ExitCode -ne 0) { throw 'Native company context self-test failed' }
+          $ownedError = Join-Path $env:RUNNER_TEMP 'hak-owned-query-stderr.txt'
+          $owned = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--selftest-owned-query' -RedirectStandardError $ownedError -Wait -PassThru
+          if ($owned.ExitCode -ne 0) {
+            Get-Content -LiteralPath $ownedError
+            throw 'Native SQLite owner query and restore preflight self-test failed'
+          }
+          $ownMigErr = Join-Path $env:RUNNER_TEMP 'hak-own-migration-stderr.txt'
+          $ownMig = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--selftest-ownership-migration' -RedirectStandardError $ownMigErr -Wait -PassThru
+          if ($ownMig.ExitCode -ne 0) { Get-Content -LiteralPath $ownMigErr; throw 'Ownership migration self-test failed' }
+          $lockout = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--selftest-persistent-lockout' -Wait -PassThru
+          if ($lockout.ExitCode -ne 0) { throw 'Native persistent lockout self-test failed' }
+          $manifestErr = Join-Path $env:RUNNER_TEMP 'hak-manifest-stderr.txt'
+          $manifestRun = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--selftest-backup-manifest-restore' -RedirectStandardError $manifestErr -Wait -PassThru
+          if ($manifestRun.ExitCode -ne 0) { Get-Content -LiteralPath $manifestErr; throw 'Backup Manifest V2 restore binding self-test failed' }
+          $tokenRot = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--selftest-token-rotation' -Wait -PassThru
+          if ($tokenRot.ExitCode -ne 0) { throw 'Token rotation self-test failed' }
+          $cutover = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--selftest-sqlite-restore-cutover' -Wait -PassThru
+          if ($cutover.ExitCode -ne 0) { throw 'SQLite restore cutover self-test failed' }
+          # Thư viện Ed25519 đã ghim: ghi hash/chữ ký Authenticode của DLL để đối chiếu; rồi chạy vector giấy phép V4 của lớp native.
+          $bc = Join-Path (Resolve-Path app/native) 'BouncyCastle.Cryptography.dll'
+          'BouncyCastle.Cryptography 2.6.2 net461 SHA-256: ' + (Get-FileHash -Algorithm SHA256 $bc).Hash.ToLowerInvariant()
+          $sig = Get-AuthenticodeSignature $bc
+          'Authenticode: ' + $sig.Status + ' / ' + ($sig.SignerCertificate.Subject)
+          $vectors = Join-Path $env:RUNNER_TEMP 'license-vectors.json'
+          node tools/gen-license-vectors.cjs $vectors
+          if ($LASTEXITCODE -ne 0) { throw 'Không sinh được vector giấy phép' }
+          $lic = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--selftest-license-v4', $vectors -Wait -PassThru -RedirectStandardOutput (Join-Path $env:RUNNER_TEMP 'license-vectors.out')
+          Get-Content (Join-Path $env:RUNNER_TEMP 'license-vectors.out')
+          if ($lic.ExitCode -ne 0) { throw 'Native license V4 self-test failed' }
+          $reg = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--selftest-license-registry' -Wait -PassThru
+          if ($reg.ExitCode -ne 0) { throw 'Native license registry self-test failed' }
           # Thư mục dữ liệu thử CÓ DẤU TIẾNG VIỆT và khoảng trắng (đường dẫn UTF-8 phải mở được).
           $env:HAK_DATA_DIR = Join-Path $env:RUNNER_TEMP 'dữ liệu HAK ƯT'
           $p = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--serve' -PassThru -WindowStyle Hidden
@@ -159,6 +223,10 @@ jobs:
           if (-not $tok) { throw 'Missing native token' }
           $dbFile = Join-Path $env:HAK_DATA_DIR 'hak.db'
           if (Test-Path $dbFile) { throw 'Expected fresh test database path' }
+          $res = Invoke-WebRequest -Uri http://127.0.0.1:31879/db/native/session -Method Get -Headers $headers -SkipHttpErrorCheck
+          if ($res.StatusCode -ne 401) { throw 'Expected native authentication before account access' }
+          $res = Invoke-WebRequest -Uri http://127.0.0.1:31879/db/native/login -Method Post -Headers $headers -ContentType 'application/json' -Body '{"username":"reader","password":"synthetic-test-only"}' -SkipHttpErrorCheck
+          if ($res.StatusCode -ne 503 -or (Test-Path $dbFile)) { throw 'Native login must fail closed before provisioning' }
           foreach ($badBody in @('null', '{"scope":"hak"}', '{"scope":[null]}', '{"scope":[" "]}', '{"scope":[123]}')) {
             $res = Invoke-WebRequest -Uri http://127.0.0.1:31879/db/session -Method Post -Headers $headers -ContentType 'application/json' -Body $badBody -SkipHttpErrorCheck
             if ($res.StatusCode -ne 400) { throw 'Malformed session body was not rejected' }
@@ -192,6 +260,211 @@ jobs:
           if (-not (Test-Path (Join-Path $env:HAK_DATA_DIR 'hak.db'))) { throw 'không thấy hak.db trong thư mục dữ liệu có dấu' }
           Stop-Process -Id $p.Id -Force
           if ($code -ne 0) { throw 'Hợp đồng cơ sở dữ liệu trên HAKDocs.exe có ca lỗi' }
+      - name: Đăng nhập native thật qua HTTP (HAKDocs.exe, DPAPI, tài khoản và dữ liệu giả)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $base = 'http://127.0.0.1:31879'
+          $fx = Join-Path ([IO.Path]::GetTempPath()) ('hak-native-fx-' + [guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $fx | Out-Null
+          $env:HAK_DATA_DIR = $fx
+          # 1) máy chủ chưa có kho native: ghi tài khoản giả của app vào cơ sở dữ liệu; 2) tạo kho native khớp; 3) mở lại = đã nâng cấp
+          $seed = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--serve' -PassThru -WindowStyle Hidden
+          try {
+            $up = $false
+            for ($i = 0; $i -lt 40 -and -not $up; $i++) { try { Invoke-RestMethod "$base/status" -TimeoutSec 2 | Out-Null; $up = $true } catch { Start-Sleep -Milliseconds 500 } }
+            if (-not $up) { throw 'HAKDocs không trả lời' }
+            $seedTok = [regex]::Match((Get-Content app/native/hakdocs-token.js -Raw), "HAK_DOCS_TOKEN='([0-9a-f]{32})'").Groups[1].Value
+            node tools/native-fixture.cjs $seedTok
+            if ($LASTEXITCODE -ne 0) { throw 'Không ghi được tài khoản giả' }
+          } finally { Stop-Process -Id $seed.Id -Force -ErrorAction SilentlyContinue }
+          Start-Sleep -Seconds 2
+          $env:HAK_NATIVE_TEST_FIXTURE = '1'
+          $prov = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--provision-native-fixture', $fx -Wait -PassThru
+          Remove-Item Env:HAK_NATIVE_TEST_FIXTURE
+          if ($prov.ExitCode -ne 0) { throw "Không tạo được dữ liệu giả (mã $($prov.ExitCode))" }
+          function Start-Hak {
+            $proc = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--serve' -PassThru -WindowStyle Hidden
+            $up = $false
+            for ($i = 0; $i -lt 40 -and -not $up; $i++) { try { Invoke-RestMethod "$base/status" -TimeoutSec 2 | Out-Null; $up = $true } catch { Start-Sleep -Milliseconds 500 } }
+            if (-not $up) { throw 'HAKDocs không trả lời' }
+            return $proc
+          }
+          $script:tok = ''
+          function Call($method, $path, $body, $session) {
+            $h = @{ 'X-HAK-Client' = 'documents-v1'; 'X-HAK-Token' = $script:tok }
+            if ($session) { $h['X-HAK-Session'] = $session }
+            $a = @{ Uri = "$base$path"; Method = $method; Headers = $h; SkipHttpErrorCheck = $true }
+            if ($null -ne $body) { $a.ContentType = 'application/json'; $a.Body = ($body | ConvertTo-Json -Compress -Depth 8) }
+            return Invoke-WebRequest @a
+          }
+          function Expect($res, $code, $what) {
+            if ([int]$res.StatusCode -ne $code) { throw "${what}: cần $code nhưng nhận $($res.StatusCode) $($res.Content)" }
+            Write-Host "ĐẠT: ${what} ($code)"
+          }
+          function Rows($session, $table) {
+            $r = Call 'POST' '/db/native/query' @{ table = $table; count = $true; cols = @('id', 'company_id') } $session
+            Expect $r 200 "Đọc $table"
+            return ($r.Content | ConvertFrom-Json)
+          }
+          function Login($user, $pw, $co) {
+            $b = @{ username = $user; password = $pw }
+            if ($co) { $b.company = $co }
+            return Call 'POST' '/db/native/login' $b $null
+          }
+          $good = 'synthetic-fixture-secret-1'
+          $p = Start-Hak
+          try {
+            $script:tok = [regex]::Match((Get-Content app/native/hakdocs-token.js -Raw), "HAK_DOCS_TOKEN='([0-9a-f]{32})'").Groups[1].Value
+            if (-not $script:tok) { throw 'Thiếu mã bảo vệ' }
+            $dbFile = Join-Path $fx 'hak.db'
+
+            # 1. Sai mật khẩu / sai tên: không cấp phiên.
+            $r = Login 'qa_admin' 'wrong-password-1' $null
+            Expect $r 401 'Sai mật khẩu bị từ chối'
+            if ($r.Content -match 'native\.') { throw 'Phản hồi lỗi không được chứa phiên' }
+            Expect (Login 'khong_co' $good $null) 401 'Tên không tồn tại bị từ chối'
+
+            # 2. Đăng nhập hợp lệ: phiên đúng công ty và quyền.
+            $r = Login 'qa_admin' $good $null
+            Expect $r 200 'qa_admin đăng nhập'
+            $j = $r.Content | ConvertFrom-Json
+            $adminA = $j.session
+            if ($adminA -cnotmatch '^native\.[0-9a-f]{64}$') { throw 'Phiên không đúng định dạng' }
+            if ($j.account.role -ne 'admin' -or $j.company -ne 'hak' -or ((@($j.companies) | Sort-Object) -join ',') -ne 'dh,hak') { throw "Công ty/quyền sai: $($r.Content)" }
+            Expect (Login 'qa_admin' $good 'qn') 403 'Công ty ngoài danh sách bị từ chối'
+            $r = Call 'GET' '/db/native/session' $null $adminA
+            Expect $r 200 'Phiên còn hiệu lực'
+            if (($r.Content | ConvertFrom-Json).company -ne 'hak') { throw 'Phiên không báo đúng công ty' }
+
+            # 3. Ghi/đọc đúng công ty đang làm việc.
+            $rowA = @{ ops = @(@{ op = 'put'; table = 'archive_records'; row = @{ id = 'rec-a'; company_id = 'hak'; meta = '{}' } }) }
+            Expect (Call 'POST' '/db/native/tx' $rowA $adminA) 200 'Ghi bản ghi hak khi đang ở hak'
+            $rowBwrong = @{ ops = @(@{ op = 'put'; table = 'archive_records'; row = @{ id = 'rec-x'; company_id = 'dh'; meta = '{}' } }) }
+            Expect (Call 'POST' '/db/native/tx' $rowBwrong $adminA) 403 'Ghi sang dh khi đang ở hak bị chặn'
+            $rows = Rows $adminA 'archive_records'
+            if ($rows.total -ne 1 -or $rows.rows[0].id -ne 'rec-a') { throw "Đọc ở hak phải chỉ thấy rec-a: $($rows | ConvertTo-Json -Compress)" }
+
+            # 4. Đổi công ty: cấp phiên mới, phiên cũ chết; công ty lạ bị chặn.
+            $r = Call 'POST' '/db/native/switch' @{ company = 'dh' } $adminA
+            Expect $r 200 'Đổi sang dh'
+            $adminB = ($r.Content | ConvertFrom-Json).session
+            if ($adminB -eq $adminA) { throw 'Đổi công ty phải cấp phiên mới' }
+            Expect (Call 'GET' '/db/native/session' $null $adminA) 401 'Phiên hak cũ không còn dùng được sau đổi công ty'
+            Expect (Call 'POST' '/db/native/query' @{ table = 'archive_records' } $adminA) 401 'Phiên hak cũ không đọc được dữ liệu'
+            $rowB = @{ ops = @(@{ op = 'put'; table = 'archive_records'; row = @{ id = 'rec-b'; company_id = 'dh'; meta = '{}' } }) }
+            Expect (Call 'POST' '/db/native/tx' $rowB $adminB) 200 'Ghi bản ghi dh khi đang ở dh'
+            $rows = Rows $adminB 'archive_records'
+            if ($rows.total -ne 1 -or $rows.rows[0].id -ne 'rec-b') { throw 'Đọc ở dh phải chỉ thấy rec-b' }
+            Expect (Call 'POST' '/db/native/switch' @{ company = 'qn' } $adminB) 403 'Đổi sang công ty chưa được cấp bị chặn'
+            Expect (Call 'GET' '/db/native/session' $null $adminB) 200 'Đổi công ty thất bại không làm mất phiên hiện tại'
+            # Điểm cuối dữ liệu hiện có (/db/*) nhận mã phiên native: phạm vi và quyền do HAKDocs quyết định.
+            $r = Call 'POST' '/db/query' @{ table = 'archive_records'; scope = @('CO_X') } $adminB
+            Expect $r 200 'Phiên native dùng được trên /db/query'
+            if ((($r.Content | ConvertFrom-Json).rows | Measure-Object).Count -ne 2) { throw 'Quản trị (hak+dh) phải đọc được cả hai công ty, phạm vi khách khai bị bỏ qua' }
+            $legacyWrong = @{ ops = @(@{ op = 'put'; table = 'archive_records'; row = @{ id = 'rec-leak'; company_id = 'hak'; meta = '{}' } }) }
+            Expect (Call 'POST' '/db/tx' $legacyWrong $adminB) 403 'Ghi sang công ty không phải công ty đang làm việc qua /db/tx bị chặn'
+            Expect (Call 'POST' '/db/check' @{} $adminB) 200 'Phiên native dùng được trên /db/check'
+
+            # 5. Quyền: người chỉ xem chỉ đọc được hak, không ghi, không đổi sang dh.
+            $r = Login 'qa_viewer' $good $null
+            Expect $r 200 'qa_viewer đăng nhập'
+            $viewer = ($r.Content | ConvertFrom-Json).session
+            Expect (Call 'POST' '/db/native/tx' $rowA $viewer) 403 'Người chỉ xem không được ghi'
+            $rows = Rows $viewer 'archive_records'
+            if ($rows.total -ne 1 -or $rows.rows[0].id -ne 'rec-a') { throw 'Người chỉ xem phải chỉ thấy dữ liệu hak' }
+            Expect (Call 'POST' '/db/native/switch' @{ company = 'dh' } $viewer) 403 'Người chỉ xem không đổi sang dh được'
+            $r = Call 'POST' '/db/query' @{ table = 'archive_records'; scope = @('dh') } $viewer
+            Expect $r 200 'Người chỉ xem đọc qua /db/query'
+            $legacyRows = ($r.Content | ConvertFrom-Json).rows
+            if (($legacyRows | Measure-Object).Count -ne 1 -or $legacyRows[0].id -ne 'rec-a') { throw 'Người chỉ xem qua /db/query chỉ được thấy hak' }
+            Expect (Call 'POST' '/db/tx' $rowA $viewer) 403 'Người chỉ xem không ghi được qua /db/tx'
+            Expect (Call 'POST' '/db/backup' @{ name = 'x' } $viewer) 403 'Người chỉ xem không sao lưu được'
+            Expect (Login 'qa_viewer' $good 'dh') 403 'Đăng nhập thẳng vào dh bị chặn'
+
+            # 6. Đăng xuất: phiên cũ vô hiệu ở mọi điểm cuối.
+            Expect (Call 'POST' '/db/native/logout' $null $adminB) 200 'Đăng xuất'
+            Expect (Call 'GET' '/db/native/session' $null $adminB) 401 'Phiên sau đăng xuất: kiểm tra phiên'
+            Expect (Call 'POST' '/db/native/query' @{ table = 'archive_records' } $adminB) 401 'Phiên sau đăng xuất: đọc'
+            Expect (Call 'POST' '/db/native/tx' $rowB $adminB) 401 'Phiên sau đăng xuất: ghi'
+            Expect (Call 'POST' '/db/native/switch' @{ company = 'hak' } $adminB) 401 'Phiên sau đăng xuất: đổi công ty'
+            Expect (Call 'POST' '/db/query' @{ table = 'archive_records' } $adminB) 401 'Phiên sau đăng xuất: /db/query'
+            Expect (Call 'POST' '/db/tx' $rowB $adminB) 401 'Phiên sau đăng xuất: /db/tx'
+            Expect (Call 'POST' '/db/query' @{ table = 'archive_records' } $adminA) 401 'Phiên hak đã đổi: /db/query'
+            Expect (Call 'POST' '/db/session/close' @{} $viewer) 200 'Đóng phiên cũ không ảnh hưởng phiên native'
+            Expect (Call 'GET' '/db/native/session' $null $viewer) 200 'Phiên native của người khác vẫn dùng được'
+
+            # 6b. Trước đăng nhập (kho native đã có): phiên khởi động chỉ đọc vài khóa tối thiểu, không đọc/ghi dữ liệu nghiệp vụ.
+            $r = Call 'POST' '/db/session' @{ scope = $null; user = 'boot' } $null
+            Expect $r 200 'Mở phiên khởi động'
+            $boot = ($r.Content | ConvertFrom-Json)
+            if (-not $boot.bootstrap) { throw 'Phiên khởi động phải ở chế độ chỉ-xác-thực khi đã có kho native' }
+            Expect (Call 'POST' '/db/query' @{ table = 'archive_records' } $boot.session) 403 'Phiên khởi động không đọc được dữ liệu nghiệp vụ'
+            Expect (Call 'POST' '/db/query' @{ table = 'contracts' } $boot.session) 403 'Phiên khởi động không đọc được hợp đồng'
+            Expect (Call 'POST' '/db/backup' @{ name = 'x' } $boot.session) 403 'Phiên khởi động không sao lưu được'
+            Expect (Call 'POST' '/db/reset' @{} $boot.session) 403 'Phiên khởi động không xóa được dữ liệu'
+            $kvPut = { param($k) @{ ops = @(@{ op = 'put'; table = 'kv'; row = @{ key = $k; val = '"1"'; updated_at = 1 } }) } }
+            Expect (Call 'POST' '/db/tx' (& $kvPut 'hak.auth.v1') $boot.session) 403 'Phiên khởi động không ghi được hồ sơ tài khoản'
+            Expect (Call 'POST' '/db/tx' (& $kvPut 'hak.zzz.secret') $boot.session) 403 'Phiên khởi động không ghi được khóa ngoài danh sách'
+            Expect (Call 'POST' '/db/tx' (& $kvPut 'hak.theme') $boot.session) 200 'Phiên khởi động ghi được khóa giao diện tối thiểu'
+            $admin2 = (Login 'qa_admin' $good $null).Content | ConvertFrom-Json
+            Expect (Call 'POST' '/db/tx' (& $kvPut 'hak.zzz.secret') $admin2.session) 200 'Phiên native ghi được khóa nghiệp vụ'
+            $r = Call 'POST' '/db/query' @{ table = 'kv' } $boot.session
+            Expect $r 200 'Phiên khởi động đọc kv'
+            $bootKeys = @(($r.Content | ConvertFrom-Json).rows | ForEach-Object { $_.key })
+            if ($bootKeys -contains 'hak.zzz.secret' -or $bootKeys -notcontains 'hak.theme') { throw "Phiên khởi động chỉ được thấy khóa trong danh sách: $($bootKeys -join ',')" }
+            $r = Call 'POST' '/db/query' @{ table = 'kv' } $admin2.session
+            if (@(($r.Content | ConvertFrom-Json).rows | ForEach-Object { $_.key }) -notcontains 'hak.zzz.secret') { throw 'Phiên native phải đọc được toàn bộ kv' }
+            Expect (Call 'POST' '/db/session/close' @{} $boot.session) 200 'Đóng phiên khởi động'
+
+            # 6c. Hồ sơ tài khoản chỉ quản trị native sửa được; người nhập liệu ghi được dữ liệu nghiệp vụ nhưng không đổi hồ sơ tài khoản.
+            Expect (Call 'POST' '/db/tx' (& $kvPut 'hak.theme') $viewer) 200 'Người chỉ xem lưu được tùy chọn giao diện'
+            Expect (Call 'POST' '/db/tx' (& $kvPut 'hak.zzz.view') $viewer) 403 'Người chỉ xem không ghi được khóa nghiệp vụ'
+            $entry2 = ((Login 'qa_entry' $good $null).Content | ConvertFrom-Json).session
+            Expect (Call 'POST' '/db/tx' (& $kvPut 'hak.auth.v1') $entry2) 403 'Người nhập liệu không ghi được hồ sơ tài khoản'
+            Expect (Call 'POST' '/db/tx' @{ ops = @(@{ op = 'clear'; table = 'kv'; confirm = $true }) } $entry2) 403 'Người nhập liệu không xóa được kv'
+            Expect (Call 'POST' '/db/tx' (& $kvPut 'hak.zzz.entry') $entry2) 200 'Người nhập liệu ghi được khóa nghiệp vụ'
+
+            # 6d. Quản trị chính (cài đặt) có phạm vi mọi công ty; quản trị thường chỉ trong công ty được cấp và không sao lưu toàn bộ.
+            $install = ((Login 'qa_install' $good $null).Content | ConvertFrom-Json).session
+            $r = Call 'POST' '/db/query' @{ table = 'archive_records' } $install
+            Expect $r 200 'Quản trị chính đọc dữ liệu'
+            if ((($r.Content | ConvertFrom-Json).rows | Measure-Object).Count -ne 2) { throw 'Quản trị chính phải thấy bản ghi của mọi công ty' }
+            Expect (Call 'POST' '/db/backup' @{ name = 'fx' } $install) 200 'Quản trị chính sao lưu được'
+            Expect (Call 'POST' '/db/backup' @{ name = 'fx2' } $admin2.session) 403 'Quản trị thường không sao lưu toàn bộ được'
+          } finally { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+
+          # 7. Mở lại ứng dụng: phiên cũ mất, dữ liệu còn, đăng nhập lại vào đúng công ty.
+          Start-Sleep -Seconds 2
+          $p = Start-Hak
+          try {
+            $script:tok = [regex]::Match((Get-Content app/native/hakdocs-token.js -Raw), "HAK_DOCS_TOKEN='([0-9a-f]{32})'").Groups[1].Value
+            Expect (Call 'GET' '/db/native/session' $null $viewer) 401 'Sau khi mở lại app phiên cũ không còn'
+            $r = Login 'qa_admin' $good 'dh'
+            Expect $r 200 'Đăng nhập lại vào dh sau khi mở lại app'
+            $again = ($r.Content | ConvertFrom-Json).session
+            $rows = Rows $again 'archive_records'
+            if ($rows.total -ne 1 -or $rows.rows[0].id -ne 'rec-b') { throw 'Dữ liệu dh phải còn sau khi mở lại app' }
+            # Người nhập liệu chỉ có dh: đọc/ghi được, không thấy hak.
+            $r = Login 'qa_entry' $good $null
+            Expect $r 200 'qa_entry đăng nhập'
+            $entry = ($r.Content | ConvertFrom-Json).session
+            Expect (Call 'POST' '/db/native/tx' $rowB $entry) 200 'qa_entry (nhập liệu) được ghi ở dh'
+            Expect (Login 'qa_entry' $good 'hak') 403 'qa_entry không vào được hak'
+            Expect (Call 'POST' '/db/native/logout' $null $again) 200 'Đăng xuất sau khi mở lại'
+
+            # 8. Khóa khi nhập sai: 5 lần sai thì ngay cả mật khẩu đúng cũng bị từ chối, và vẫn khóa sau khi mở lại app.
+            for ($i = 1; $i -le 5; $i++) { Expect (Login 'qa_admin' "sai-lan-$i-xxxx" $null) 401 "Nhập sai lần $i" }
+            Expect (Login 'qa_admin' $good $null) 401 'Đang khóa: mật khẩu đúng vẫn bị từ chối'
+          } finally { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+          Start-Sleep -Seconds 2
+          $p = Start-Hak
+          try {
+            $script:tok = [regex]::Match((Get-Content app/native/hakdocs-token.js -Raw), "HAK_DOCS_TOKEN='([0-9a-f]{32})'").Groups[1].Value
+            Expect (Login 'qa_admin' $good $null) 401 'Khóa còn hiệu lực sau khi mở lại app'
+            Start-Sleep -Seconds 33
+            Expect (Login 'qa_admin' $good $null) 200 'Hết thời gian khóa: đăng nhập lại được'
+          } finally { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; Remove-Item -Recurse -Force $fx -ErrorAction SilentlyContinue }
       - name: Biên dịch và kiểm tra bộ cài Windows
         shell: pwsh
         run: |
@@ -214,6 +487,189 @@ jobs:
         env:
           HAK_BROWSER_CHANNEL: msedge
         run: npm run accept:release
+      - name: Chuyển tài khoản sang kho native, chạy hai lần và sau khi mở lại (HAKDocs.exe thật)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:HAK_DATA_DIR = Join-Path ([IO.Path]::GetTempPath()) ('hak-enroll-' + [guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $env:HAK_DATA_DIR | Out-Null
+          function Run-Phase($phase) {
+            $p = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--serve' -PassThru -WindowStyle Hidden
+            try {
+              $up = $false
+              for ($i = 0; $i -lt 40 -and -not $up; $i++) { try { Invoke-RestMethod 'http://127.0.0.1:31879/status' -TimeoutSec 2 | Out-Null; $up = $true } catch { Start-Sleep -Milliseconds 500 } }
+              if (-not $up) { throw 'HAKDocs không trả lời' }
+              $env:HAK_DB_EXTERNAL_TOKEN = [regex]::Match((Get-Content app/native/hakdocs-token.js -Raw), "HAK_DOCS_TOKEN='([0-9a-f]{32})'").Groups[1].Value
+              node tools/e2e-native-enroll.cjs $phase
+              if ($LASTEXITCODE -ne 0) { throw "Chuyển tài khoản (pha $phase) lỗi" }
+            } finally { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+            Start-Sleep -Seconds 2
+          }
+          try { Run-Phase 'A'; Run-Phase 'B' } finally { Remove-Item -Recurse -Force $env:HAK_DATA_DIR -ErrorAction SilentlyContinue }
+      - name: Đăng nhập native qua giao diện (HAKDocs.exe thật, kho DPAPI giả, Edge)
+        shell: pwsh
+        env:
+          HAK_BROWSER_CHANNEL: msedge
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $fx = Join-Path ([IO.Path]::GetTempPath()) ('hak-native-fx-' + [guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $fx | Out-Null
+          $env:HAK_DATA_DIR = $fx
+          # 1) máy chủ chưa có kho native: ghi tài khoản giả của app vào cơ sở dữ liệu; 2) tạo kho native khớp; 3) mở lại = đã nâng cấp
+          $seed = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--serve' -PassThru -WindowStyle Hidden
+          try {
+            $up = $false
+            for ($i = 0; $i -lt 40 -and -not $up; $i++) { try { Invoke-RestMethod "http://127.0.0.1:31879/status" -TimeoutSec 2 | Out-Null; $up = $true } catch { Start-Sleep -Milliseconds 500 } }
+            if (-not $up) { throw 'HAKDocs không trả lời' }
+            $seedTok = [regex]::Match((Get-Content app/native/hakdocs-token.js -Raw), "HAK_DOCS_TOKEN='([0-9a-f]{32})'").Groups[1].Value
+            node tools/native-fixture.cjs $seedTok
+            if ($LASTEXITCODE -ne 0) { throw 'Không ghi được tài khoản giả' }
+          } finally { Stop-Process -Id $seed.Id -Force -ErrorAction SilentlyContinue }
+          Start-Sleep -Seconds 2
+          $env:HAK_NATIVE_TEST_FIXTURE = '1'
+          $prov = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--provision-native-fixture', $fx -Wait -PassThru
+          Remove-Item Env:HAK_NATIVE_TEST_FIXTURE
+          if ($prov.ExitCode -ne 0) { throw "Không tạo được dữ liệu giả (mã $($prov.ExitCode))" }
+          $env:HAK_DB_ACTIVATE = '1'
+          $env:HAK_E2E_NO_RESET = '1'
+          $p = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--serve' -PassThru -WindowStyle Hidden
+          try {
+            $up = $false
+            for ($i = 0; $i -lt 40 -and -not $up; $i++) { try { Invoke-RestMethod http://127.0.0.1:31879/status -TimeoutSec 2 | Out-Null; $up = $true } catch { Start-Sleep -Milliseconds 500 } }
+            if (-not $up) { throw 'HAKDocs không trả lời' }
+            $env:HAK_DB_EXTERNAL_TOKEN = [regex]::Match((Get-Content app/native/hakdocs-token.js -Raw), "HAK_DOCS_TOKEN='([0-9a-f]{32})'").Groups[1].Value
+            $env:NODE_OPTIONS = "--require $env:GITHUB_WORKSPACE/tools/pw-channel.cjs"
+            node tools/e2e-sqlite.cjs tools/e2e-native-login.cjs
+            if ($LASTEXITCODE -ne 0) { throw 'Đăng nhập native qua giao diện lỗi' }
+            node tools/e2e-sqlite.cjs tools/e2e-native-flows.cjs
+            if ($LASTEXITCODE -ne 0) { throw 'Nghiệp vụ qua phiên native lỗi' }
+            node tools/e2e-native-security.cjs
+            if ($LASTEXITCODE -ne 0) { throw 'Bảo mật dữ liệu native (H1–H3) lỗi' }
+          } finally { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; Remove-Item -Recurse -Force $fx -ErrorAction SilentlyContinue }
+      - name: Tự đổi mật khẩu qua native, lỗi ghi và dừng tiến trình (HAKDocs.exe thật)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $base = 'http://127.0.0.1:31879'
+          $fx = Join-Path ([IO.Path]::GetTempPath()) ('hak-native-fx-' + [guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $fx | Out-Null
+          $env:HAK_DATA_DIR = $fx
+          function Start-Serve {
+            $proc = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--serve' -PassThru -WindowStyle Hidden
+            $up = $false
+            for ($i = 0; $i -lt 40 -and -not $up; $i++) { try { Invoke-RestMethod "$base/status" -TimeoutSec 2 | Out-Null; $up = $true } catch { Start-Sleep -Milliseconds 500 } }
+            if (-not $up) { throw 'HAKDocs không trả lời' }
+            $script:serveToken = [regex]::Match((Get-Content app/native/hakdocs-token.js -Raw), "HAK_DOCS_TOKEN='([0-9a-f]{32})'").Groups[1].Value
+            return $proc
+          }
+          $seed = Start-Serve
+          try {
+            node tools/native-fixture.cjs $script:serveToken
+            if ($LASTEXITCODE -ne 0) { throw 'Không ghi được tài khoản giả' }
+          } finally { Stop-Process -Id $seed.Id -Force -ErrorAction SilentlyContinue }
+          Start-Sleep -Seconds 2
+          $env:HAK_NATIVE_TEST_FIXTURE = '1'
+          $prov = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--provision-native-fixture', $fx -Wait -PassThru
+          if ($prov.ExitCode -ne 0) { throw "Không tạo được dữ liệu giả (mã $($prov.ExitCode))" }
+          function Run-Phase($phase, $fault) {
+            if ($fault) { $env:HAK_TEST_FAULT_PASSWORD = $fault } else { Remove-Item Env:HAK_TEST_FAULT_PASSWORD -ErrorAction SilentlyContinue }
+            $p = Start-Serve
+            try {
+              $env:HAK_DB_EXTERNAL_TOKEN = $script:serveToken
+              node tools/e2e-native-password.cjs $phase
+              if ($LASTEXITCODE -ne 0) { throw "Tự đổi mật khẩu (pha $phase) lỗi" }
+            } finally { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+            Start-Sleep -Seconds 2
+          }
+          try {
+            Run-Phase 'happy' $null
+            Run-Phase 'fault-before' 'before-write'
+            Run-Phase 'fault-after' 'after-store'
+            Run-Phase 'fault-crash' 'crash-after-store'
+            Run-Phase 'verify' $null
+          } finally { Remove-Item Env:HAK_NATIVE_TEST_FIXTURE -ErrorAction SilentlyContinue; Remove-Item Env:HAK_TEST_FAULT_PASSWORD -ErrorAction SilentlyContinue; Remove-Item -Recurse -Force $fx -ErrorAction SilentlyContinue }
+      - name: Xác minh giấy phép HAK V4 tại native, Ed25519 (HAKDocs.exe thật, khóa thử)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $base = 'http://127.0.0.1:31879'
+          $fx = Join-Path ([IO.Path]::GetTempPath()) ('hak-native-fx-' + [guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $fx | Out-Null
+          $env:HAK_DATA_DIR = $fx
+          # Khóa THỬ sinh tại chỗ để ký giấy phép thử; không phải khóa HAK, không được lưu hay đưa vào bộ cài.
+          $issuerFile = Join-Path $fx 'issuer.json'
+          node -e "const c=require('node:crypto');const k=c.generateKeyPairSync('ed25519');const j=k.publicKey.export({format:'jwk'});require('node:fs').writeFileSync(process.argv[1],JSON.stringify({pubX:j.x,privatePem:k.privateKey.export({type:'pkcs8',format:'pem'})}))" $issuerFile
+          $env:HAK_TEST_ISSUER_FILE = $issuerFile
+          $env:HAK_TEST_LICENSE_PUBKEY = (Get-Content $issuerFile -Raw | ConvertFrom-Json).pubX
+          function Start-Serve {
+            $proc = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--serve' -PassThru -WindowStyle Hidden
+            $up = $false
+            for ($i = 0; $i -lt 40 -and -not $up; $i++) { try { Invoke-RestMethod "$base/status" -TimeoutSec 2 | Out-Null; $up = $true } catch { Start-Sleep -Milliseconds 500 } }
+            if (-not $up) { throw 'HAKDocs không trả lời' }
+            $script:serveToken = [regex]::Match((Get-Content app/native/hakdocs-token.js -Raw), "HAK_DOCS_TOKEN='([0-9a-f]{32})'").Groups[1].Value
+            return $proc
+          }
+          $seed = Start-Serve
+          try {
+            node tools/native-fixture.cjs $script:serveToken
+            if ($LASTEXITCODE -ne 0) { throw 'Không ghi được tài khoản giả' }
+          } finally { Stop-Process -Id $seed.Id -Force -ErrorAction SilentlyContinue }
+          Start-Sleep -Seconds 2
+          $env:HAK_NATIVE_TEST_FIXTURE = '1'
+          $prov = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--provision-native-fixture', $fx -Wait -PassThru
+          if ($prov.ExitCode -ne 0) { throw "Không tạo được dữ liệu giả (mã $($prov.ExitCode))" }
+          try {
+            foreach ($phase in 'A', 'B') {
+              $p = Start-Serve
+              try {
+                $env:HAK_DB_EXTERNAL_TOKEN = $script:serveToken
+                node tools/e2e-native-license.cjs $phase
+                if ($LASTEXITCODE -ne 0) { throw "Xác minh giấy phép native (pha $phase) lỗi" }
+              } finally { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+              Start-Sleep -Seconds 2
+            }
+          } finally { Remove-Item Env:HAK_NATIVE_TEST_FIXTURE -ErrorAction SilentlyContinue; Remove-Item Env:HAK_TEST_LICENSE_PUBKEY -ErrorAction SilentlyContinue; Remove-Item -Recurse -Force $fx -ErrorAction SilentlyContinue }
+      - name: Kiểm cú pháp bộ kịch bản Windows 11
+        shell: pwsh
+        run: |
+          foreach ($f in Get-ChildItem tools/win11-kit/*.ps1) {
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$errors) | Out-Null
+            if ($errors) { $errors | ForEach-Object { $_.ToString() }; throw "Lỗi cú pháp trong $($f.Name)" }
+            "Cú pháp đạt: $($f.Name)"
+          }
+      - name: Chuyển tài khoản qua giao diện, nâng cấp từ 2.27.1 (HAKDocs.exe thật, Edge)
+        shell: pwsh
+        env:
+          HAK_BROWSER_CHANNEL: msedge
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:HAK_DATA_DIR = Join-Path ([IO.Path]::GetTempPath()) ('hak-enroll-ui-' + [guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $env:HAK_DATA_DIR | Out-Null
+          function Start-Serve {
+            $proc = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--serve' -PassThru -WindowStyle Hidden
+            $up = $false
+            for ($i = 0; $i -lt 40 -and -not $up; $i++) { try { Invoke-RestMethod 'http://127.0.0.1:31879/status' -TimeoutSec 2 | Out-Null; $up = $true } catch { Start-Sleep -Milliseconds 500 } }
+            if (-not $up) { throw 'HAKDocs không trả lời' }
+            $script:serveToken = [regex]::Match((Get-Content app/native/hakdocs-token.js -Raw), "HAK_DOCS_TOKEN='([0-9a-f]{32})'").Groups[1].Value
+            return $proc
+          }
+          $seed = Start-Serve
+          try {
+            node tools/native-fixture.cjs $script:serveToken
+            if ($LASTEXITCODE -ne 0) { throw 'Không ghi được tài khoản giả' }
+          } finally { Stop-Process -Id $seed.Id -Force -ErrorAction SilentlyContinue }
+          Start-Sleep -Seconds 2
+          $env:HAK_DB_ACTIVATE = '1'
+          $env:HAK_E2E_NO_RESET = '1'
+          $env:HAK_E2E_NATIVE_ENROLL = '1'
+          $p = Start-Serve
+          try {
+            $env:HAK_DB_EXTERNAL_TOKEN = $script:serveToken
+            $env:NODE_OPTIONS = "--require $env:GITHUB_WORKSPACE/tools/pw-channel.cjs"
+            node tools/e2e-sqlite.cjs tools/e2e-native-enroll-ui.cjs
+            if ($LASTEXITCODE -ne 0) { throw 'Chuyển tài khoản qua giao diện lỗi' }
+          } finally { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; Remove-Item -Recurse -Force $env:HAK_DATA_DIR -ErrorAction SilentlyContinue }
       - name: Nghiệm thu trên SQLite (HAKDocs.exe thật + Edge)
         shell: pwsh
         env:

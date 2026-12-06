@@ -259,6 +259,18 @@
     return j;
   }
   const test = (cid) => call({ action: 'ping' }, cid);
+  function syncContext() {
+    const account = HAK.Auth?.current?.();
+    return JSON.stringify([HAK.Auth?.company?.(), account?.id, account?.role]);
+  }
+  function assertSyncContext(startedIn) {
+    if (syncContext() !== startedIn) throw new Error('Tài khoản hoặc công ty đã thay đổi. Đã dừng đồng bộ Google Sheet.');
+  }
+  function assertCanSend(startedIn) {
+    assertSyncContext(startedIn);
+    if (HAK.LicenseGate) HAK.LicenseGate.assertWritable();
+    if (HAK.Auth?.authorize) HAK.Auth.authorize('biz.write');
+  }
   /**
    * Gửi các sheet dạng "snapshot" (ghi lại toàn bộ bảng — hợp đồng, tờ khai, phụ lục) lên Sheet của 1 công ty.
    * sheets = [{name, keyCol, cols:[{h, n?}], rows:[[…]]}]. Script cũ (VERSION < 2) không có các sheet này → báo rõ cần dán lại Code.gs.
@@ -267,7 +279,9 @@
     if (HAK.LicenseGate) HAK.LicenseGate.assertWritable(); // giấy phép hết hạn: chặn ghi (D1)
     if (HAK.Auth && HAK.Auth.authorize) HAK.Auth.authorize('biz.write'); // quyền theo vai trò (B4)
     if (!configured(cid)) return { skipped: true };
+    const startedIn = syncContext();
     const pg = await call({ action: 'ping' }, cid);
+    assertSyncContext(startedIn);
     if ((pg.version || 0) < 3)
       throw new Error(
         'Code.gs trên Google Sheet của ' +
@@ -282,10 +296,12 @@
     for (let i = 0; i < sheets.length; i++) {
       const sh = sheets[i];
       try {
+        assertCanSend(startedIn);
         const j = await call(
           { action: 'push', keys: [], sheets: [{ name: sh.name, keyCol: sh.keyCol, cols: sh.cols, rows: sh.rows }] },
           cid
         );
+        assertSyncContext(startedIn);
         if (!(j.result || {})[sh.name])
           throw new Error(
             'Code.gs trên Google Sheet của ' +
@@ -326,6 +342,7 @@
   async function push(sheets, onStep, coOf) {
     if (HAK.LicenseGate) HAK.LicenseGate.assertWritable(); // giấy phép hết hạn: chặn ghi (D1)
     if (HAK.Auth && HAK.Auth.authorize) HAK.Auth.authorize('biz.write'); // quyền theo vai trò (B4)
+    const startedIn = syncContext();
     const dh = sheets.find((s) => s.name === 'NL_DH_XB'),
       pc = sheets.find((s) => s.name === 'NL_PC_XH');
     if (!dh || !pc) throw new Error('Thiếu dữ liệu 2 sheet NL_DH_XB / NL_PC_XH.');
@@ -386,6 +403,7 @@
         for (const ks of it.batches) {
           const set = new Set(ks);
           if (onStep) onStep(++step, total, ks.length, it.name);
+          assertCanSend(startedIn);
           const j = await call(
             {
               action: 'push',
@@ -397,6 +415,7 @@
             },
             it.cid
           );
+          assertSyncContext(startedIn);
           const r = j.result || {};
           it.removed += (r.NL_PC_XH || {}).removed || 0;
           it.added += (r.NL_PC_XH || {}).added || 0;
@@ -411,6 +430,7 @@
         delete c.partial;
         saveCfg(it.cid, c);
       } catch (e) {
+        assertSyncContext(startedIn);
         it.error = e.message || String(e);
         // lô đã ghi / lô lỗi (cả nhóm đang gửi) / lô chưa chạy → hiển thị và gửi lại an toàn (thay theo mã lô, không nhân đôi phiếu)
         const failing = it.batches[it.batchesDone] || [];
