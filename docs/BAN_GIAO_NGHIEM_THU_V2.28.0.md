@@ -150,3 +150,40 @@ Quyết định thuộc thẩm quyền phát hành:
 - **A.** Chấp nhận phát hành với hạn chế (1)–(2), hay yêu cầu bổ sung trước: (i) màn hình gán owner trong giao diện, (ii) quy tắc mặc định cho cài đặt MỘT công ty (dữ liệu chưa xác định thuộc công ty duy nhất đã cấp phép — chỉ áp dụng nếu bạn xác nhận chính sách này).
 - **B.** Nếu cần bằng chứng nâng cấp trên hồ sơ thật: một bản sao dữ liệu production ĐÃ ẨN DANH hoặc chạy cục bộ trên máy bạn công cụ `tools/ownership-inventory.cjs` (chỉ đọc) và chỉ gửi số lượng tổng hợp (determined/conflict/unknown); không đưa dữ liệu lên GitHub. Đây là phương án duy nhất cho tiêu chí nâng cấp trên hồ sơ production đã kích hoạt.
 - **C.** Tăng phiên bản, merge, tag, ký, phát hành; và câu hỏi HAK4 v2.27.2 (giữ yêu cầu chờ khi mở lại hộp thoại).
+
+## CHỐT L3/L4: SHA mã nguồn cuối `13134690fb93ad12d1df51dcebce833e4a5e8120` (2026-12-06)
+
+Commit sau SHA này chỉ đổi hồ sơ và run id của workflow xác minh (không đổi mã sản phẩm).
+
+### Đã làm (có bằng chứng)
+
+| Hạng mục | Kết quả |
+| --- | --- |
+| L3: hợp đồng, tờ khai (blob `hak.catalog.v1` và các bảng chuỗi hợp đồng/tờ khai) cách ly theo công ty trên đường cũ `/db/query`, `/db/tx` | Có selftest F(50–66) và e2e `e2e-native-security.cjs`; accept-windows xanh |
+| L3: bảng `batches`, `batch_files`, `attachments` | Có từ trước (selftest + e2e) |
+| L4: màn hình và API gán owner có kiểm soát (`/db/ownership`: report, assign, rollback) | API có test; màn hình chỉ có test đơn vị (`tests/ownership-ui.test.cjs`), CHƯA mở thử trong app thật |
+| Full CI (accept-windows, test Node 18/20/22) trên `1313469` | Xanh (smoke: xem mục "Chưa xác nhận") |
+| Windows Setup, Run 47680197582 | Đạt |
+| Nâng cấp từ production 2.27.1 (fixture), Run 47680199963 | Đạt |
+| Xác minh artifact trên runner (Run 47680443349, Job 146180003292) | EXE SHA-256 `9a81b5b4f471b65992e1a056db2bd4fc876972206520c470d2ffe36b66029842` khớp SHA256SUMS.txt và BUILD_INFO.json; Artifact 15999833575; BUILD_INFO.commit = `1313469…` |
+
+### KCS độc lập (hai vòng, chỉ đọc, đọc mã tĩnh — không chạy)
+
+- Vòng 1 (trên `f566eab`): 4 mức cao + 4 mức vừa. Đã sửa: đổi chủ qua `customers[].companyId`; ghi đè hàng con của hợp đồng/tờ khai; khối Danh mục hỏng/không phải đối tượng/`val` không phải chuỗi; `del` theo `where` và `clear kv`; dò nội dung qua `where`/`order` trên `kv.val`; backfill chỉ chạy khi truy cập bảng sở hữu; ghi đè tệp đồng sở hữu; gán owner (ứng viên cho đợt mâu thuẫn, yêu cầu phiên native, báo cáo theo phạm vi).
+- Vòng 2 (trên `f50b653`): 1 mức cao + 2 vừa + 5 thấp. Đã sửa: khóa xóa dạng đối tượng; dò `val` qua `del`; `clear kv` của phiên có phạm vi bị chặn; đổi thuộc tính tệp đồng sở hữu; ứng viên lọc theo phạm vi. Các sửa này nằm ở `1313469`; chưa có vòng KCS thứ ba.
+
+### Chưa xác nhận / còn mở (không tuyên bố ĐẠT)
+
+- Chưa có KCS vòng 3 trên đúng `1313469`; hai vòng trước là đọc mã, chưa có người chạy đối kháng.
+- Kiểm thử A→B→C→A đa công ty, Excel, báo cáo, xuất, sao lưu/phục hồi, rollback cho hợp đồng/tờ khai: chỉ có phạm vi selftest/e2e hiện có; chưa có bộ fixture nâng cấp đa công ty đầy đủ (hợp đồng/đợt/tệp với chủ xác định/thiếu/mâu thuẫn) chạy trên EXE cuối.
+- Phục hồi/nhập `clear` + `put` bằng phiên có phạm vi nhiều công ty sẽ bị từ chối khi còn dữ liệu công ty khác (thiết kế); chưa xác nhận luồng khôi phục chạy ở phiên không giới hạn.
+- Nâng cấp từ bản production đã kích hoạt thật trên đúng EXE cuối: chưa có (chỉ fixture).
+- Kiểm kê dữ liệu production: chưa thực hiện; `tools/ownership-inventory.cjs` sẵn sàng chạy chỉ đọc trên bản sao cách ly.
+- Gán owner cần phạm vi công ty (cài đặt chưa có giấy phép thì chưa gán được); chính sách mặc định cho cài đặt một công ty chưa quyết.
+- `OwnEnsure()` chạy cho mọi truy cập có phạm vi vào `kv`/bảng chuỗi: nếu backfill lỗi (ví dụ không ghi được thư mục sao lưu) sẽ chặn truy cập có phạm vi (fail-closed).
+- L6, L9, L10, L11 (xem bảng KCS ở trên) vẫn chưa sửa. Mục đã biết: chủ sở hữu suy ra từ `customers[].companyId` — xóa/hủy liên kết khách hàng của chính công ty mình làm hợp đồng thành dùng chung.
+- Smoke của quality.yml trên `1313469` còn chạy lúc ghi hồ sơ.
+
+### Kết luận điều kiện phát hành: CHƯA ĐỦ
+
+Không merge, tag, ký, phát hành. Không đổi version, Product ID, App ID, khóa công khai, HAK V4; HAKR1/HAKRA1 production vẫn TẮT; không thêm vòng niêm phong HAK4.
