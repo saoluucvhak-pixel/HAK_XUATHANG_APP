@@ -5,6 +5,10 @@ name: Nâng cấp từ bản production 2.27.1 đã kích hoạt
 # Giấy phép và khóa chỉ nằm trong bộ nhớ của bước Node; log và artifact chỉ có hash, số bản ghi và kết quả ĐẠT/LỖI.
 on:
   workflow_dispatch:
+  # Cho phép chạy khi workflow mới chỉ có trên nhánh làm việc (chưa gộp vào main): đẩy một thay đổi vào chính tệp này là chạy.
+  push:
+    branches: [claude/intelligent-brahmagupta-utz19c]
+    paths: ['.github/workflows/upgrade-production.yml']
 
 permissions:
   contents: read
