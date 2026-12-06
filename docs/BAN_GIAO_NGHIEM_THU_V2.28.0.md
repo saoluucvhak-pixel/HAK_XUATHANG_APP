@@ -55,3 +55,25 @@ Lấy tệp `10_LICENSE_CENTER/HAK_LICENSE_CENTER_V2.0_RC2_RECOVERY_QA.html` t�
 ## Prompt tiếp tục
 
 > Tiếp tục nghiệm thu HAK_XUATHANG_APP v2.28.0 theo issue #94 và biên bản này. Dùng HAK Control Center và các skill HAK phù hợp. Lấy HEAD mới nhất của `hak/v2.28.0-integration-candidate`, đối chiếu CI và Windows QA đúng SHA, trước hết xử lý lỗi còn đỏ nếu có. Giữ assertion và timeout theo mục đích test. Ưu tiên đưa xác thực SID và phân quyền native vào luồng thực, sau đó hoàn tất xác minh nguồn, journal và rollback của phục hồi SQLite. Tiếp tục các nhóm độc lập về Recovery QA, nghiệp vụ, installer và hồ sơ nghiệm thu. Giữ quyết định B1, bảo toàn dữ liệu và giấy phép, dùng fixture và khóa thử. Chỉ ghi PASS khi có bằng chứng đúng SHA. Dùng KCS độc lập cho G5. Giữ Recovery production OFF và không merge, tag, ký hoặc publish khi thiếu điều kiện hay quyền.
+
+---
+## Cập nhật nghiệm thu — SHA f23c50e (2026-12-06)
+
+**CI đúng SHA f23c50e (HAK Quality):** accept-windows, smoke, test (Node 18/20/22) đều thành công. Production Upgrade (2.27.1 → ứng viên, kiểm checksum) thành công tại 0a04024 trước đó; chưa chạy lại trên SHA cuối.
+
+**Data Ownership (quyết định của chủ sở hữu: giữ `hak.catalog.v1` dùng chung, chỉ cách ly dữ liệu thuộc riêng công ty):**
+| Nhóm | Trạng thái |
+|---|---|
+| customers, archive_records, issued, audit_log | OWNER_DIRECT, thực thi ở đường nghiêm ngặt |
+| archive_data, archive_tickets | OWNER_INHERITED, thực thi cả đường cũ và nghiêm ngặt (H1) |
+| contracts và chuỗi con (details, addenda, customs_*) | Owner = bên xuất là khách hàng nội bộ có company_id; con kế thừa; không rõ/mâu thuẫn bị từ chối. Thực thi ở đường nghiêm ngặt + selftest. Đường cũ và giao diện chưa chuyển |
+| record_versions | Từ chối mặc định (không dùng ở thời điểm chạy) |
+| batches, batch_files, attachments, bkls_templates | OWNER_UNKNOWN: dữ liệu không có trường công ty; đường nghiêm ngặt từ chối; đường cũ giữ nguyên để không làm hỏng nhập Excel/PDF/BKLS. Chưa có nguồn owner đáng tin cậy, không gán mặc định |
+| kv hak.catalog.v1 | SHARED theo quyết định chủ sở hữu (ghi nhận, không phải ngoại lệ ngầm) |
+
+**Chưa nghiệm thu được (nêu rõ, không đánh PASS):**
+1. `ownership-inventory` chưa chạy trên bản sao lưu production (chưa có bản sao lưu trong môi trường).
+2. Chuyển giao diện/đường cũ `/db/query|tx` sang đường nghiêm ngặt cho nhóm contracts; owner cho batches/attachments/bkls_templates; migration lịch sử (cần số liệu thật ở mục 1).
+3. Kiểm thử thủ công bộ cài trên Windows (hộp thoại), chạy lại upgrade-production trên SHA cuối, BUILD_INFO/SHA256SUMS/CHANGELOG, KCS độc lập trên SHA cuối.
+4. Tiêu chí OWN-* chưa tìm thấy nguồn; không tự đặt mã.
+5. Chưa đổi version, merge, tag, ký, phát hành.
