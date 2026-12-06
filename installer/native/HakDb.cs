@@ -217,7 +217,15 @@ class HakDb : IDisposable {
   }
   var id=Convert.ToString(row["id"]);var owners=OwnersOf(ent,id);
   if(cur==null){if(active==null)throw new HakDbException("scope","Không xác định được công ty ghi dữ liệu").With("table",table);return false;} // dấu chủ đóng sau khi INSERT
-  if(OwnedBy(owners,scope))return false;
+  if(OwnedBy(owners,scope)){
+   if(table=="attachments"&&owners.Any(o=>!scope.Contains(o))){ /* tệp đồng sở hữu: không được đổi nội dung của tệp công ty khác cũng dùng */
+    var ex0=Rows("SELECT sha256 FROM attachments WHERE id=?",new List<object>{id});object nb0,sh0;string ps0=null;
+    if(row.TryGetValue("bytes",out nb0)){var bd0=D(nb0);object b640;if(bd0!=null&&bd0.TryGetValue("$b64",out b640)&&b640 is string){try{ps0=BitConverter.ToString(SHA256.Create().ComputeHash(Convert.FromBase64String((string)b640))).Replace("-","").ToLowerInvariant();}catch(FormatException){}}}
+    bool hasBytes=row.ContainsKey("bytes");bool shaChanged=row.TryGetValue("sha256",out sh0)&&ex0.Count==1&&!String.Equals(Convert.ToString(sh0),Convert.ToString(ex0[0]["sha256"]),StringComparison.OrdinalIgnoreCase);
+    if(shaChanged||(hasBytes&&(ps0==null||ex0.Count!=1||!String.Equals(ps0,Convert.ToString(ex0[0]["sha256"]),StringComparison.OrdinalIgnoreCase))))throw new HakDbException("scope","Tệp đang đồng sở hữu với công ty khác: không được đổi nội dung").With("table",table);
+   }
+   return false;
+  }
   if(table=="attachments"){
    var ex=Rows("SELECT sha256 FROM attachments WHERE id=?",new List<object>{id});
    string provenSha=null;object nbytes;
@@ -292,7 +300,7 @@ class HakDb : IDisposable {
  public void OwnershipRollback(){lock(gate){Run("DELETE FROM meta WHERE key LIKE 'own|%' OR key LIKE 'ownc|%' OR key IN ('own.journal.v1','own.backup.v1')",new List<object>());SetMeta("own.disabled.v1",DateTime.UtcNow.ToString("o"));}}
 
  /* Quy trình xác minh có kiểm soát: báo cáo bản ghi chưa xác định / mâu thuẫn và gán owner thủ công (chỉ tài khoản toàn quyền, có step-up, ghi nhật ký). */
- public Dictionary<string,object> OwnershipReport(){
+ public Dictionary<string,object> OwnershipReport(List<string> allowed=null){
   lock(gate){
    var ser=new JavaScriptSerializer{MaxJsonLength=int.MaxValue};
    var byBatch=new Dictionary<string,HashSet<string>>();
@@ -306,6 +314,7 @@ class HakDb : IDisposable {
    foreach(var r in Rows("SELECT id,type,filename FROM batches ORDER BY id LIMIT 100000",new List<object>())){
     var id=Convert.ToString(r["id"]);var own=OwnersOf("batches",id);string state=own.Count==0?"unknown":own.Contains(OwnConflict)?"conflict":null;if(state==null)continue;
     HashSet<string> c;byBatch.TryGetValue(Convert.ToString(r["type"])+"|"+Convert.ToString(r["filename"]),out c);
+    if(allowed!=null&&state=="conflict"&&(c==null||!c.Any(x=>allowed.Contains(x))))continue;
     bl.Add(new Dictionary<string,object>{{"id",id},{"state",state},{"type",r["type"]},{"filename",r["filename"]},{"candidates",c==null?new List<object>():c.Cast<object>().ToList()}});
     if(bl.Count>=500)break;
    }
@@ -316,6 +325,15 @@ class HakDb : IDisposable {
    }
    return new Dictionary<string,object>{{"enforced",OwnEnforced()},{"journal",Meta(OwnJournal)},{"batches",bl},{"attachments",al}};
   }
+ }
+ HashSet<string> BatchCandidates(string type,string filename){
+  var set=new HashSet<string>();
+  foreach(var r in Rows("SELECT company_id,doc FROM issued WHERE company_id IS NOT NULL",new List<object>())){
+   Dictionary<string,object> d=null;try{d=D(CatJson.DeserializeObject((string)r["doc"]));}catch(Exception){}if(d==null)continue;
+   object b,ty;if(!d.TryGetValue("batch",out b)||b==null)continue;d.TryGetValue("type",out ty);
+   if(Convert.ToString(b)==filename&&Convert.ToString(ty)==type)set.Add(Convert.ToString(r["company_id"]));
+  }
+  return set;
  }
  public Dictionary<string,object> OwnershipAssign(string entity,string id,string company,string actor,string reason,List<string> allowedCompanies){
   if(entity!="batches"&&entity!="attachments")throw new HakDbException("bad-request","Chỉ gán owner cho batches hoặc attachments");
@@ -329,6 +347,7 @@ class HakDb : IDisposable {
    Exec("BEGIN IMMEDIATE");
    try{
     var cur=OwnersOf(entity,id);
+    if(entity=="batches"&&cur.Contains(OwnConflict)){var bt=Rows("SELECT type,filename FROM batches WHERE id=?",new List<object>{id});var cands=BatchCandidates(Convert.ToString(bt[0]["type"]),Convert.ToString(bt[0]["filename"]));if(cands.Count>0&&!cands.Contains(company))throw new HakDbException("bad-request","Đợt mâu thuẫn chỉ được gán cho một trong các công ty đã phát hành đợt này");}
     if(cur.Any(o=>o!=OwnConflict))throw new HakDbException("bad-request","Bản ghi đã có chủ sở hữu; chỉ gán cho bản ghi chưa xác định hoặc mâu thuẫn");
     if(cur.Contains(OwnConflict))Run("DELETE FROM meta WHERE key=?",new List<object>{OwnKey(entity,id,OwnConflict)});
     Run("INSERT OR IGNORE INTO meta(key,value) VALUES(?,?)",new List<object>{OwnKey(entity,id,company),"verified"});
@@ -371,7 +390,7 @@ class HakDb : IDisposable {
  /* Lọc khối Danh mục theo phạm vi đọc. scope null = không giới hạn. */
  internal static string CatalogFilterForRead(string val,List<string> scope){
   if(scope==null||val==null)return val;
-  var blob=CatParse(val);if(blob==null)return val;
+  var blob=CatParse(val);if(blob==null)return "{}"; /* không phân tích được: không trả nguyên văn cho phiên có phạm vi */
   var own=CatalogOwners(blob);bool changed=false;
   Action<string,Dictionary<string,HashSet<string>>> filt=(arrKey,map)=>{
    object arr;if(!blob.TryGetValue(arrKey,out arr))return;var a=A(arr);if(a==null)return;
@@ -384,7 +403,7 @@ class HakDb : IDisposable {
  }
  /* Kiểm tra + hợp nhất khi phiên có phạm vi GHI ghi khối Danh mục. Trả về giá trị sẽ lưu. */
  string CatalogGuardWrite(string newVal,List<string> scope){
-  var nb=CatParse(newVal);if(nb==null)return newVal;
+  var nb=CatParse(newVal);if(nb==null)throw new HakDbException("scope","Khối Danh mục không hợp lệ (phải là đối tượng JSON) nên không được ghi bởi phiên có phạm vi").With("table","kv");
   var oldRows=Rows("SELECT val FROM kv WHERE key=?",new List<object>{CatalogKey});
   var ob=oldRows.Count==1?CatParse((string)oldRows[0]["val"]):null;if(ob==null)ob=new Dictionary<string,object>();
   var oo=CatalogOwners(ob);var no=CatalogOwners(nb,oo.Contract);bool readd=false; /* tờ khai trỏ tới hợp đồng ẩn vẫn mang chủ của hợp đồng đó */
@@ -398,25 +417,34 @@ class HakDb : IDisposable {
     if(oldById.TryGetValue(sid,out oldItem)){
      if(Canon(oldItem)==Canon(x))continue;
      HashSet<string> os;oMap.TryGetValue(sid,out os);
-     if(!CatVisible(os,scope)||!CatVisible(ns,scope))throw new HakDbException("scope","Không được sửa "+arrKey+" của công ty ngoài phạm vi ("+sid+")").With("table","kv");
-    }else if(!CatVisible(ns,scope))throw new HakDbException("scope","Không được thêm "+arrKey+" thuộc công ty ngoài phạm vi ("+sid+")").With("table","kv");
+     if(!CatVisible(os,scope)||!CatVisible(ns,scope))throw new HakDbException("scope","Không được sửa "+arrKey+" của công ty ngoài phạm vi").With("table","kv");
+    }else if(!CatVisible(ns,scope))throw new HakDbException("scope","Không được thêm "+arrKey+" thuộc công ty ngoài phạm vi").With("table","kv");
    }
    var kept=new List<object>(news);
    foreach(var kv in oldById){if(seen.Contains(kv.Key))continue;HashSet<string> os;oMap.TryGetValue(kv.Key,out os);if(!CatVisible(os,scope)){kept.Add(kv.Value);readd=true;}}
    if(kept.Count!=news.Length)nb[arrKey]=kept.ToArray();
   };
   check("contracts",oo.Contract,no.Contract);check("customs",oo.Decl,no.Decl);
+  /* Chủ sở hữu suy ra từ customers[].companyId: không được đổi/xóa/trùng id để chuyển chủ của hợp đồng/tờ khai ngoài phạm vi */
+  var fo=CatalogOwners(nb,oo.Contract);
+  Action<Dictionary<string,HashSet<string>>,Dictionary<string,HashSet<string>>> fin=(oMap,fMap)=>{
+   foreach(var kv in oMap){HashSet<string> fs;fMap.TryGetValue(kv.Key,out fs);
+    if(!CatVisible(kv.Value,scope)){if(fs==null||!kv.Value.SetEquals(fs))throw new HakDbException("scope","Không được đổi quan hệ công ty làm thay đổi chủ sở hữu dữ liệu ngoài phạm vi").With("table","kv");}
+    else if(fs!=null&&!CatVisible(fs,scope))throw new HakDbException("scope","Không được chuyển dữ liệu sang công ty ngoài phạm vi").With("table","kv");}
+  };
+  fin(oo.Contract,fo.Contract);fin(oo.Decl,fo.Decl);
   return readd?CatJson.Serialize(nb):newVal;
  }
  /* Xóa khóa Danh mục chỉ khi không còn mục nào ngoài phạm vi ghi. */
  void CatalogGuardDelete(List<string> scope){
   var oldRows=Rows("SELECT val FROM kv WHERE key=?",new List<object>{CatalogKey});if(oldRows.Count==0)return;
-  var ob=CatParse((string)oldRows[0]["val"]);if(ob==null)return;var oo=CatalogOwners(ob);
+  var ob=CatParse((string)oldRows[0]["val"]);if(ob==null)throw new HakDbException("scope","Khối Danh mục không đọc được; không được xóa").With("table","kv");var oo=CatalogOwners(ob);
   foreach(var set in oo.Contract.Values.Concat(oo.Decl.Values))if(!CatVisible(set,scope))throw new HakDbException("scope","Danh mục còn hợp đồng/tờ khai của công ty ngoài phạm vi; không được xóa").With("table","kv");
  }
  /* Dựng lại dấu chủ từ khối Danh mục (chỉ mục dẫn xuất): xóa dấu thừa, thêm dấu thiếu. */
  void CatalogStamp(string val){
-  var blob=val==null?null:CatParse(val);var own=CatalogOwners(blob);
+  var blob=val==null?null:CatParse(val);if(val!=null&&blob==null)return; /* không xóa dấu chủ khi khối hỏng */
+  var own=CatalogOwners(blob);
   var want=new HashSet<string>(StringComparer.Ordinal);
   Action<string,Dictionary<string,HashSet<string>>> add=(kind,map)=>{foreach(var kv in map){if(kv.Value.Count==0)continue;want.Add("ownc|"+kind+"|"+kv.Key);foreach(var c in kv.Value)want.Add("ownc|"+kind+"|"+kv.Key+"|"+c);}};
   add("contracts",own.Contract);add("decls",own.Decl);
@@ -494,13 +522,22 @@ class HakDb : IDisposable {
    var k=KeyOf(t,table,t.Pk.ToDictionary(c=>c,c=>row[c]));var cur=CurRev(t,table,k);
    bool ownOn=scope!=null&&IsOwnedLegacy(table)&&OwnEnforced();
    string catVal=null;
-   if(table=="kv"&&String.Equals(Convert.ToString(row["key"]),CatalogKey,StringComparison.Ordinal)&&row.ContainsKey("val")&&row["val"] is string&&OwnEnforced()){
-    if(scope!=null)row["val"]=CatalogGuardWrite((string)row["val"],scope);
-    catVal=(string)row["val"];
+   if(table=="kv"&&String.Equals(Convert.ToString(row["key"]),CatalogKey,StringComparison.Ordinal)&&row.ContainsKey("val")&&OwnEnforced()){
+    if(!(row["val"] is string)){if(scope!=null)throw new HakDbException("scope","Khối Danh mục phải là chuỗi JSON").With("table","kv");}
+    else{if(scope!=null)row["val"]=CatalogGuardWrite((string)row["val"],scope);catVal=(string)row["val"];}
    }
    if(scope!=null&&IsChainTable(table)&&OwnEnforced()){
     var cid=Convert.ToString(row.ContainsKey(ChainIdCol(table))?row[ChainIdCol(table)]:null);
     if(!ChainWritable(ChainKind(table),String.IsNullOrEmpty(cid)?null:cid,scope))throw new HakDbException("scope","Bản ghi thuộc công ty ngoài phạm vi").With("table",table);
+    if(cur!=null&&table!="contracts"&&table!="customs_decls"){ /* hàng con đã có: cha đang lưu cũng phải trong phạm vi (không chuyển/ghi đè hàng của công ty khác) */
+     var sp=Rows("SELECT "+ChainIdCol(table)+" AS i FROM "+table+" WHERE "+KeySql(t),KeyArgs(t,k));
+     if(sp.Count>0&&!ChainWritable(ChainKind(table),sp[0]["i"]==null?null:Convert.ToString(sp[0]["i"]),scope))throw new HakDbException("scope","Bản ghi thuộc công ty ngoài phạm vi").With("table",table);
+    }
+    if(table=="customs_decls"){ /* tờ khai phải gắn hợp đồng trong phạm vi (mới hoặc đang lưu) */
+     object pcv;var pc=row.TryGetValue("contract_id",out pcv)&&pcv!=null?Convert.ToString(pcv):null;
+     if(pc!=null&&!ChainWritable("contracts",pc,scope))throw new HakDbException("scope","Hợp đồng của tờ khai thuộc công ty ngoài phạm vi").With("table",table);
+     if(cur!=null){var sc=Rows("SELECT contract_id AS i FROM customs_decls WHERE "+KeySql(t),KeyArgs(t,k));if(sc.Count>0&&sc[0]["i"]!=null&&!ChainWritable("contracts",Convert.ToString(sc[0]["i"]),scope))throw new HakDbException("scope","Hợp đồng của tờ khai thuộc công ty ngoài phạm vi").With("table",table);}
+    }
    }
    if(ownOn){Dictionary<string,object> ownDone;if(OwnGuardPut(t,table,row,k,cur,scope,out ownDone))return ownDone;}
    if(t.Company&&cur!=null&&scope!=null){var old=Rows("SELECT company_id FROM "+table+" WHERE "+KeySql(t),KeyArgs(t,k));if(old.Count>0&&old[0]["company_id"]!=null&&!scope.Contains(Convert.ToString(old[0]["company_id"])))throw new HakDbException("scope","Bản ghi thuộc công ty ngoài phạm vi").With("table",table);}
@@ -529,7 +566,12 @@ class HakDb : IDisposable {
    if(op.ContainsKey("key")){var k=KeyOf(t,table,op["key"]);wsql=KeySql(t);wargs=KeyArgs(t,k);
     if(hasIf&&t.Rev){var cur=CurRev(t,table,k);if(ifRev==null?cur!=null:(cur==null||cur.Value!=Convert.ToInt64(ifRev)))throw new HakDbException("conflict","Bản ghi đã đổi bởi nơi khác ("+table+")").With("table",table).With("actual",cur);}}
    else{var w=Where(t,table,D(op.ContainsKey("where")?op["where"]:null)??new Dictionary<string,object>());if(w.Item1.Length==0)throw new HakDbException("bad-request","Xóa theo điều kiện cần where không rỗng");wsql=w.Item1;wargs=w.Item2;}
-   if(scope!=null&&table=="kv"&&OwnEnforced()&&op.ContainsKey("key")&&String.Equals(Convert.ToString(op["key"]),CatalogKey,StringComparison.Ordinal))CatalogGuardDelete(scope);
+   bool catTouch=false;
+   if(table=="kv"&&OwnEnforced()){
+    if(op.ContainsKey("key"))catTouch=String.Equals(Convert.ToString(op["key"]),CatalogKey,StringComparison.Ordinal);
+    else{var wa=new List<object>(wargs);wa.Add(CatalogKey);catTouch=Rows("SELECT 1 AS x FROM kv WHERE ("+wsql+") AND key=?",wa).Count>0;}
+   }
+   if(scope!=null&&catTouch)CatalogGuardDelete(scope);
    if(scope!=null&&IsChainTable(table)&&OwnEnforced()){
     foreach(var cid in Rows("SELECT DISTINCT "+ChainIdCol(table)+" AS i FROM "+table+" WHERE "+wsql,wargs).Select(x=>x["i"]==null?null:Convert.ToString(x["i"])))
      if(!ChainWritable(ChainKind(table),cid,scope))throw new HakDbException("scope","Có bản ghi ngoài phạm vi công ty được phép").With("table",table);
@@ -554,7 +596,7 @@ class HakDb : IDisposable {
    if(t.Company&&scope!=null){var a=new List<object>(wargs);a.AddRange(scope.Cast<object>());var bad=Rows("SELECT COUNT(*) AS n FROM "+table+" WHERE ("+wsql+") AND company_id IS NOT NULL AND company_id NOT IN ("+(scope.Count>0?String.Join(",",scope.Select(x=>"?")):"''")+")",a);if(Convert.ToInt64(bad[0]["n"])>0)throw new HakDbException("scope","Có bản ghi ngoài phạm vi công ty được phép").With("table",table);}
    if(scope!=null&&IsArchiveChild(table))ChildScope(table,wsql,wargs,scope);
    var delN=Run("DELETE FROM "+table+" WHERE "+wsql,wargs);
-   if(table=="kv"&&OwnEnforced()&&op.ContainsKey("key")&&String.Equals(Convert.ToString(op["key"]),CatalogKey,StringComparison.Ordinal))CatalogStamp(null);
+   if(catTouch)CatalogStamp(null);
    return new Dictionary<string,object>{{"table",table},{"deleted",delN}};
   }
   if(kind=="append"){
@@ -570,6 +612,11 @@ class HakDb : IDisposable {
    if(!(op.ContainsKey("confirm")&&op["confirm"] is bool&&(bool)op["confirm"]))throw new HakDbException("bad-request","Xóa toàn bảng cần confirm:true");
    if(table=="audit_log"||table=="quarantine")throw new HakDbException("bad-request","Bảng "+table+" không được xóa toàn bộ");
    if((t.Company||IsArchiveChild(table))&&scope!=null)throw new HakDbException("scope","Tài khoản giới hạn công ty không được xóa toàn bảng "+table);
+   if(table=="kv"&&OwnEnforced()){
+    if(scope!=null)CatalogGuardDelete(scope);
+    var kvn=Run("DELETE FROM kv",new List<object>());CatalogStamp(null);
+    return new Dictionary<string,object>{{"table",table},{"deleted",kvn}};
+   }
    if(scope!=null&&IsChainTable(table)&&OwnEnforced()){
     foreach(var cid in Rows("SELECT DISTINCT "+ChainIdCol(table)+" AS i FROM "+table,new List<object>()).Select(x=>x["i"]==null?null:Convert.ToString(x["i"])))
      if(!ChainWritable(ChainKind(table),cid,scope))throw new HakDbException("scope","Có bản ghi ngoài phạm vi công ty được phép").With("table",table);
@@ -635,7 +682,7 @@ class HakDb : IDisposable {
  public List<Dictionary<string,object>> Tx(object opsObj,List<string> scope){return TxCore(opsObj,scope,null);}
  List<Dictionary<string,object>> TxCore(object opsObj,List<string> scope,string active){
   var ops=A(opsObj);if(ops==null||ops.Length==0)throw new HakDbException("bad-request","ops phải là mảng không rỗng");
-  if(scope!=null&&ops.Any(o=>{var od=D(o);return od!=null&&od.ContainsKey("table")&&IsOwnedLegacy(Convert.ToString(od["table"]));}))OwnEnsure();if(ops.Length>20000)throw new HakDbException("bad-request","Quá nhiều thao tác trong một giao dịch");
+  if(scope!=null&&ops.Any(o=>{var od=D(o);if(od==null||!od.ContainsKey("table"))return false;var tn=Convert.ToString(od["table"]);return IsOwnedLegacy(tn)||IsChainTable(tn)||tn=="kv";}))OwnEnsure();if(ops.Length>20000)throw new HakDbException("bad-request","Quá nhiều thao tác trong một giao dịch");
   lock(gate){
    Exec("BEGIN IMMEDIATE");var res=new List<Dictionary<string,object>>();
    try{for(int i=0;i<ops.Length;i++){try{if(active!=null)AssertOwnedOp(D(ops[i]),active);res.Add(OneOp(D(ops[i]),scope));}catch(HakDbException e){e.With("opIndex",i);throw;}}Exec("COMMIT");return res;}
@@ -664,10 +711,14 @@ class HakDb : IDisposable {
  public Dictionary<string,object> Query(Dictionary<string,object> q,List<string> scope){return QueryCore(q,scope,false);}
  Dictionary<string,object> QueryCore(Dictionary<string,object> q,List<string> scope,bool strict){
   var table=(string)q["table"];var t=Tb(table);
-  if(scope!=null&&IsOwnedLegacy(table))OwnEnsure();
+  if(scope!=null&&(IsOwnedLegacy(table)||IsChainTable(table)||table=="kv"))OwnEnsure();
   if(scope!=null&&IsOwnerUnknownUnused(table))throw new HakDbException("scope","Bảng chưa xác minh chủ sở hữu theo công ty: từ chối mặc định ("+table+")").With("table",table);
   List<string> wanted;if(q.ContainsKey("cols")&&q["cols"]!=null)wanted=A(q["cols"]).Select(x=>(string)x).ToList();else wanted=t.Cols.Where(c=>!t.Blobs.Contains(c)).ToList();
   foreach(var c in wanted)ChkCol(t,c,table);
+  if(scope!=null&&table=="kv"&&OwnEnforced()){ /* chống dò nội dung Danh mục qua điều kiện/sắp xếp trên val */
+   var wd=D(q.ContainsKey("where")?q["where"]:null);if(wd!=null&&wd.ContainsKey("val"))throw new HakDbException("scope","Không được lọc theo nội dung val của kv với phiên có phạm vi").With("table",table);
+   if(q.ContainsKey("order")&&q["order"]!=null)foreach(var oo2 in A(q["order"])){var pp=A(oo2);if(pp!=null&&pp.Length>0&&Convert.ToString(pp[0])=="val")throw new HakDbException("scope","Không được sắp xếp theo val của kv với phiên có phạm vi").With("table",table);}
+  }
   var w=Where(t,table,D(q.ContainsKey("where")?q["where"]:null)??new Dictionary<string,object>());
   var args=new List<object>(w.Item2);var conds=new List<string>();if(w.Item1.Length>0)conds.Add(w.Item1);
   if(strict){

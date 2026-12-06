@@ -399,6 +399,24 @@ class HAKDocs {
     db.Tx(new object[]{kvPut(blob(custs,new object[0],new object[0]))},new List<string>{"A"});
     if(j(catIds("contracts",null,null))!="k2"||j(catIds("customs",null,null))!="d2")return F(62);
     if(j(catIds("contracts",new List<string>{"B"},null))!="k2")return F(63);
+    // ===== KCS độc lập: các đường vòng đã biết =====
+    try{
+     db.Tx(new object[]{put("contract_details",new Dictionary<string,object>{{"id","dd1"},{"contract_id","k2"},{"doc","{}"}})},null);
+     var flip=new object[]{party("pA","A","A Co"),party("pB","A","B Co"),party("pX",null,"Đối tác ngoài")};
+     denyC("flip customer owner",new object[]{kvPut(blob(flip,new object[0],new object[0]))},new[]{"A"});
+     denyC("remove customer",new object[]{kvPut(blob(new object[]{party("pA","A","A Co"),party("pX",null,"x")},new object[0],new object[0]))},new[]{"A"});
+     denyC("duplicate customer id",new object[]{kvPut(blob(new object[]{party("pA","A","A Co"),party("pB","B","B Co"),party("pB","A","dup"),party("pX",null,"x")},new object[0],new object[0]))},new[]{"A"});
+     denyC("catalog not object",new object[]{kvPut("[]")},new[]{"A"});
+     denyC("catalog invalid json",new object[]{kvPut("x")},new[]{"A"});
+     denyC("catalog non-string",new object[]{put("kv",new Dictionary<string,object>{{"key","hak.catalog.v1"},{"val",5},{"updated_at",1}})},new[]{"A"});
+     denyC("del kv by where",new object[]{new Dictionary<string,object>{{"op","del"},{"table","kv"},{"where",new Dictionary<string,object>{{"key","hak.catalog.v1"}}}}},new[]{"A"});
+     denyC("clear kv",new object[]{new Dictionary<string,object>{{"op","clear"},{"table","kv"},{"confirm",true}}},new[]{"A"});
+     denyC("child row of B contract: change parent",new object[]{put("contract_details",new Dictionary<string,object>{{"id","dd1"},{"contract_id","kShared"},{"doc","{\"x\":1}"}})},new[]{"A"});
+     denyC("child row of B contract: omit parent",new object[]{put("contract_details",new Dictionary<string,object>{{"id","dd1"},{"doc","{\"x\":1}"}})},new[]{"A"});
+     denyC("decl on B contract",new object[]{put("customs_decls",new Dictionary<string,object>{{"id","d77"},{"no","d77"},{"contract_id","k2"},{"doc","{}"}})},new[]{"A"});
+    }catch(InvalidOperationException){return F(64);}
+    try{db.Query(new Dictionary<string,object>{{"table","kv"},{"where",new Dictionary<string,object>{{"val",new Dictionary<string,object>{{"gt","a"}}}}},{"count",true}},new List<string>{"A"});return F(65);}catch(HakDbException e){if(e.Code!="scope")return F(65);}
+    if(j(catIds("contracts",null,null))!="k2"||j(catIds("customs",null,null))!="d2")return F(66);
    }
    // xác minh thủ công: báo cáo thấy bản ghi chưa xác định; gán owner có căn cứ làm công ty đó thấy được
    var rep=db.OwnershipReport();
@@ -1317,7 +1335,8 @@ class HAKDocs {
      else if(path=="/db/ownership"){
       if(ses.Scope!=null&&!ses.Full)throw new HakDbException("scope","Chỉ tài khoản toàn quyền được xem hoặc gán chủ sở hữu dữ liệu");
       var oact=Get(data,"action","") as string;
-      if(oact=="report")resp=db.OwnershipReport();
+      if(ses.Role==null||ses.Scope==null||ses.Scope.Count==0)throw new HakDbException("scope","Chỉ tài khoản native đã xác thực và có phạm vi công ty mới được xem hoặc gán chủ sở hữu dữ liệu");
+      if(oact=="report")resp=db.OwnershipReport(ses.Scope);
       else if(oact=="rollback"){if(!NativeStepOk(ses,data,ref code,ref resp)){}else{db.OwnershipRollback();SecLog("ownership-rollback",path,200,"ok");resp=new Dictionary<string,object>{{"rolledBack",true}};}}
       else if(oact=="assign"){if(!NativeStepOk(ses,data,ref code,ref resp)){}else{resp=db.OwnershipAssign(Get(data,"entity","") as string,Get(data,"id","") as string,Get(data,"company","") as string,ses.User,Get(data,"reason","") as string,ses.Scope);SecLog("ownership-assign",path,200,"ok");}}
       else throw new HakDbException("bad-request","Hành động không hỗ trợ");
