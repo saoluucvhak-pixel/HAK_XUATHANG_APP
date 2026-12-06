@@ -108,7 +108,11 @@ async function main() {
   assert.equal(await kvCount(), before.kv + 2, 'H2: chỉ hai khóa hợp lệ mới được thêm (hak.theme, hak.zzz.sec2), không khóa nào bị xóa');
 
   // ===== H3: không lộ băm mật khẩu =====
-  const secretFields = (val) => /"(hash|salt|iter|alg|kdf|rec)"/.test(val);
+  const real = JSON.parse(adminAuth.val)
+    .users.flatMap((u) => [u.hash, u.salt])
+    .filter(Boolean);
+  assert.ok(real.length >= 8, 'Có băm và muối thật để đối chiếu');
+  const secretFields = (val) => real.some((x) => val.includes(x)) || /"(alg|kdf|iter|rec)"/.test(val);
   for (const [name, s] of [
     ['người xem', viewer],
     ['người nhập liệu', entry],

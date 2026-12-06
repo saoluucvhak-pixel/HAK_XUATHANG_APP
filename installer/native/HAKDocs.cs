@@ -132,10 +132,14 @@ class HAKDocs {
   var keyed=key as Dictionary<string,object>;
   return keyed!=null?Get(keyed,"key",null) as string:key as string;
  }
- static readonly string[] AuthSecretFields=new[]{"hash","salt","iter","alg","kdf"};
+ static readonly string[] AuthSecretFields=new[]{"iter","alg","kdf"};
  static void StripAuthSecrets(object node){
   var d=node as Dictionary<string,object>;
-  if(d!=null){foreach(var f in AuthSecretFields)d.Remove(f);foreach(var v in d.Values.ToList())StripAuthSecrets(v);return;}
+  if(d!=null){
+   // Giữ nguyên hình dạng hợp lệ (muối khác rỗng, băm 64 ký tự hex) để giao diện vẫn nạp được danh sách tài khoản; giá trị thật không rời khỏi máy chủ.
+   foreach(var f in AuthSecretFields)d.Remove(f);
+   if(d.ContainsKey("hash")||d.ContainsKey("salt")||d.ContainsKey("iter")){d["salt"]="redacted";d["hash"]=new String('0',64);}
+   foreach(var v in d.Values.ToList())StripAuthSecrets(v);return;}
   var l=node as System.Collections.IList;
   if(l!=null)foreach(var v in l)StripAuthSecrets(v);
  }
