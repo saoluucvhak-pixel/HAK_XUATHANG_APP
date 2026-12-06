@@ -1,0 +1,189 @@
+{
+  "standard": "HAK_DATA_OWNERSHIP_STANDARD V1.0 (docs/standards/11_ACCEPTANCE_EXECUTION)",
+  "app": "HAK_XUATHANG_APP",
+  "architecture": "B1 một kho SQLite dùng chung (ngoại lệ đã duyệt 01/12/2026)",
+  "sourceSha": "xem HAK_PROGRESS.md",
+  "note": "Chưa kiểm kê file, cache, draft, report, dữ liệu dẫn xuất và toàn bộ entrypoint; chỉ kiểm kê bảng SQLite. Inventory phải đối chiếu schema runtime.",
+  "objects": [
+    {
+      "object": "meta",
+      "classification": "SYSTEM_INTERNAL",
+      "pkFkOwnerKey": "—",
+      "ownerResolver": "Không có route cho renderer (Tb() từ chối 'meta')",
+      "testIds": "—",
+      "status": "ENFORCED",
+      "gapOrNote": "HakDb.Tb"
+    },
+    {
+      "object": "kv",
+      "classification": "SYSTEM_INTERNAL (theo khóa)",
+      "pkFkOwnerKey": "—",
+      "ownerResolver": "hak.auth.*, hak.config.*, hak.license*, hak.scope.*: chỉ quản trị ghi; hak.auth.v1 che băm với phiên không phải quản trị; xóa/ghi theo where bị từ chối; tùy chọn cá nhân mở cho mọi tài khoản. Khóa nghiệp vụ còn lại chưa có owner theo công ty",
+      "testIds": "tools/e2e-native-security.cjs (H2, H3, M2)",
+      "status": "PARTIAL",
+      "gapOrNote": "Khóa nghiệp vụ kv chưa phân loại owner từng khóa"
+    },
+    {
+      "object": "customers",
+      "classification": "OWNER_DIRECT",
+      "pkFkOwnerKey": "company_id",
+      "ownerResolver": "company_id xác minh theo phạm vi phiên native",
+      "testIds": "tools/e2e-native-flows.cjs, tests/e2e-native-license",
+      "status": "ENFORCED",
+      "gapOrNote": ""
+    },
+    {
+      "object": "archive_records",
+      "classification": "OWNER_DIRECT",
+      "pkFkOwnerKey": "company_id",
+      "ownerResolver": "như trên",
+      "testIds": "tools/e2e-native-flows.cjs, e2e-native-license, e2e-native-security",
+      "status": "ENFORCED",
+      "gapOrNote": ""
+    },
+    {
+      "object": "issued",
+      "classification": "OWNER_DIRECT",
+      "pkFkOwnerKey": "company_id",
+      "ownerResolver": "như trên",
+      "testIds": "tools/e2e-native-flows.cjs",
+      "status": "ENFORCED",
+      "gapOrNote": ""
+    },
+    {
+      "object": "audit_log",
+      "classification": "OWNER_DIRECT",
+      "pkFkOwnerKey": "company_id",
+      "ownerResolver": "như trên; append không nhận seq; không xóa toàn bảng. actor/company_id do client khai (L7)",
+      "testIds": "tools/e2e-native-flows.cjs",
+      "status": "PARTIAL",
+      "gapOrNote": "actor chưa lấy từ phiên native"
+    },
+    {
+      "object": "archive_data",
+      "classification": "OWNER_INHERITED",
+      "pkFkOwnerKey": "archive_records.id (record_id)",
+      "ownerResolver": "lọc đọc, kiểm put/del/clear theo company_id của hồ sơ cha (H1)",
+      "testIds": "tools/e2e-native-security.cjs (H1)",
+      "status": "ENFORCED",
+      "gapOrNote": ""
+    },
+    {
+      "object": "archive_tickets",
+      "classification": "OWNER_INHERITED",
+      "pkFkOwnerKey": "archive_records.id (record_id)",
+      "ownerResolver": "như archive_data",
+      "testIds": "tools/e2e-native-security.cjs (H1 đọc); put/del dùng cùng ChildScope",
+      "status": "ENFORCED",
+      "gapOrNote": "chưa có ca ghi riêng cho archive_tickets"
+    },
+    {
+      "object": "contracts",
+      "classification": "OWNER_UNKNOWN",
+      "pkFkOwnerKey": "exporter_id/principal_id/buyer_id (không được suy owner từ MST đối tác)",
+      "ownerResolver": "/db/query và /db/tx KHÔNG lọc theo công ty (ngoại lệ B1 'một kho'); /db/native/query|tx từ chối (Table has no verified owner mapping)",
+      "testIds": "—",
+      "status": "GAP",
+      "gapOrNote": "Cần quyết định chủ sở hữu: phê duyệt SHARED_REFERENCE theo B1, hoặc cung cấp quy tắc owner được xác minh"
+    },
+    {
+      "object": "contract_details",
+      "classification": "OWNER_UNKNOWN (kế thừa contracts)",
+      "pkFkOwnerKey": "contract_id → contracts",
+      "ownerResolver": "như contracts",
+      "testIds": "—",
+      "status": "GAP",
+      "gapOrNote": "như contracts"
+    },
+    {
+      "object": "contract_addenda",
+      "classification": "OWNER_UNKNOWN (kế thừa contracts)",
+      "pkFkOwnerKey": "contract_id → contracts",
+      "ownerResolver": "như contracts",
+      "testIds": "—",
+      "status": "GAP",
+      "gapOrNote": "như contracts"
+    },
+    {
+      "object": "customs_decls",
+      "classification": "OWNER_UNKNOWN (kế thừa contracts)",
+      "pkFkOwnerKey": "contract_id → contracts",
+      "ownerResolver": "như contracts",
+      "testIds": "—",
+      "status": "GAP",
+      "gapOrNote": "như contracts"
+    },
+    {
+      "object": "customs_supplements",
+      "classification": "OWNER_UNKNOWN (kế thừa contracts)",
+      "pkFkOwnerKey": "decl_id → customs_decls",
+      "ownerResolver": "như contracts",
+      "testIds": "—",
+      "status": "GAP",
+      "gapOrNote": "như contracts"
+    },
+    {
+      "object": "customs_payments",
+      "classification": "OWNER_UNKNOWN (kế thừa contracts)",
+      "pkFkOwnerKey": "decl_id → customs_decls",
+      "ownerResolver": "như contracts",
+      "testIds": "—",
+      "status": "GAP",
+      "gapOrNote": "như contracts"
+    },
+    {
+      "object": "batches",
+      "classification": "OWNER_UNKNOWN",
+      "pkFkOwnerKey": "—",
+      "ownerResolver": "như contracts",
+      "testIds": "—",
+      "status": "GAP",
+      "gapOrNote": "cần xác minh owner lô nhập"
+    },
+    {
+      "object": "batch_files",
+      "classification": "OWNER_UNKNOWN (kế thừa batches)",
+      "pkFkOwnerKey": "batch_id → batches",
+      "ownerResolver": "như contracts",
+      "testIds": "—",
+      "status": "GAP",
+      "gapOrNote": "như batches"
+    },
+    {
+      "object": "attachments",
+      "classification": "OWNER_UNKNOWN",
+      "pkFkOwnerKey": "—",
+      "ownerResolver": "như contracts",
+      "testIds": "—",
+      "status": "GAP",
+      "gapOrNote": "cần xác minh owner tệp đính kèm"
+    },
+    {
+      "object": "bkls_templates",
+      "classification": "SHARED_REFERENCE (đề xuất)",
+      "pkFkOwnerKey": "—",
+      "ownerResolver": "mẫu bảng kê dùng chung; chưa có phê duyệt và quyền đọc/sửa riêng",
+      "testIds": "—",
+      "status": "GAP",
+      "gapOrNote": "cần phê duyệt SHARED_REFERENCE + tách quyền đọc/sửa"
+    },
+    {
+      "object": "record_versions",
+      "classification": "OWNER_UNKNOWN",
+      "pkFkOwnerKey": "record_id (không có FK)",
+      "ownerResolver": "như contracts",
+      "testIds": "—",
+      "status": "GAP",
+      "gapOrNote": "cần liên kết tới archive_records để thừa kế owner"
+    },
+    {
+      "object": "quarantine",
+      "classification": "SYSTEM_INTERNAL",
+      "pkFkOwnerKey": "—",
+      "ownerResolver": "không xóa toàn bảng; dùng cho di trú",
+      "testIds": "—",
+      "status": "PARTIAL",
+      "gapOrNote": "chưa giới hạn endpoint hẹp"
+    }
+  ]
+}
