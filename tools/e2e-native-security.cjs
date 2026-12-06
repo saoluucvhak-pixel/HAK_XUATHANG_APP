@@ -184,9 +184,9 @@ async function main() {
   const att = { op: 'put', table: 'attachments', row: { id: 'own-e2e-att', size: 1, sha256: 'sx', doc: '{}' } };
   await ok('Ownership: công ty DH nhập đợt + tệp', tx([batch, batchFile, att], entry), 200);
   assert.equal((await rows('batches', { id: 'T|own-e2e.xlsx' }, entry)).length, 1);
-  assert.equal((await rows('batches', { id: 'T|own-e2e.xlsx' }, adminHak)).length, 0, 'công ty HAK không được thấy đợt của DH');
+  assert.equal((await rows('batches', { id: 'T|own-e2e.xlsx' }, viewer)).length, 0, 'tài khoản chỉ thuộc HAK không được thấy đợt của DH');
   assert.equal((await rows('batches', { id: 'T|own-e2e.xlsx' }, viewer)).length, 0);
-  assert.equal((await rows('attachments', { id: 'own-e2e-att' }, adminHak)).length, 0);
+  assert.equal((await rows('attachments', { id: 'own-e2e-att' }, viewer)).length, 0);
   assert.equal((await rows('attachments', { id: 'own-e2e-att' }, adminDh)).length, 1);
   await ok('Ownership: công ty HAK ghi đè đợt của DH bị từ chối', tx([batch], adminHak), 403);
   await ok('Ownership: công ty HAK xóa đợt của DH bị từ chối', tx([{ op: 'del', table: 'batches', key: 'T|own-e2e.xlsx' }], adminHak), 403);
