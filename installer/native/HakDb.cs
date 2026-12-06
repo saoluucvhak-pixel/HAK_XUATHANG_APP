@@ -172,6 +172,8 @@ class HakDb : IDisposable {
  public int SchemaVersion(){return Int32.Parse(Meta("schema_version"));}
  static Dictionary<string,object> D(object o){return o as Dictionary<string,object>;}
  static object[] A(object o){var arr=o as object[];if(arr!=null)return arr;var l=o as System.Collections.ArrayList;if(l!=null)return l.ToArray();return null;}
+ /* Data Ownership: OWNER_UNKNOWN và giao diện không dùng ở thời điểm chạy => từ chối mặc định cho phiên giới hạn công ty (kể cả quản trị công ty). record_versions chưa có chuỗi owner đã kiểm chứng (record_id không có khóa ngoại, loại bản ghi chưa xác minh). */
+ static bool IsOwnerUnknownUnused(string table){return table=="record_versions";}
  static bool IsArchiveChild(string table){return table=="archive_data"||table=="archive_tickets";}
  /* H1: bảng con của hồ sơ lưu trữ không có company_id; chủ sở hữu suy ra từ archive_records.company_id (quan hệ cấu trúc, không suy đoán). */
  void ChildScope(string table,string wsql,List<object> wargs,List<string> scope){
@@ -189,6 +191,7 @@ class HakDb : IDisposable {
  /* ifRev: ABSENT = không kiểm; null = phải chưa có; số = phải đúng phiên bản */
  Dictionary<string,object> OneOp(Dictionary<string,object> op,List<string> scope){
   var table=(string)op["table"];var t=Tb(table);var kind=(string)op["op"];
+  if(scope!=null&&IsOwnerUnknownUnused(table))throw new HakDbException("scope","Bảng chưa xác minh chủ sở hữu theo công ty: từ chối mặc định ("+table+")").With("table",table);
   bool hasIf=op.ContainsKey("ifRev");object ifRev=hasIf?op["ifRev"]:null;
   if(kind=="put"){
    var row=D(op["row"])??new Dictionary<string,object>();foreach(var c in row.Keys)ChkCol(t,c,table);
@@ -311,6 +314,7 @@ class HakDb : IDisposable {
  public Dictionary<string,object> Query(Dictionary<string,object> q,List<string> scope){return QueryCore(q,scope,false);}
  Dictionary<string,object> QueryCore(Dictionary<string,object> q,List<string> scope,bool strict){
   var table=(string)q["table"];var t=Tb(table);
+  if(scope!=null&&IsOwnerUnknownUnused(table))throw new HakDbException("scope","Bảng chưa xác minh chủ sở hữu theo công ty: từ chối mặc định ("+table+")").With("table",table);
   List<string> wanted;if(q.ContainsKey("cols")&&q["cols"]!=null)wanted=A(q["cols"]).Select(x=>(string)x).ToList();else wanted=t.Cols.Where(c=>!t.Blobs.Contains(c)).ToList();
   foreach(var c in wanted)ChkCol(t,c,table);
   var w=Where(t,table,D(q.ContainsKey("where")?q["where"]:null)??new Dictionary<string,object>());

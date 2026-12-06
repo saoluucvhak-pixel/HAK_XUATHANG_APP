@@ -171,6 +171,13 @@ async function main() {
     200
   );
 
+  // ===== Data Ownership: bảng OWNER_UNKNOWN không dùng ở thời điểm chạy bị từ chối mặc định =====
+  const rv = { op: 'put', table: 'record_versions', row: { record_id: 'sec-hak', version: 1, saved_at: 1, state: '{}' } };
+  await ok('Ownership: người nhập liệu ghi record_versions', tx([rv], entry), 403);
+  await ok('Ownership: quản trị công ty ghi record_versions', tx([rv], adminHak), 403);
+  await ok('Ownership: quản trị đọc record_versions', http('/db/query', { table: 'record_versions' }, adminHak), 403);
+  await ok('Ownership: người xem đọc record_versions', http('/db/query', { table: 'record_versions' }, viewer), 403);
+
   // ===== Audit: actor và công ty lấy từ phiên native, không tin client khai =====
   const audit = (entityId, extra) => ({
     op: 'append',
