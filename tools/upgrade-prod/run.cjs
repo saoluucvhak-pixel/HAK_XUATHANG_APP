@@ -244,20 +244,53 @@ async function after(browser) {
   );
 }
 
+let currentPage = null;
+const diagnose = async () => {
+  // Chỉ in tiêu đề màn hình và thông báo lỗi hiển thị cho người dùng (không có mã, khóa, nội dung giấy phép).
+  if (!currentPage) return;
+  try {
+    const info = await currentPage.evaluate(() => ({
+      url: location.pathname.split('/').pop(),
+      titles: [...document.querySelectorAll('h5,h4,[role=alert],.auth-err,#liErr')]
+        .map((e) => e.textContent.trim().slice(0, 160))
+        .filter(Boolean)
+        .slice(0, 8),
+      ids: [...document.querySelectorAll('input[id],button[id]')].map((e) => e.id).slice(0, 25),
+    }));
+    console.error('Màn hình hiện tại: ' + JSON.stringify(info));
+  } catch (e) {
+    console.error('Không đọc được màn hình hiện tại.');
+  }
+};
 (async () => {
   const browser = await chromium.launch(
     process.env.HAK_CHROMIUM ? { executablePath: process.env.HAK_CHROMIUM, args: ['--no-sandbox'] } : {}
   );
+  const originalNewContext = browser.newContext.bind(browser);
+  browser.newContext = async (...a) => {
+    const c = await originalNewContext(...a);
+    const originalNewPage = c.newPage.bind(c);
+    c.newPage = async (...b) => (currentPage = await originalNewPage(...b));
+    return c;
+  };
   try {
     if (phase === 'before') await before(browser);
     else if (phase === 'after') await after(browser);
     else throw new Error('Dùng: before | after');
     console.log('Pha ' + phase + ' đạt.');
+  } catch (e) {
+    await diagnose();
+    throw e;
   } finally {
-    await browser.close();
+    await browser.close().catch(() => {});
   }
 })().catch((e) => {
-  // Không in dữ liệu giấy phép: chỉ thông điệp lỗi.
-  console.error(String(e && e.message ? e.message : e).slice(0, 1500));
+  // Không in dữ liệu giấy phép: chỉ tên lỗi, thông điệp và vài dòng ngăn xếp của chính kịch bản.
+  const stack = String((e && e.stack) || '')
+    .split('\n')
+    .filter((l) => /upgrade-prod/.test(l))
+    .slice(0, 3)
+    .join(' | ');
+  console.error('LỖI ' + (e && e.name) + ': ' + String(e && e.message ? e.message : e).slice(0, 1200) + (stack ? ' @ ' + stack : ''));
   process.exit(1);
 });
