@@ -87,9 +87,12 @@
    "status": "PARTIAL",
    "evidence": [
     "tools/e2e-roles.cjs",
-    "tests/hakdb-server.test.cjs"
+    "tests/hakdb-server.test.cjs",
+    "tools/e2e-native-login.cjs",
+    "tools/e2e-native-flows.cjs",
+    "tools/e2e-native-enroll.cjs"
    ],
-   "note": "Ứng dụng: default deny + audit. HAKDocs: bắt buộc token, Origin, phiên và phạm vi công ty; CHƯA kiểm vai trò ở HAKDocs"
+   "note": "Ứng dụng: default deny + audit. HAKDocs: bắt buộc token, Origin, phiên và phạm vi công ty. V2.28.0 (PR #95), HAKDocs.exe thật trên Windows CI: phiên khởi động chỉ đọc khóa tối thiểu; phiên native kiểm vai trò (người chỉ xem/nhập liệu không ghi được hồ sơ tài khoản, người chỉ xem không ghi nghiệp vụ). Chưa có nhật ký kiểm toán cho các từ chối này nên giữ PARTIAL"
   },
   {
    "id": "TC-10",
@@ -365,9 +368,10 @@
    "title": "Registry hoặc lockout lỗi: recovery/fail closed",
    "status": "PARTIAL",
    "evidence": [
-    "tests/auth-lockout.test.cjs"
+    "tests/auth-lockout.test.cjs",
+    "tools/e2e-native-login.cjs"
    ],
-   "note": "Lockout hỏng: tạm khóa 15 phút (fail closed); không có registry (B1)"
+   "note": "Lockout hỏng: tạm khóa 15 phút (fail closed); không có registry (B1). Native: khóa 5 lần sai bền vững qua khởi động lại HAKDocs (Windows CI)"
   },
   {
    "id": "TC-40",
