@@ -162,7 +162,7 @@ Commit sau SHA này chỉ đổi hồ sơ và run id của workflow xác minh (k
 | L3: hợp đồng, tờ khai (blob `hak.catalog.v1` và các bảng chuỗi hợp đồng/tờ khai) cách ly theo công ty trên đường cũ `/db/query`, `/db/tx` | Có selftest F(50–66) và e2e `e2e-native-security.cjs`; accept-windows xanh |
 | L3: bảng `batches`, `batch_files`, `attachments` | Có từ trước (selftest + e2e) |
 | L4: màn hình và API gán owner có kiểm soát (`/db/ownership`: report, assign, rollback) | API có test; màn hình chỉ có test đơn vị (`tests/ownership-ui.test.cjs`), CHƯA mở thử trong app thật |
-| Full CI (accept-windows, test Node 18/20/22) trên `1313469` | Xanh (smoke: xem mục "Chưa xác nhận") |
+| Full CI (accept-windows, test Node 18/20/22) trên `1313469` | Xanh (gồm smoke) |
 | Windows Setup, Run 47680197582 | Đạt |
 | Nâng cấp từ production 2.27.1 (fixture), Run 47680199963 | Đạt |
 | Xác minh artifact trên runner (Run 47680443349, Job 146180003292) | EXE SHA-256 `9a81b5b4f471b65992e1a056db2bd4fc876972206520c470d2ffe36b66029842` khớp SHA256SUMS.txt và BUILD_INFO.json; Artifact 15999833575; BUILD_INFO.commit = `1313469…` |
@@ -182,7 +182,6 @@ Commit sau SHA này chỉ đổi hồ sơ và run id của workflow xác minh (k
 - Gán owner cần phạm vi công ty (cài đặt chưa có giấy phép thì chưa gán được); chính sách mặc định cho cài đặt một công ty chưa quyết.
 - `OwnEnsure()` chạy cho mọi truy cập có phạm vi vào `kv`/bảng chuỗi: nếu backfill lỗi (ví dụ không ghi được thư mục sao lưu) sẽ chặn truy cập có phạm vi (fail-closed).
 - L6, L9, L10, L11 (xem bảng KCS ở trên) vẫn chưa sửa. Mục đã biết: chủ sở hữu suy ra từ `customers[].companyId` — xóa/hủy liên kết khách hàng của chính công ty mình làm hợp đồng thành dùng chung.
-- Smoke của quality.yml trên `1313469` còn chạy lúc ghi hồ sơ.
 
 ### Kết luận điều kiện phát hành: CHƯA ĐỦ
 
