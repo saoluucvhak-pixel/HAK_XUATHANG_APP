@@ -952,7 +952,7 @@ class HAKDocs {
   if(integrity!="ok"){try{File.Delete(dest);}catch{}throw new HakDbException("io","Bản sao lưu vừa ghi không đạt kiểm tra toàn vẹn ("+integrity+"), đã xóa bản đó. Dữ liệu gốc không bị ảnh hưởng.");}
   try{WriteRotationProof(dest,r);}
   catch(Exception){throw new HakDbException("io","Đã giữ lại bản SQLite vừa ghi, nhưng chưa ghi được xác nhận quản lý bản sao. Chưa xoay vòng bản cũ.");}
-  var removed=new List<string>();int keep=0;try{keep=Convert.ToInt32(Get(data,"keep",0));}catch{keep=0;}
+  var removed=new List<string>();int keep=0;{var keepRaw=Get(data,"keep",null);if(keepRaw is int)keep=(int)keepRaw;else if(keepRaw is long&&(long)keepRaw>=0&&(long)keepRaw<=Int32.MaxValue)keep=(int)(long)keepRaw;} /* cùng luật với Node: chỉ số nguyên ≥ 1; chuỗi hoặc số thập phân bị bỏ qua (không xoay vòng) */
   if(keep>=1){var mine=new List<FileInfo>();foreach(var f in Directory.GetFiles(root)){var n=Path.GetFileName(f);if(AutoBackupName.IsMatch(n)&&!String.Equals(n,Path.GetFileName(dest),StringComparison.OrdinalIgnoreCase)){
     // Retention is lineage-scoped. Unknown, corrupt or foreign snapshots are
     // never deletion candidates just because their names match our pattern.

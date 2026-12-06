@@ -5,6 +5,11 @@
 - Repo `saoluucvhak-pixel/HAK_XUATHANG_APP`. PR đã gộp vào `main`: #75, #76, #77, #78, #79 (CI xanh trên đúng SHA trước khi gộp). `main` tại thời điểm viết: `270de76` + đợt 6 (xem `git log`).
 - Quyền: commit/push nhánh `claude/epic-volta-sw0cz3`; PR và merge theo từng yêu cầu của chủ dự án ("CI xanh thì gộp"). KHÔNG: release, tag, ký, production.
 
+## Checkpoint bảo mật native H1–H3 — 06/12/2026 (PR #95)
+- Sửa H1 (bảng con hồ sơ), H2 (khóa kv), H3 (che băm mật khẩu) và M1 (quản trị phụ không đổi quản trị chính qua đồng bộ). Báo cáo: `docs/BAO_CAO_BAO_MAT_V2.28.0.md`.
+- Bằng chứng: `tools/e2e-native-security.cjs` chạy với `HAKDocs.exe` thật; `fc6134e` accept-windows/smoke/test 18-20-22 đều xanh (lần chạy đầu `c9b1070` đỏ vì che băm làm hỏng màn đăng nhập, đã sửa).
+- KCS độc lập: 13 dòng PASS hạ xuống PARTIAL (ma trận). Còn M2–M6, nhật ký native cho thao tác bị từ chối, Backup Manifest V2/trusted registry, kiểm thử bộ cài/nâng cấp từ 2.27.1.
+
 ## Checkpoint đăng nhập native — 06/12/2026 (PR #95, PARTIAL)
 
 - SHA mã: `f819da1f63d17b0d2a06344daab3d5dccaaf71d0` trên nhánh `claude/intelligent-brahmagupta-utz19c` (đã gộp `main` `98edcdb`). Các commit sau chỉ đổi tài liệu. Bộ cài #146 (SHA `33af03f`) chỉ là QA mang số 2.27.1, không phải bản nghiệm thu 2.28.0.

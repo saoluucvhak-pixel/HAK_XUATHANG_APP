@@ -90,9 +90,10 @@
         "tests/hakdb-server.test.cjs",
         "tools/e2e-native-login.cjs",
         "tools/e2e-native-flows.cjs",
-        "tools/e2e-native-enroll.cjs"
+        "tools/e2e-native-enroll.cjs",
+        "tools/e2e-native-security.cjs"
       ],
-      "note": "Ứng dụng: default deny + audit. HAKDocs: bắt buộc token, Origin, phiên và phạm vi công ty. V2.28.0 (PR #95), HAKDocs.exe thật trên Windows CI: phiên khởi động chỉ đọc khóa tối thiểu; phiên native kiểm vai trò (người chỉ xem/nhập liệu không ghi được hồ sơ tài khoản, người chỉ xem không ghi nghiệp vụ). Chưa có nhật ký kiểm toán cho các từ chối này nên giữ PARTIAL"
+      "note": "Ứng dụng: default deny + audit. HAKDocs: bắt buộc token, Origin, phiên và phạm vi công ty. V2.28.0 (PR #95), HAKDocs.exe thật trên Windows CI: phiên khởi động chỉ đọc khóa tối thiểu; phiên native kiểm vai trò (người chỉ xem/nhập liệu không ghi được hồ sơ tài khoản, người chỉ xem không ghi nghiệp vụ). Chưa có nhật ký kiểm toán cho các từ chối này nên giữ PARTIAL | H1–H3 (fc6134e, accept-windows xanh, run 47612090205/47612095741): bảng con hồ sơ lọc theo công ty; khóa kv tính đúng; băm mật khẩu bị che với phiên không phải quản trị. Còn thiếu: nhật ký native cho thao tác bị từ chối, M2–M6."
     },
     {
       "id": "TC-10",
