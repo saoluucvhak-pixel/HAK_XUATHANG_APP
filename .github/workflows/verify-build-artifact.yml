@@ -7,8 +7,12 @@ on:
     inputs:
       run_id:
         description: Run ID của "Build Windows setup" cần kiểm chứng
-        required: true
+        required: false
         type: string
+  # Workflow mới chưa có trên main nên không gọi được bằng API: đẩy thay đổi vào chính tệp này là chạy (run mặc định bên dưới).
+  push:
+    branches: [claude/intelligent-brahmagupta-utz19c]
+    paths: ['.github/workflows/verify-build-artifact.yml']
 permissions:
   contents: read
   actions: read
@@ -21,7 +25,7 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ inputs.run_id }}
+          RUN_ID: ${{ inputs.run_id || '47666483025' }}
         run: |
           $ErrorActionPreference = 'Stop'
           if ($env:RUN_ID -notmatch '^\d+$') { throw 'run_id không hợp lệ' }
