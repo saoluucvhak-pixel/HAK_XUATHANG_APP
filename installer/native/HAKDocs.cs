@@ -197,7 +197,7 @@ class HAKDocs {
  static void PruneDbSessions(DateTime now){foreach(var id in DbSessions.Where(kv=>kv.Value.Exp<=now).Select(kv=>kv.Key).ToArray())DbSessions.Remove(id);}
  static HakDb dbInstance=null;static readonly object dbLock=new object();
  static string DataDir{get{var e=Environment.GetEnvironmentVariable("HAK_DATA_DIR");return String.IsNullOrWhiteSpace(e)?Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"HAK_XUATHANG","data"):e;}}
- static HakDb GetDb(){lock(dbLock){if(dbInstance!=null)return dbInstance;RecoverInterruptedSqliteRestores(DataDir);string schema;using(var rs=Assembly.GetExecutingAssembly().GetManifestResourceStream("hak.schema.v1.sql"))using(var rd=new StreamReader(rs,Encoding.UTF8))schema=rd.ReadToEnd();var dbPath=Path.Combine(DataDir,"hak.db");var binding=Path.Combine(DataDir,"hak.db.identity");string expected=File.Exists(binding)?File.ReadAllText(binding,Encoding.UTF8).Trim():null;Guid parsed;if(expected!=null&&!Guid.TryParseExact(expected,"D",out parsed))throw new HakDbException("io","Tệp định danh DB không hợp lệ; cần kiểm tra dữ liệu.");var opened=HakDb.Open(dbPath,schema,expected);try{if(expected==null){var id=opened.Meta("database_id");if(!Guid.TryParseExact(id,"D",out parsed))throw new HakDbException("io","Danh tính DB không hợp lệ.");var temp=binding+"."+Guid.NewGuid().ToString("N")+".tmp";try{File.WriteAllText(temp,id,new UTF8Encoding(false));File.Move(temp,binding);}finally{if(File.Exists(temp))File.Delete(temp);}}dbInstance=opened;}catch{opened.Dispose();throw;}/* CHỈ để CI / thử nghiệm: kích hoạt SQLite khi có HAK_DB_ACTIVATE=1 VÀ thư mục dữ liệu thử HAK_DATA_DIR; bản dùng thật không bao giờ tự kích hoạt (phải qua di trú có đối chiếu). */if(Environment.GetEnvironmentVariable("HAK_DB_ACTIVATE")=="1"&&!String.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("HAK_DATA_DIR"))&&dbInstance.Meta("active_backend")==null)dbInstance.SetMeta("active_backend","sqlite");return dbInstance;}}
+ static HakDb GetDb(){lock(dbLock){if(dbInstance!=null)return dbInstance;RecoverInterruptedSqliteRestores(DataDir);string schema;using(var rs=Assembly.GetExecutingAssembly().GetManifestResourceStream("hak.schema.v1.sql"))using(var rd=new StreamReader(rs,Encoding.UTF8))schema=rd.ReadToEnd();var dbPath=Path.Combine(DataDir,"hak.db");var binding=Path.Combine(DataDir,"hak.db.identity");string expected=File.Exists(binding)?File.ReadAllText(binding,Encoding.UTF8).Trim():null;Guid parsed;if(expected!=null&&!Guid.TryParseExact(expected,"D",out parsed))throw new HakDbException("io","Tệp định danh DB không hợp lệ; cần kiểm tra dữ liệu.");var opened=HakDb.Open(dbPath,schema,expected);try{if(expected==null){var id=opened.Meta("database_id");if(!Guid.TryParseExact(id,"D",out parsed))throw new HakDbException("io","Danh tính DB không hợp lệ.");var temp=binding+"."+Guid.NewGuid().ToString("N")+".tmp";try{File.WriteAllText(temp,id,new UTF8Encoding(false));File.Move(temp,binding);}finally{if(File.Exists(temp))File.Delete(temp);}}dbInstance=opened;}catch{opened.Dispose();throw;}/* CHỈ để CI / thử nghiệm: kích hoạt SQLite khi có HAK_DB_ACTIVATE=1 VÀ thư mục dữ liệu thử HAK_DATA_DIR; bản dùng thật không bao giờ tự kích hoạt (phải qua di trú có đối chiếu). */if(Environment.GetEnvironmentVariable("HAK_DB_ACTIVATE")=="1"&&!String.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("HAK_DATA_DIR"))&&dbInstance.Meta("active_backend")==null)dbInstance.SetMeta("active_backend","sqlite");/* Data Ownership: dữ liệu đã có từ bản cũ được xác định owner (idempotent, sao lưu trước, có journal) */if(dbInstance.Meta("active_backend")=="sqlite"&&dbInstance.Meta("own.journal.v1")==null){try{dbInstance.OwnershipBackfill(Path.Combine(DataDir,"backups"));}catch(Exception){}}return dbInstance;}}
  static Dictionary<string,object> DbErr(string code,string message,Dictionary<string,object> extra){var e=new Dictionary<string,object>{{"code",code},{"message",message}};if(extra!=null)foreach(var kv in extra)e[kv.Key]=kv.Value;return new Dictionary<string,object>{{"error",e}};}
  static string SafeBackupName(string raw){var n=System.Text.RegularExpressions.Regex.Replace(String.IsNullOrEmpty(raw)?"hak-"+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss"):raw,"[^A-Za-z0-9._-]","_");n=System.Text.RegularExpressions.Regex.Replace(n,@"\.{2,}","_").TrimStart('.');if(n.Length>80)n=n.Substring(0,80);if(n.Length==0)n="backup";return n.EndsWith(".db")?n:n+".db";}
  /* Sao lưu vào THƯ MỤC NGƯỜI DÙNG CHỌN — cùng hợp đồng với tools/hakdb/server.cjs (backupToDir): dir tuyệt đối, không có "..", tên HAK_SQLite_<yyyymmdd-HHMMSS>.db, kiểm integrity_check bản vừa ghi, xoay vòng chỉ xóa tệp đúng mẫu đó. (C# 5: không dùng cú pháp mới.) */
@@ -258,6 +258,93 @@ class HAKDocs {
    mustDeny(new object[]{del("customs_decls","x3")},"A");
   }catch(InvalidOperationException){return false;}
   return Convert.ToInt64(db.QueryOwned(new Dictionary<string,object>{{"table","contracts"},{"count",true},{"where",new Dictionary<string,object>{{"id","c5"}}}},new List<string>{"A"})["total"])==1;
+ }
+
+ /* Migration owner cho batches / batch_files / attachments trên fixture đại diện (không dùng dữ liệu production). */
+ static bool F(int n){Console.Error.WriteLine("ownership-migration step "+n);return false;}
+ static bool OwnershipMigrationSelfTest(){
+  string dir=Path.Combine(Path.GetTempPath(),"hak-own-"+Guid.NewGuid().ToString("N"));
+  Directory.CreateDirectory(dir);
+  try{using(var db=HakDb.Open(Path.Combine(dir,"test.db"),SchemaSqlText())){
+   Func<string,Dictionary<string,object>,Dictionary<string,object>> put=(table,row)=>new Dictionary<string,object>{{"op","put"},{"table",table},{"row",row}};
+   Func<string,object,Dictionary<string,object>> del=(table,key)=>new Dictionary<string,object>{{"op","del"},{"table",table},{"key",key}};
+   var seed=new List<object>{
+    put("customers",new Dictionary<string,object>{{"id","cuA"},{"company_id","A"},{"doc","{}"}}),
+    put("customers",new Dictionary<string,object>{{"id","cuB"},{"company_id","B"},{"doc","{}"}}),
+    put("customers",new Dictionary<string,object>{{"id","cuX"},{"company_id",null},{"doc","{}"}}),
+    put("contracts",new Dictionary<string,object>{{"id","c1"},{"exporter_id","cuA"},{"doc","{\"contractFiles\":[\"f1\"]}"}}),
+    put("contracts",new Dictionary<string,object>{{"id","c2"},{"exporter_id","cuB"},{"doc","{\"details\":[{\"certificateFiles\":[\"f2\",\"f1\"]}]}"}}),
+    put("contracts",new Dictionary<string,object>{{"id","c3"},{"exporter_id","cuX"},{"doc","{\"contractFiles\":[\"f3\"]}"}}),
+    put("issued",new Dictionary<string,object>{{"id","i1"},{"company_id","A"},{"doc","{\"batch\":\"x.xlsx\",\"type\":\"T\"}"}}),
+    put("issued",new Dictionary<string,object>{{"id","i2"},{"company_id","B"},{"doc","{\"batch\":\"y.xlsx\",\"type\":\"T\"}"}}),
+    put("issued",new Dictionary<string,object>{{"id","i3"},{"company_id","A"},{"doc","{\"batch\":\"z.xlsx\",\"type\":\"T\"}"}}),
+    put("issued",new Dictionary<string,object>{{"id","i4"},{"company_id","B"},{"doc","{\"batch\":\"z.xlsx\",\"type\":\"T\"}"}})
+   };
+   foreach(var f in new[]{"x","y","z","w"}){
+    seed.Add(put("batches",new Dictionary<string,object>{{"id","T|"+f+".xlsx"},{"type","T"},{"filename",f+".xlsx"},{"doc","{}"}}));
+    seed.Add(put("batch_files",new Dictionary<string,object>{{"batch_id","T|"+f+".xlsx"},{"bytes",new Dictionary<string,object>{{"$b64","AA=="}}},{"sha256","h"},{"size",1}}));
+   }
+   foreach(var f in new[]{"f1","f2","f3","f4"})seed.Add(put("attachments",new Dictionary<string,object>{{"id",f},{"size",1},{"sha256","s"+f},{"doc","{}"}}));
+   db.Tx(seed.ToArray(),null);
+   db.SetMeta("active_backend","sqlite");
+   Func<string,string[],string[]> ids=(table,sc)=>{var r=db.Query(new Dictionary<string,object>{{"table",table},{"order",new object[]{new object[]{table=="batch_files"?"batch_id":"id","asc"}}}},new List<string>(sc));return ((List<Dictionary<string,object>>)r["rows"]).Select(x=>Convert.ToString(x[table=="batch_files"?"batch_id":"id"])).ToArray();};
+   Func<string[],string> j=a=>String.Join(",",a);
+   // trước migration: hành vi cũ (chưa có journal) => chưa áp dụng ràng buộc
+   if(ids("batches",new[]{"A"}).Length!=4)return F(1);
+   var before=db.Counts();
+   var res=db.OwnershipBackfill(Path.Combine(dir,"backups"));
+   if(Convert.ToInt32(res["batchesDetermined"])!=2||Convert.ToInt32(res["batchesConflict"])!=1||Convert.ToInt32(res["batchesUnknown"])!=1)return F(2);
+   if(res["backup"]==null||!File.Exists((string)res["backup"]))return F(3);
+   var after=db.Counts();foreach(var kv in before)if(kv.Key!="meta"&&Convert.ToInt64(after[kv.Key])!=Convert.ToInt64(kv.Value))return F(4); // không mất dữ liệu
+   if(j(ids("batches",new[]{"A"}))!="T|x.xlsx"||j(ids("batches",new[]{"B"}))!="T|y.xlsx"||j(ids("batches",new[]{"A","B"}))!="T|x.xlsx,T|y.xlsx")return F(5);
+   if(j(ids("batch_files",new[]{"A"}))!="T|x.xlsx"||j(ids("batch_files",new[]{"B"}))!="T|y.xlsx")return F(6);
+   if(j(ids("attachments",new[]{"A"}))!="f1"||j(ids("attachments",new[]{"B"}))!="f1,f2"||ids("attachments",new[]{"C"}).Length!=0)return F(7);
+   // unrestricted (chưa đăng ký công ty) vẫn thấy hết: dữ liệu chưa xác định không bị mất
+   if(((List<Dictionary<string,object>>)db.Query(new Dictionary<string,object>{{"table","batches"}},null)["rows"]).Count!=4)return F(8);
+   // idempotent
+   var res2=db.OwnershipBackfill(Path.Combine(dir,"backups"));
+   if(Convert.ToInt32(res2["written"])!=0||Convert.ToInt32(res2["batchesUnknown"])!=1)return F(9);
+   Action<string,object[],string[]> mustDeny=(what,ops,sc)=>{try{db.Tx(ops,new List<string>(sc));throw new InvalidOperationException(what);}catch(HakDbException e){if(e.Code!="scope")throw new InvalidOperationException(what+":"+e.Code);}};
+   try{
+    db.Tx(new object[]{put("batches",new Dictionary<string,object>{{"id","T|x.xlsx"},{"type","T"},{"filename","x.xlsx"},{"doc","{\"v\":2}"}})},new List<string>{"A"});
+    mustDeny("put other",new object[]{put("batches",new Dictionary<string,object>{{"id","T|y.xlsx"},{"type","T"},{"filename","y.xlsx"},{"doc","{}"}})},new[]{"A"});
+    mustDeny("put unknown",new object[]{put("batches",new Dictionary<string,object>{{"id","T|w.xlsx"},{"type","T"},{"filename","w.xlsx"},{"doc","{}"}})},new[]{"A"});
+    mustDeny("put conflict",new object[]{put("batches",new Dictionary<string,object>{{"id","T|z.xlsx"},{"type","T"},{"filename","z.xlsx"},{"doc","{}"}})},new[]{"A"});
+    mustDeny("put file other",new object[]{put("batch_files",new Dictionary<string,object>{{"batch_id","T|y.xlsx"},{"bytes",new Dictionary<string,object>{{"$b64","AA=="}}},{"sha256","h"},{"size",1}})},new[]{"A"});
+    mustDeny("del other",new object[]{del("batches","T|y.xlsx")},new[]{"A"});
+    mustDeny("del unknown",new object[]{del("batches","T|w.xlsx")},new[]{"A"});
+    mustDeny("clear",new object[]{new Dictionary<string,object>{{"op","clear"},{"table","batches"},{"confirm",true}}},new[]{"A"});
+    mustDeny("att different content",new object[]{put("attachments",new Dictionary<string,object>{{"id","f2"},{"size",1},{"sha256","other"},{"doc","{}"}})},new[]{"A"});
+    mustDeny("att unknown",new object[]{put("attachments",new Dictionary<string,object>{{"id","f4"},{"size",1},{"sha256","sf4"},{"doc","{}"}})},new[]{"A"});
+    // đợt mới của công ty A được đóng dấu A; B không thấy
+    db.Tx(new object[]{put("batches",new Dictionary<string,object>{{"id","T|n.xlsx"},{"type","T"},{"filename","n.xlsx"},{"doc","{}"}}),put("batch_files",new Dictionary<string,object>{{"batch_id","T|n.xlsx"},{"bytes",new Dictionary<string,object>{{"$b64","AA=="}}},{"sha256","h"},{"size",1}})},new List<string>{"A"});
+    if(j(ids("batches",new[]{"A"}))!="T|n.xlsx,T|x.xlsx"||j(ids("batches",new[]{"B"}))!="T|y.xlsx"||j(ids("batch_files",new[]{"A"}))!="T|n.xlsx,T|x.xlsx")return F(10);
+    // tệp trùng nội dung: đồng sở hữu, dữ liệu không đổi
+    db.Tx(new object[]{put("attachments",new Dictionary<string,object>{{"id","f2"},{"size",1},{"sha256","sf2"},{"doc","{}"}})},new List<string>{"A"});
+    if(j(ids("attachments",new[]{"A"}))!="f1,f2")return F(11);
+    db.Tx(new object[]{del("attachments","f1")},new List<string>{"A"}); // A gỡ quyền, B vẫn còn
+    if(j(ids("attachments",new[]{"A"}))!="f2"||j(ids("attachments",new[]{"B"}))!="f1,f2")return F(12);
+    // công ty B xóa đợt của mình
+    db.Tx(new object[]{del("batches","T|y.xlsx")},new List<string>{"B"});
+    if(j(ids("batches",new[]{"B"}))!="")return F(13);
+   }catch(InvalidOperationException){return F(14);}
+   // xác minh thủ công: báo cáo thấy bản ghi chưa xác định; gán owner có căn cứ làm công ty đó thấy được
+   var rep=db.OwnershipReport();
+   if(((List<object>)rep["batches"]).Count!=2||((List<object>)rep["attachments"]).Count!=2)return F(40);
+   db.OwnershipAssign("batches","T|w.xlsx","A","tester","đối chiếu hồ sơ giấy");
+   db.OwnershipAssign("batches","T|z.xlsx","B","tester","đối chiếu hồ sơ giấy");
+   if(j(ids("batches",new[]{"A"}))!="T|n.xlsx,T|w.xlsx,T|x.xlsx"||j(ids("batches",new[]{"B"}))!="T|z.xlsx")return F(41);
+   try{db.OwnershipAssign("batches","none","A","tester","x");return F(42);}catch(HakDbException){}
+   try{db.OwnershipAssign("batches","T|w.xlsx","A","tester"," ");return F(43);}catch(HakDbException){}
+   if(Convert.ToInt64(db.Query(new Dictionary<string,object>{{"table","audit_log"},{"count",true},{"where",new Dictionary<string,object>{{"action","ownership-assign"}}}},null)["total"])!=2)return F(44);
+   // quay lui: bỏ dấu chủ sở hữu, đường cũ trở lại như trước, dữ liệu còn nguyên
+   var cnt=db.Counts();
+   db.OwnershipRollback();
+   if(((List<Dictionary<string,object>>)db.Query(new Dictionary<string,object>{{"table","attachments"}},new List<string>{"A"})["rows"]).Count!=4)return F(15);
+   foreach(var kv in cnt)if(kv.Key!="meta"&&Convert.ToInt64(db.Counts()[kv.Key])!=Convert.ToInt64(kv.Value))return F(16);
+   return true;
+  }}catch(Exception ex){Console.Error.WriteLine(ex.ToString());return F(17);}
+  finally{try{Directory.Delete(dir,true);}catch{}}
  }
  // Synthetic SQLite only; no production database or environment override.
  static bool OwnedQuerySelfTest(){
@@ -1134,7 +1221,7 @@ class HAKDocs {
      if(sk.StartsWith("native.",StringComparison.Ordinal)){object nativeErr;int nativeCode;ses=NativeAccounts.Value.DataSession(sk,path,Get(data,"ops",null),out nativeCode,out nativeErr);if(ses==null){code=nativeCode;resp=nativeErr;}}
      else lock(DbSessions){PruneDbSessions(DateTime.UtcNow);if(!DbSessions.TryGetValue(sk,out ses))ses=null;}
      if(ses==null){if(resp==null){code=401;resp=DbErr("no-session","Chưa đăng nhập hoặc phiên đã hết hạn",null);}}
-     else if(path!="/db/tx"&&path!="/db/query"&&path!="/db/check"&&path!="/db/activate"&&path!="/db/deactivate"&&path!="/db/reset"&&path!="/db/backup"){code=404;resp=DbErr("bad-request","Không có điểm cuối "+path,null);}
+     else if(path!="/db/tx"&&path!="/db/query"&&path!="/db/check"&&path!="/db/activate"&&path!="/db/deactivate"&&path!="/db/reset"&&path!="/db/backup"&&path!="/db/ownership"){code=404;resp=DbErr("bad-request","Không có điểm cuối "+path,null);}
      else{
      if(ses.Bootstrap&&path!="/db/check"&&path!="/db/query"&&path!="/db/tx")throw new HakDbException("scope","Cần đăng nhập để dùng dữ liệu nghiệp vụ.");
      if(ses.Bootstrap&&path=="/db/query"&&!String.Equals(Get(data,"table","") as string,"kv",StringComparison.Ordinal))throw new HakDbException("scope","Cần đăng nhập để đọc dữ liệu nghiệp vụ.");
@@ -1153,6 +1240,13 @@ class HAKDocs {
      else if(path=="/db/query"){var qr=db.Query(data,ses.Scope);if(String.Equals(Get(data,"table","") as string,"kv",StringComparison.Ordinal)&&(ses.Bootstrap||(ses.Role!=null&&!NativeCan(new NativePrincipal(new NativeAccount{Role=ses.Role}),"users.manage"))))RedactAuthRows((List<Dictionary<string,object>>)qr["rows"]);resp=qr;}
      else if(path=="/db/check")resp=db.Check();
      else if(path=="/db/activate"||path=="/db/deactivate"||path=="/db/reset"){if(ses.Scope!=null&&!ses.Full)throw new HakDbException("scope","Chỉ tài khoản toàn quyền được đổi nguồn dữ liệu");if(!NativeStepOk(ses,data,ref code,ref resp)){}else resp=path=="/db/activate"?db.Activate(Get(data,"expected",null) as Dictionary<string,object>):path=="/db/deactivate"?db.Deactivate():db.Reset();}
+     else if(path=="/db/ownership"){
+      if(ses.Scope!=null&&!ses.Full)throw new HakDbException("scope","Chỉ tài khoản toàn quyền được xem hoặc gán chủ sở hữu dữ liệu");
+      var oact=Get(data,"action","") as string;
+      if(oact=="report")resp=db.OwnershipReport();
+      else if(oact=="assign"){if(!NativeStepOk(ses,data,ref code,ref resp)){}else{resp=db.OwnershipAssign(Get(data,"entity","") as string,Get(data,"id","") as string,Get(data,"company","") as string,ses.User,Get(data,"reason","") as string);SecLog("ownership-assign",path,200,"ok");}}
+      else throw new HakDbException("bad-request","Hành động không hỗ trợ");
+     }
      else if(path=="/db/backup"){if(ses.Scope!=null&&!ses.Full)throw new HakDbException("scope","Chỉ tài khoản toàn quyền mới sao lưu toàn bộ cơ sở dữ liệu");var bdir=Get(data,"dir",null) as string;resp=String.IsNullOrEmpty(bdir)?db.Backup(Path.Combine(DataDir,"backups",SafeBackupName((string)Get(data,"name","")))):BackupToDir(db,data,bdir);}
      }
     }
@@ -2210,6 +2304,7 @@ class HAKDocs {
   if(args.Length==1&&args[0]=="--selftest-company-context")return NativeCompanyContext.SelfTest()?0:1;
   if(args.Length==1&&args[0]=="--selftest-persistent-lockout")return PersistentLoginThrottle.SelfTest()?0:1;
   if(args.Length==1&&args[0]=="--selftest-owned-query")return OwnedQuerySelfTest()?0:1;
+  if(args.Length==1&&args[0]=="--selftest-ownership-migration")return OwnershipMigrationSelfTest()?0:1;
   if(args.Length==1&&args[0]=="--selftest-token-rotation")return TokenRotationSelfTest()?0:1;
   if(args.Length==1&&args[0]=="--selftest-backup-manifest-restore")return BackupManifestRestoreSelfTest()?0:1;
   if(args.Length==1&&args[0]=="--selftest-sqlite-restore-cutover")return SqliteRestoreCutoverSelfTest()?0:1;

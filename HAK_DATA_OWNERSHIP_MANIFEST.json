@@ -133,39 +133,39 @@
     },
     {
       "object": "batches",
-      "classification": "OWNER_UNKNOWN",
+      "classification": "OWNER_DIRECT (batches) / OWNER_INHERITED (batch_files)",
       "pkFkOwnerKey": "—",
-      "ownerResolver": "như contracts",
-      "testIds": "—",
-      "status": "GAP",
-      "gapOrNote": "cần xác minh owner lô nhập"
+      "ownerResolver": "Chứng từ đã phát hành (issued.company_id) tham chiếu đợt (type + fileName): đúng một công ty = DETERMINED; nhiều công ty = CONFLICT cách ly; không có = UNKNOWN cách ly. Bản ghi mới: đóng dấu công ty đang làm việc từ phiên đã xác thực. Lưu trong meta own|...",
+      "testIds": "HAKDocs.exe --selftest-ownership-migration; tools/e2e-native-security.cjs (Ownership)",
+      "status": "ENFORCED_LEGACY_AND_STRICT_READ",
+      "gapOrNote": "Chưa kiểm kê dữ liệu production (chưa có bản sao lưu): UNKNOWN/CONFLICT chưa biết số lượng. Gán thủ công: /db/ownership (chỉ tài khoản toàn quyền, step-up, ghi audit)"
     },
     {
       "object": "batch_files",
-      "classification": "OWNER_UNKNOWN (kế thừa batches)",
+      "classification": "OWNER_DIRECT (batches) / OWNER_INHERITED (batch_files)",
       "pkFkOwnerKey": "batch_id → batches",
-      "ownerResolver": "như contracts",
-      "testIds": "—",
-      "status": "GAP",
-      "gapOrNote": "như batches"
+      "ownerResolver": "Chứng từ đã phát hành (issued.company_id) tham chiếu đợt (type + fileName): đúng một công ty = DETERMINED; nhiều công ty = CONFLICT cách ly; không có = UNKNOWN cách ly. Bản ghi mới: đóng dấu công ty đang làm việc từ phiên đã xác thực. Lưu trong meta own|...",
+      "testIds": "HAKDocs.exe --selftest-ownership-migration; tools/e2e-native-security.cjs (Ownership)",
+      "status": "ENFORCED_LEGACY_AND_STRICT_READ",
+      "gapOrNote": "Chưa kiểm kê dữ liệu production (chưa có bản sao lưu): UNKNOWN/CONFLICT chưa biết số lượng. Gán thủ công: /db/ownership (chỉ tài khoản toàn quyền, step-up, ghi audit)"
     },
     {
       "object": "attachments",
-      "classification": "OWNER_UNKNOWN",
+      "classification": "OWNER_INHERITED (từ hợp đồng/tờ khai tham chiếu mã tệp *Files; đồng sở hữu khi nhiều công ty cùng tham chiếu)",
       "pkFkOwnerKey": "—",
-      "ownerResolver": "như contracts",
-      "testIds": "—",
-      "status": "GAP",
-      "gapOrNote": "cần xác minh owner tệp đính kèm"
+      "ownerResolver": "Mã tệp trong mảng *Files của hợp đồng/chi tiết/phụ lục/tờ khai có owner xác minh; tệp mới: dấu công ty ghi; cùng nội dung của tệp đã có chủ: đồng sở hữu",
+      "testIds": "HAKDocs.exe --selftest-ownership-migration; tools/e2e-native-security.cjs (Ownership)",
+      "status": "ENFORCED_LEGACY_AND_STRICT_READ",
+      "gapOrNote": "Tệp chưa được tham chiếu = UNKNOWN cách ly, gán thủ công qua /db/ownership. Chưa kiểm kê production"
     },
     {
       "object": "bkls_templates",
-      "classification": "SHARED_REFERENCE (đề xuất)",
+      "classification": "SHARED_REFERENCE",
       "pkFkOwnerKey": "—",
-      "ownerResolver": "mẫu bảng kê dùng chung; chưa có phê duyệt và quyền đọc/sửa riêng",
-      "testIds": "—",
-      "status": "GAP",
-      "gapOrNote": "cần phê duyệt SHARED_REFERENCE + tách quyền đọc/sửa"
+      "ownerResolver": "Mẫu cấu trúc dùng chung (phiên bản + hiệu lực), không chứa dữ liệu riêng của công ty",
+      "testIds": "(không đổi hành vi)",
+      "status": "ACCEPTED_SHARED",
+      "gapOrNote": "Theo chỉ đạo chủ sở hữu: giữ dùng chung. Quyền ghi theo quyền nghiệp vụ hiện hành"
     },
     {
       "object": "record_versions",

@@ -178,6 +178,43 @@ async function main() {
   await ok('Ownership: quản trị đọc record_versions', http('/db/query', { table: 'record_versions' }, adminHak), 403);
   await ok('Ownership: người xem đọc record_versions', http('/db/query', { table: 'record_versions' }, viewer), 403);
 
+  // Đợt Excel / tệp PDF mới được đóng dấu công ty đang làm việc; công ty khác không thấy, không ghi đè, không xóa
+  const batch = { op: 'put', table: 'batches', row: { id: 'T|own-e2e.xlsx', type: 'T', filename: 'own-e2e.xlsx', doc: '{}' } };
+  const batchFile = { op: 'put', table: 'batch_files', row: { batch_id: 'T|own-e2e.xlsx', bytes: { $b64: 'AA==' }, sha256: 'h', size: 1 } };
+  const att = { op: 'put', table: 'attachments', row: { id: 'own-e2e-att', size: 1, sha256: 'sx', doc: '{}' } };
+  await ok('Ownership: công ty DH nhập đợt + tệp', tx([batch, batchFile, att], entry), 200);
+  assert.equal((await rows('batches', { id: 'T|own-e2e.xlsx' }, entry)).length, 1);
+  assert.equal((await rows('batches', { id: 'T|own-e2e.xlsx' }, adminHak)).length, 0, 'công ty HAK không được thấy đợt của DH');
+  assert.equal((await rows('batches', { id: 'T|own-e2e.xlsx' }, viewer)).length, 0);
+  assert.equal((await rows('attachments', { id: 'own-e2e-att' }, adminHak)).length, 0);
+  assert.equal((await rows('attachments', { id: 'own-e2e-att' }, adminDh)).length, 1);
+  await ok('Ownership: công ty HAK ghi đè đợt của DH bị từ chối', tx([batch], adminHak), 403);
+  await ok('Ownership: công ty HAK xóa đợt của DH bị từ chối', tx([{ op: 'del', table: 'batches', key: 'T|own-e2e.xlsx' }], adminHak), 403);
+  await ok('Ownership: công ty HAK ghi tệp con của đợt DH bị từ chối', tx([batchFile], adminHak), 403);
+  await ok('Ownership: công ty DH sửa đợt của mình', tx([batch], adminDh), 200);
+  await ok(
+    'Ownership: công ty DH dọn đợt + tệp',
+    tx(
+      [
+        { op: 'del', table: 'batch_files', key: 'T|own-e2e.xlsx' },
+        { op: 'del', table: 'batches', key: 'T|own-e2e.xlsx' },
+        { op: 'del', table: 'attachments', key: 'own-e2e-att' },
+      ],
+      adminDh
+    ),
+    200
+  );
+
+  // Quy trình xác minh owner: chỉ tài khoản toàn quyền
+  await ok('Ownership: người xem không xem được báo cáo owner', http('/db/ownership', { action: 'report' }, viewer), 403);
+  await ok('Ownership: quản trị công ty không xem được báo cáo owner', http('/db/ownership', { action: 'report' }, adminHak), 403);
+  await ok(
+    'Ownership: người nhập liệu không gán được owner',
+    http('/db/ownership', { action: 'assign', entity: 'batches', id: 'x', company: 'hak', reason: 'x' }, entry),
+    403
+  );
+  await ok('Ownership: quản trị chính xem được báo cáo owner', http('/db/ownership', { action: 'report' }, install), 200);
+
   // ===== Audit: actor và công ty lấy từ phiên native, không tin client khai =====
   const audit = (entityId, extra) => ({
     op: 'append',

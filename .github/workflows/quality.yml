@@ -186,6 +186,9 @@ jobs:
             Get-Content -LiteralPath $ownedError
             throw 'Native SQLite owner query and restore preflight self-test failed'
           }
+          $ownMigErr = Join-Path $env:RUNNER_TEMP 'hak-own-migration-stderr.txt'
+          $ownMig = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--selftest-ownership-migration' -RedirectStandardError $ownMigErr -Wait -PassThru
+          if ($ownMig.ExitCode -ne 0) { Get-Content -LiteralPath $ownMigErr; throw 'Ownership migration self-test failed' }
           $lockout = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--selftest-persistent-lockout' -Wait -PassThru
           if ($lockout.ExitCode -ne 0) { throw 'Native persistent lockout self-test failed' }
           $manifestErr = Join-Path $env:RUNNER_TEMP 'hak-manifest-stderr.txt'
