@@ -139,20 +139,22 @@ async function phaseA() {
   await ok('MST đã gắn với công ty khác', reg(admin, await grantFor(machine), 'dh'), 409);
 
   // Hết hạn: chỉ xem; gia hạn: ghi lại được; giấy phép cũ hơn không thay được mới hơn.
-  const soon = await grantFor(machine, { company: company('0401447477'), times: { issuedAt: now - 10, expiresAt: now + 3 } });
+  const t0 = Math.floor(Date.now() / 1000); // mốc mới: các bước trước đã tốn vài giây (băm mật khẩu)
+  const soonExpires = t0 + 12;
+  const soon = await grantFor(machine, { company: company('0401447477'), times: { issuedAt: t0 - 10, expiresAt: soonExpires } });
   await ok('Đăng ký giấy phép dh sắp hết hạn', reg(admin, soon, 'dh'), 200);
   const dhSession = await session('qa_admin', 'dh');
   await ok('Còn hạn: ghi được', http('/db/tx', putRecord('rec-dh2', 'dh'), dhSession), 200);
-  await new Promise((r) => setTimeout(r, 4500));
+  await new Promise((r) => setTimeout(r, Math.max(0, soonExpires * 1000 - Date.now()) + 1500));
   await ok('Hết hạn: ghi bị chặn', http('/db/tx', putRecord('rec-dh3', 'dh'), dhSession), 403);
   assert.ok((await ids(dhSession)).includes('rec-dh2'), 'Hết hạn vẫn xem được dữ liệu');
   await ok('Hết hạn vẫn sao lưu được (quản trị chính)', http('/db/backup', { name: 'expired' }, await session('qa_install')), 200);
   const states = (await http('/db/native/license/status', undefined, admin)).json.entries;
   assert.equal(states.find((e) => e.companyId === 'dh').state, 'expired');
-  const renewed = await grantFor(machine, { company: company('0401447477'), times: { issuedAt: now + 1, expiresAt: now + 86400 } });
+  const renewed = await grantFor(machine, { company: company('0401447477'), times: { issuedAt: t0, expiresAt: t0 + 86400 } });
   await ok('Gia hạn giấy phép dh', reg(admin, renewed, 'dh'), 200);
   await ok('Sau gia hạn: ghi lại được', http('/db/tx', putRecord('rec-dh4', 'dh'), dhSession), 200);
-  const older = await grantFor(machine, { company: company('0401447477'), times: { issuedAt: now - 100, expiresAt: now + 999999 } });
+  const older = await grantFor(machine, { company: company('0401447477'), times: { issuedAt: t0 - 100, expiresAt: t0 + 999999 } });
   await ok('Giấy phép cũ hơn không thay được giấy phép mới hơn', reg(admin, older, 'dh'), 409);
   const install = await session('qa_install');
   assert.deepEqual(await ids(install), ['rec-dh', 'rec-dh2', 'rec-dh4', 'rec-hak'], 'Quản trị chính xem được mọi công ty có giấy phép');
