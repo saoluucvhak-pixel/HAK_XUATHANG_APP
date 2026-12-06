@@ -217,6 +217,18 @@ async function main() {
     403
   );
   await ok('Ownership: quản trị chính xem được báo cáo owner', http('/db/ownership', { action: 'report' }, install), 200);
+
+  // ===== Audit: actor và công ty lấy từ phiên native, không tin client khai =====
+  const audit = (entityId, extra) => ({
+    op: 'append',
+    table: 'audit_log',
+    row: { at: Date.now(), action: 'e2e', entity: 'sec', entity_id: entityId, ...extra },
+  });
+  await ok(
+    'Audit: người nhập liệu khai actor và công ty giả',
+    tx([audit('audit-forge-1', { actor: 'qa_install', company_id: 'dh' })], entry),
+    200
+  );
   await ok('Audit: không khai actor thì native tự điền', tx([audit('audit-forge-2', {})], entry), 200);
   const arows = await rows('audit_log', { entity: 'sec' }, adminHak);
   for (const id of ['audit-forge-1', 'audit-forge-2']) {
