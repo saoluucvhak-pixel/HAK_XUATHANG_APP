@@ -168,7 +168,7 @@ class HakDb : IDisposable {
  public Dictionary<string,object> Deactivate(){lock(gate){Run("DELETE FROM meta WHERE key='active_backend'",new List<object>());}SetMeta("deactivated_at",DateTime.UtcNow.ToString("o"));return new Dictionary<string,object>{{"active",false}};}
  public Dictionary<string,object> Reset(){
   if(Meta("active_backend")=="sqlite")throw new HakDbException("bad-request","Đang là nguồn chính, không được làm sạch. Hãy quay lui (deactivate) trước.");
-  lock(gate){Exec("BEGIN IMMEDIATE");try{Exec("PRAGMA defer_foreign_keys=ON");foreach(var n in tables.Keys.ToList()){if(n=="meta"||n=="audit_log"||n=="sqlite_sequence")continue;Exec("DELETE FROM "+n);}Exec("DELETE FROM meta WHERE key LIKE 'own|%' OR key IN ('own.journal.v1','own.backup.v1')");Exec("COMMIT");}catch{try{Exec("ROLLBACK");}catch{}throw;}}
+  lock(gate){Exec("BEGIN IMMEDIATE");try{Exec("PRAGMA defer_foreign_keys=ON");foreach(var n in tables.Keys.ToList()){if(n=="meta"||n=="audit_log"||n=="sqlite_sequence")continue;Exec("DELETE FROM "+n);}Exec("DELETE FROM meta WHERE key LIKE 'own|%' OR key IN ('own.journal.v1','own.backup.v1','own.disabled.v1')");Exec("COMMIT");}catch{try{Exec("ROLLBACK");}catch{}throw;}}
   return new Dictionary<string,object>{{"reset",true}};
  }
  public int SchemaVersion(){return Int32.Parse(Meta("schema_version"));}
@@ -188,7 +188,7 @@ class HakDb : IDisposable {
  static string OwnEntity(string table){return table=="batch_files"?"batches":table;}
  /* Bảo đảm đã có journal trước khi áp dụng (DB được kích hoạt bằng đường nào cũng vậy). Không gọi trong giao dịch đang mở. */
  public void OwnEnsure(){
-  if(Meta("active_backend")!="sqlite"||Meta(OwnJournal)!=null)return;
+  if(Meta("active_backend")!="sqlite"||Meta(OwnJournal)!=null||Meta("own.disabled.v1")!=null)return;
   try{OwnershipBackfill(Path.Combine(Path.GetDirectoryName(File),"backups"));}catch(Exception e){Console.Error.WriteLine("ownership backfill: "+e.Message);}
  }
  bool OwnEnforced(){return Meta("active_backend")=="sqlite"&&Meta(OwnJournal)!=null;}
@@ -229,6 +229,7 @@ class HakDb : IDisposable {
  }
  public Dictionary<string,object> OwnershipBackfill(string backupDir){
   lock(gate){
+   Run("DELETE FROM meta WHERE key='own.disabled.v1'",new List<object>());
    var ser=new JavaScriptSerializer{MaxJsonLength=int.MaxValue};
    // 1) batches ← issued
    var byBatch=new Dictionary<string,HashSet<string>>();
@@ -283,7 +284,7 @@ class HakDb : IDisposable {
   }
  }
  /* Quay lui: bỏ toàn bộ dấu chủ sở hữu và journal => đường cũ trở về hành vi trước migration (dữ liệu không bị đổi). */
- public void OwnershipRollback(){lock(gate){Run("DELETE FROM meta WHERE key LIKE 'own|%' OR key IN ('own.journal.v1','own.backup.v1')",new List<object>());}}
+ public void OwnershipRollback(){lock(gate){Run("DELETE FROM meta WHERE key LIKE 'own|%' OR key IN ('own.journal.v1','own.backup.v1')",new List<object>());SetMeta("own.disabled.v1",DateTime.UtcNow.ToString("o"));}}
 
  /* Quy trình xác minh có kiểm soát: báo cáo bản ghi chưa xác định / mâu thuẫn và gán owner thủ công (chỉ tài khoản toàn quyền, có step-up, ghi nhật ký). */
  public Dictionary<string,object> OwnershipReport(){
