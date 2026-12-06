@@ -191,6 +191,8 @@ jobs:
           $manifestErr = Join-Path $env:RUNNER_TEMP 'hak-manifest-stderr.txt'
           $manifestRun = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--selftest-backup-manifest-restore' -RedirectStandardError $manifestErr -Wait -PassThru
           if ($manifestRun.ExitCode -ne 0) { Get-Content -LiteralPath $manifestErr; throw 'Backup Manifest V2 restore binding self-test failed' }
+          $tokenRot = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--selftest-token-rotation' -Wait -PassThru
+          if ($tokenRot.ExitCode -ne 0) { throw 'Token rotation self-test failed' }
           $cutover = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--selftest-sqlite-restore-cutover' -Wait -PassThru
           if ($cutover.ExitCode -ne 0) { throw 'SQLite restore cutover self-test failed' }
           # Thư viện Ed25519 đã ghim: ghi hash/chữ ký Authenticode của DLL để đối chiếu; rồi chạy vector giấy phép V4 của lớp native.

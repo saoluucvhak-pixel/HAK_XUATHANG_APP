@@ -131,6 +131,19 @@ class HAKDocs {
   if(PreferencePrefixes.Any(prefix=>key.StartsWith(prefix,StringComparison.Ordinal)))return false;
   return key.StartsWith("hak.auth.",StringComparison.Ordinal)||key.StartsWith("hak.config.",StringComparison.Ordinal)||key.StartsWith("hak.license",StringComparison.Ordinal)||key.StartsWith("hak.scope.",StringComparison.Ordinal);
  }
+ /* Nhật ký kiểm toán: người thực hiện và công ty lấy từ phiên native đã xác thực, không tin giá trị client khai. */
+ static void BindAuditActor(object opsObj,DbSession ses){
+  var ops=opsObj as System.Collections.IList;
+  if(ops==null)return;
+  foreach(var o in ops){
+   var op=o as Dictionary<string,object>;
+   if(op==null||!String.Equals(Get(op,"table","") as string,"audit_log",StringComparison.Ordinal)||!String.Equals(Get(op,"op","") as string,"append",StringComparison.Ordinal))continue;
+   var row=Get(op,"row",null) as Dictionary<string,object>;
+   if(row==null)continue;
+   row["actor"]=ses.User;
+   if(ses.Scope!=null&&ses.Scope.Count==1)row["company_id"]=ses.Scope[0];
+  }
+ }
  static bool TouchesAuthRecord(object opsObj){
   var ops=opsObj as System.Collections.IList;
   if(ops==null)return false;
@@ -1071,6 +1084,7 @@ class HAKDocs {
      var db=GetDb();
      if(ses.Bootstrap&&path=="/db/query"){var kvRows=db.Query(data,ses.Scope);var kept=new List<Dictionary<string,object>>();foreach(var r in (List<Dictionary<string,object>>)kvRows["rows"])if(BootstrapKey(Convert.ToString(r.ContainsKey("key")?r["key"]:null),false))kept.Add(r);RedactAuthRows(kept);kvRows["rows"]=kept;if(kvRows.ContainsKey("total"))kvRows["total"]=(long)kept.Count;resp=kvRows;}
      else if(path=="/db/tx"){
+      if(ses.Role!=null)BindAuditActor(Get(data,"ops",null),ses);
       resp=new Dictionary<string,object>{{"results",db.Tx(Get(data,"ops",null),ses.Scope)}};
       // M3: quyền được thu hồi tại native ngay khi quản trị lưu hồ sơ tài khoản, không chờ trình duyệt gọi đồng bộ.
       if(ses.Role!=null&&TouchesAuthRecord(Get(data,"ops",null))){
@@ -1199,6 +1213,26 @@ class HAKDocs {
  static string TokenFile {get{return Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"hakdocs-token.js");}}
  static string cachedToken=null;
  static bool tokenFileOk=false;   // Không ghi được file mã: từ chối mọi thao tác được bảo vệ.
+ /* M5: mỗi lần mở app (khi chưa có HAKDocs đang chạy) sinh mã bảo vệ ngẫu nhiên mới 128 bit; tắt HAKDocs thì xóa tệp mã. Mã không được ghi vào nhật ký. */
+ static string NewToken(string file){
+  var bytes=new byte[16];using(var rng=System.Security.Cryptography.RandomNumberGenerator.Create())rng.GetBytes(bytes);
+  var t=BitConverter.ToString(bytes).Replace("-","").ToLowerInvariant();
+  File.WriteAllText(file,"window.HAK_DOCS_TOKEN='"+t+"';\r\n",new UTF8Encoding(false));
+  return t;
+ }
+ static void RotateToken(){try{cachedToken=NewToken(TokenFile);tokenFileOk=true;}catch{cachedToken=null;tokenFileOk=false;}}
+ static bool TokenRotationSelfTest(){
+  string dir=Path.Combine(Path.GetTempPath(),"hak-token-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(dir);
+  try{
+   string f=Path.Combine(dir,"hakdocs-token.js");
+   string a=NewToken(f),b=NewToken(f);
+   var re=new System.Text.RegularExpressions.Regex("^[0-9a-f]{32}$");
+   if(!re.IsMatch(a)||!re.IsMatch(b)||a==b)return false;
+   var m=System.Text.RegularExpressions.Regex.Match(File.ReadAllText(f),"HAK_DOCS_TOKEN='([0-9a-f]{32})'");
+   return m.Success&&m.Groups[1].Value==b&&File.ReadAllText(f).IndexOf(a,StringComparison.Ordinal)<0;
+  }catch{return false;}
+  finally{try{Directory.Delete(dir,true);}catch{}}
+ }
  static string EnsureToken(){
   if(cachedToken!=null)return cachedToken;
   try{if(File.Exists(TokenFile)){var m=System.Text.RegularExpressions.Regex.Match(File.ReadAllText(TokenFile),"HAK_DOCS_TOKEN='([0-9a-f]{32})'");if(m.Success){cachedToken=m.Groups[1].Value;tokenFileOk=true;return cachedToken;}}}catch{}
@@ -1211,7 +1245,7 @@ class HAKDocs {
  /* Đọc bỏ phần thân yêu cầu trước khi trả lỗi: đóng kết nối khi còn dữ liệu chưa đọc làm Windows gửi RST → trình duyệt chỉ thấy "Failed to fetch" thay vì lỗi 403 rõ ràng. */
  static void DrainBody(Stream s,Dictionary<string,string> h){int n;if(h.ContainsKey("Content-Length")&&Int32.TryParse(h["Content-Length"],out n)&&n>0){var buf=new byte[65536];long left=Math.Min((long)n,64L*1024*1024);try{while(left>0){int r=s.Read(buf,0,(int)Math.Min((long)buf.Length,left));if(r<=0)break;left-=r;}}catch{}}}
  static async Task Reply(Stream s,int code,object data,bool cors){byte[] bytes;try{bytes=Encoding.UTF8.GetBytes(Json.Serialize(data));}catch(InvalidOperationException){code=500;bytes=Encoding.UTF8.GetBytes("{\"error\":{\"code\":\"too-large\",\"message\":\"Kết quả vượt 45 MB. Hãy truy vấn theo từng phần (limit / offset).\"}}");}var head="HTTP/1.1 "+code+" "+(code==200?"OK":"Error")+"\r\nContent-Type: application/json; charset=utf-8\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Length: "+bytes.Length+"\r\n"+(cors?"Access-Control-Allow-Origin: null\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type, X-HAK-Client, X-HAK-Token, X-HAK-Session\r\nAccess-Control-Allow-Private-Network: true\r\n":"")+"\r\n";var h=Encoding.ASCII.GetBytes(head);await s.WriteAsync(h,0,h.Length);await s.WriteAsync(bytes,0,bytes.Length);}
- static void Serve(){EnsureToken();using(var single=new Mutex(false,"Local\\HAK.WindowsOCR.31879")){if(!single.WaitOne(0))return;try{var listener=new TcpListener(IPAddress.Loopback,Port);listener.Start(512);DateTime last=DateTime.UtcNow;while(DateTime.UtcNow-last<TimeSpan.FromHours(24)){if(!listener.Server.Poll(200000,System.Net.Sockets.SelectMode.SelectRead))continue;var c=listener.AcceptTcpClient();last=DateTime.UtcNow;Task.Run(async()=>{try{await Handle(c);}catch{c.Close();}});}listener.Stop();}finally{single.ReleaseMutex();}}}
+ static void Serve(){EnsureToken();using(var single=new Mutex(false,"Local\\HAK.WindowsOCR.31879")){if(!single.WaitOne(0))return;try{var listener=new TcpListener(IPAddress.Loopback,Port);listener.Start(512);DateTime last=DateTime.UtcNow;while(DateTime.UtcNow-last<TimeSpan.FromHours(24)){if(!listener.Server.Poll(200000,System.Net.Sockets.SelectMode.SelectRead))continue;var c=listener.AcceptTcpClient();last=DateTime.UtcNow;Task.Run(async()=>{try{await Handle(c);}catch{c.Close();}});}listener.Stop();}finally{try{File.Delete(TokenFile);cachedToken=null;}catch{}single.ReleaseMutex();}}}
  internal static string PasswordHex(byte[] bytes){return BitConverter.ToString(bytes).Replace("-","").ToLowerInvariant();}
  internal static bool VerifyPasswordRecord(string secret,string salt,string hash,string alg,int iterations){
   if(secret==null||String.IsNullOrEmpty(salt)||salt.Length>256||secret.Length>4096||hash==null||!System.Text.RegularExpressions.Regex.IsMatch(hash,@"^[0-9a-f]{64}\z"))return false;
@@ -2118,6 +2152,7 @@ class HAKDocs {
   if(args.Length==1&&args[0]=="--selftest-company-context")return NativeCompanyContext.SelfTest()?0:1;
   if(args.Length==1&&args[0]=="--selftest-persistent-lockout")return PersistentLoginThrottle.SelfTest()?0:1;
   if(args.Length==1&&args[0]=="--selftest-owned-query")return OwnedQuerySelfTest()?0:1;
+  if(args.Length==1&&args[0]=="--selftest-token-rotation")return TokenRotationSelfTest()?0:1;
   if(args.Length==1&&args[0]=="--selftest-backup-manifest-restore")return BackupManifestRestoreSelfTest()?0:1;
   if(args.Length==1&&args[0]=="--selftest-sqlite-restore-cutover")return SqliteRestoreCutoverSelfTest()?0:1;
   if(args.Length==1&&args[0]=="--selftest-install-admin")return InstallAdminAuth.SelfTest()?0:1;
@@ -2135,7 +2170,9 @@ class HAKDocs {
   if(args.Length>0&&args[0]=="--status"){Console.WriteLine(Json.Serialize(Status()));return 0;}
   if(args.Length>=3&&args[0]=="--ocr"){var result=Read(ParseFile(args[1]),args.Length>3?Int32.Parse(args[3]):1,args.Length>4?Int32.Parse(args[4]):0,"",args.Length>5?args[5]:"document").GetAwaiter().GetResult();File.WriteAllText(args[2],Json.Serialize(result),new UTF8Encoding(false));return 0;}
   if(args.Length>0&&args[0]=="--serve"){Serve();return 0;}
-  EnsureToken();
+  bool serverRunning=false;
+  try{using(var probe=new System.Net.Sockets.TcpClient()){var ar=probe.BeginConnect(IPAddress.Loopback,Port,null,null);serverRunning=ar.AsyncWaitHandle.WaitOne(300)&&probe.Connected;}}catch{}
+  if(serverRunning)EnsureToken();else RotateToken();
   Process.Start(new ProcessStartInfo(Process.GetCurrentProcess().MainModule.FileName,"--serve"){UseShellExecute=false,CreateNoWindow=true,WindowStyle=ProcessWindowStyle.Hidden});
   Process.Start(new ProcessStartInfo(Path.Combine(Root,"index.html")){UseShellExecute=true});return 0;
  }catch(Exception e){if(args.Length>=3&&args[0]=="--ocr")try{File.WriteAllText(args[2],Json.Serialize(new{error=e.ToString()}),new UTF8Encoding(false));}catch{}Console.Error.WriteLine(e.ToString());return 1;}}

@@ -171,6 +171,36 @@ async function main() {
     200
   );
 
+  // ===== Audit: actor và công ty lấy từ phiên native, không tin client khai =====
+  const audit = (entityId, extra) => ({
+    op: 'append',
+    table: 'audit_log',
+    row: { at: Date.now(), action: 'e2e', entity: 'sec', entity_id: entityId, ...extra },
+  });
+  await ok(
+    'Audit: người nhập liệu khai actor và công ty giả',
+    tx([audit('audit-forge-1', { actor: 'qa_install', company_id: 'dh' })], entry),
+    200
+  );
+  await ok('Audit: không khai actor thì native tự điền', tx([audit('audit-forge-2', {})], entry), 200);
+  const arows = await rows('audit_log', { entity: 'sec' }, adminHak);
+  for (const id of ['audit-forge-1', 'audit-forge-2']) {
+    const r = arows.find((x) => x.entity_id === id);
+    assert.ok(r, 'Audit: có dòng ' + id);
+    assert.equal(r.actor, 'qa_entry', 'Audit: actor lấy từ phiên native, không phải giá trị khai');
+    assert.equal(r.company_id, 'dh', 'Audit: công ty lấy từ phiên native');
+  }
+  await ok(
+    'Audit: không ghi nhật ký cho công ty ngoài phạm vi (giá trị khai bị thay bằng công ty phiên)',
+    tx([audit('audit-forge-3', { company_id: 'hak' })], entry),
+    200
+  );
+  assert.equal((await rows('audit_log', { entity_id: 'audit-forge-3' }, adminHak))[0].company_id, 'dh');
+  const edit = await tx([{ op: 'put', table: 'audit_log', row: { seq: 1, at: 1, action: 'x' } }], adminHak);
+  assert.ok(edit.status >= 400, 'Audit: không sửa được nhật ký (nhận ' + edit.status + ')');
+  assert.notEqual((await rows('audit_log', { seq: 1 }, adminHak))[0]?.action, 'x', 'Audit: dòng cũ không đổi');
+  await ok('Audit: không xóa toàn bộ nhật ký', tx([{ op: 'clear', table: 'audit_log', confirm: true }], adminHak), 400);
+
   // ===== M5: Host lạ bị từ chối; nhật ký native ghi từ chối nhưng không ghi bí mật =====
   const rawGet = (hostHeader) =>
     new Promise((resolve, reject) => {

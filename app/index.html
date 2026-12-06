@@ -3,6 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- M5: chính sách nội dung. Chỉ mã của app (kèm một khối script nội tuyến), kết nối tới HAKDocs cục bộ, Google Apps Script (đồng bộ) và GitHub (kiểm tra bản mới); không plugin, không đổi <base>. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' blob: data:; script-src 'self' 'unsafe-inline' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: data: http://127.0.0.1:31879 https://script.google.com https://script.googleusercontent.com https://api.github.com https://github.com; worker-src 'self' blob:; frame-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'self'">
   <title>HAK · QUẢN LÝ XUẤT HÀNG</title>
   <!-- Thư viện chạy offline (thư mục libs/) -->
   <link rel="stylesheet" href="libs/bootstrap.min.css">
