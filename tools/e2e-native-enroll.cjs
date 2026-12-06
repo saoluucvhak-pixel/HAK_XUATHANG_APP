@@ -128,7 +128,8 @@ async function phaseB() {
   const grown = jsUsers();
   grown.push({ ...fx.user('qa_new', 'view'), id: 'js-new' });
   await ok('Quản trị ghi hồ sơ tài khoản mới', http('/db/tx', kvPut('hak.auth.v1', withState(grown)), boss.session), 200);
-  await ok('Trước đồng bộ: tài khoản mới chưa vào kho native', login('qa_new', SECRET), 401);
+  // M3: HAKDocs tự đồng bộ khi quản trị lưu hồ sơ tài khoản, không chờ trình duyệt.
+  await ok('Tự đồng bộ: tài khoản mới vào được kho native ngay', login('qa_new', SECRET), 200);
   const synced = (await ok('Quản trị đồng bộ kho native', http('/db/native/sync', {}, boss.session), 200)).json;
   assert.match(synced.session, /^native\.[0-9a-f]{64}$/);
   await ok('Tài khoản không đổi vẫn giữ phiên sau đồng bộ', http('/db/native/session', undefined, clerk.session), 200);
@@ -149,6 +150,11 @@ async function phaseB() {
     'Quản trị khôi phục danh sách hợp lệ + hạ quyền qa_clerk',
     http('/db/tx', kvPut('hak.auth.v1', withState(demoted)), again.session),
     200
+  );
+  await ok(
+    'M3: hạ quyền có hiệu lực ngay khi lưu hồ sơ (không cần đồng bộ thủ công): phiên cũ chết',
+    http('/db/native/session', undefined, clerk.session),
+    401
   );
   const resynced = (await ok('Đồng bộ lại', http('/db/native/sync', {}, again.session), 200)).json;
   await ok('Tài khoản bị hạ quyền: phiên cũ bị thu hồi sau đồng bộ', http('/db/native/session', undefined, clerk.session), 401);
