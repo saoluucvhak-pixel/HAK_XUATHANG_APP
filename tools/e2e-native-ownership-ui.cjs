@@ -183,9 +183,11 @@ async function main() {
     await page.locator('#btnLogout').click();
     await page.locator('#auPw').waitFor();
     await login(page, 'qa_admin');
-    await openTab(page);
-    await page.locator('#ownershipBody').getByText('Cần quyền quản trị chính').waitFor();
-    assert.equal(await page.locator('#ownershipBody tbody tr').count(), 0);
+    await page.evaluate(() => {
+      location.hash = '#/settings';
+    });
+    await page.locator('[data-bs-target="#tab-account"]').waitFor();
+    assert.equal(await page.locator('[data-bs-target="#tab-ownership"]').isVisible(), false, 'Quản trị phụ không thấy tab');
     assert.equal((await http('/db/ownership', { action: 'report' }, await apiLogin('qa_admin'))).status, 403);
     await page.locator('#btnLogout').click();
     await page.locator('#auPw').waitFor();
@@ -193,8 +195,9 @@ async function main() {
     await page.evaluate(() => {
       location.hash = '#/settings';
     });
+    await page.waitForTimeout(500);
     assert.equal(await page.locator('[data-bs-target="#tab-ownership"]').isVisible(), false, 'Người nhập liệu không thấy tab');
-    step('Quản trị phụ chỉ thấy thông báo thiếu quyền (máy chủ cũng 403); người nhập liệu không thấy tab');
+    step('Quản trị phụ và người nhập liệu không thấy tab; máy chủ cũng từ chối quản trị phụ (403)');
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

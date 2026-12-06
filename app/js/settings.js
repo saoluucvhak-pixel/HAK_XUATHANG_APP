@@ -910,6 +910,8 @@
       if (HAK.ExcelTemplate && HAK.ExcelTemplate.initUI) HAK.ExcelTemplate.initUI();
       const ownTab = $('[data-bs-target="#tab-ownership"]');
       if (ownTab && HAK.OwnershipUI) ownTab.addEventListener('shown.bs.tab', () => HAK.OwnershipUI.mount($('#ownershipBody')));
+      // Chỉ quản trị chính thấy tab gán chủ sở hữu (máy chủ vẫn tự kiểm tra quyền).
+      if (ownTab && ownTab.closest('li') && !(HAK.Auth && HAK.Auth.isPrimary && HAK.Auth.isPrimary())) ownTab.closest('li').hidden = true;
       this.render();
     },
     render() {
