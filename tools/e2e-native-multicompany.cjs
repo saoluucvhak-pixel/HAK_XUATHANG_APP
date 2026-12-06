@@ -586,7 +586,41 @@ async function checkPhase() {
   console.log('Đa công ty: ' + passed + ' kiểm tra đạt.');
 }
 
-(phase === 'seed' ? seed() : phase === 'check' ? checkPhase() : Promise.reject(new Error('seed|check'))).then(
+function inventoryPhase() {
+  // stateFile ở pha này là tệp JSON do `HAKDocs.exe --ownership-inventory <bản sao DB>` in ra (chỉ số lượng).
+  const inv = JSON.parse(fs.readFileSync(stateFile, 'utf8').replace(/^\uFEFF/, ''));
+  same(
+    'Kiểm kê đợt: tổng/xác định/chưa xác định/mâu thuẫn',
+    [inv.batches.total, inv.batches.determined, inv.batches.unknown, inv.batches.conflict],
+    [5, 3, 1, 1]
+  );
+  same('Kiểm kê đợt theo công ty', inv.batches.byCompany, { dh: 1, hak: 1, qn: 1 });
+  same(
+    'Kiểm kê tệp: tổng/xác định/chưa xác định/mâu thuẫn',
+    [inv.attachments.total, inv.attachments.determined, inv.attachments.unknown, inv.attachments.conflict],
+    [4, 3, 1, 0]
+  );
+  same('Kiểm kê tệp theo công ty', inv.attachments.byCompany, { dh: 1, hak: 1, qn: 1 });
+  same(
+    'Kiểm kê hợp đồng Danh mục: tổng/một công ty/nhiều công ty/dùng chung',
+    [inv.catalogContracts.total, inv.catalogContracts.singleCompany, inv.catalogContracts.multiCompany, inv.catalogContracts.shared],
+    [5, 3, 1, 1]
+  );
+  same('Kiểm kê hợp đồng theo công ty', inv.catalogContracts.byCompany, { dh: 2, hak: 2, qn: 1 });
+  same('Kiểm kê tờ khai Danh mục', [inv.catalogCustoms.total, inv.catalogCustoms.singleCompany, inv.catalogCustoms.shared], [4, 3, 1]);
+  check(
+    'Đầu ra chỉ có số lượng (không có mã bản ghi, tên tệp hay nội dung)',
+    !/orphan|both|ct-|tk-|att-|xlsx|HĐ/.test(JSON.stringify(inv))
+  );
+}
+(phase === 'seed'
+  ? seed()
+  : phase === 'check'
+    ? checkPhase()
+    : phase === 'inventory'
+      ? Promise.resolve(inventoryPhase())
+      : Promise.reject(new Error('seed|check'))
+).then(
   () => console.log('Pha ' + phase + ' đạt.'),
   (e) => {
     console.error(e);

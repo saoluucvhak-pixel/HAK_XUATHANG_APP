@@ -1190,6 +1190,24 @@ class HAKDocs {
   return done;
  }
 // QA only: provisions synthetic accounts in an EMPTY directory under the OS temp folder. Never touches real data.
+ /* Kiểm kê owner CHỈ ĐỌC: không mở tệp gốc để ghi; sao chép sang thư mục tạm, áp dụng backfill trên BẢN SAO rồi in số lượng (không nội dung). */
+ static int RunOwnershipInventory(string dbCopy){
+  string tmp=null;
+  try{
+   var src=Path.GetFullPath(dbCopy);
+   if(!File.Exists(src)){Console.Error.WriteLine("Không thấy tệp cơ sở dữ liệu.");return 2;}
+   tmp=Path.Combine(Path.GetTempPath(),"hak-inventory-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(tmp);
+   var work=Path.Combine(tmp,"hak.db");File.Copy(src,work);foreach(var sfx in new[]{"-wal","-shm"})if(File.Exists(src+sfx))File.Copy(src+sfx,work+sfx); /* bản sao gồm cả nhật ký WAL chưa gộp */
+   string schema;using(var rs=Assembly.GetExecutingAssembly().GetManifestResourceStream("hak.schema.v1.sql"))using(var rd=new StreamReader(rs,Encoding.UTF8))schema=rd.ReadToEnd();
+   using(var db=HakDb.Open(work,schema,null)){
+    if(db.Meta("active_backend")==null)db.SetMeta("active_backend","sqlite");
+    db.OwnershipBackfill(Path.Combine(tmp,"backups"));
+    Console.WriteLine(Json.Serialize(db.OwnershipCounts()));
+   }
+   return 0;
+  }catch(Exception e){Console.Error.WriteLine("Kiểm kê lỗi: "+e.Message);return 1;}
+  finally{try{if(tmp!=null)Directory.Delete(tmp,true);}catch{}}
+ }
  static int RunProvisionNativeFixture(string dir){
   if(Environment.GetEnvironmentVariable("HAK_NATIVE_TEST_FIXTURE")!="1")return 2;
   try{
@@ -2481,6 +2499,7 @@ class HAKDocs {
   if(args.Length==2&&args[0]=="--selftest-license-v4")return LicenseV4SelfTest(args[1]);
   if(args.Length==1&&args[0]=="--selftest-license-registry")return LicenseRegistrySelfTest()?0:1;
   if(args.Length==2&&args[0]=="--provision-native-fixture")return RunProvisionNativeFixture(args[1]);
+  if(args.Length==2&&args[0]=="--ownership-inventory")return RunOwnershipInventory(args[1]);
   if(args.Length==2&&args[0]=="--apply-sqlite-restore")return RunApplyPreparedSqliteRestore(args[1]);
   if(args.Length==1&&args[0]=="--recover-sqlite-restore")return RunRecoverSqliteRestore();
   if(args.Length==1&&args[0]=="--setup-login")return InstallLogin.Configure(Root);

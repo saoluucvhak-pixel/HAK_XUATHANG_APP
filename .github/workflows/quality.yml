@@ -570,6 +570,18 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw 'Nạp dữ liệu đa công ty lỗi' }
           } finally { Stop-Process -Id $seed.Id -Force -ErrorAction SilentlyContinue }
           Start-Sleep -Seconds 2
+          # Kiểm kê chỉ đọc trên BẢN SAO dữ liệu kiểu bản cũ (công cụ chuẩn bị cho kiểm kê production): chỉ in số lượng
+          $copy = Join-Path ([IO.Path]::GetTempPath()) ('hak-inv-copy-' + [guid]::NewGuid().ToString('N') + '.db')
+          Copy-Item (Join-Path $fx 'hak.db') $copy
+          foreach ($sfx in '-wal', '-shm') { if (Test-Path (Join-Path $fx ('hak.db' + $sfx))) { Copy-Item (Join-Path $fx ('hak.db' + $sfx)) ($copy + $sfx) } }
+          $hashBefore = (Get-FileHash $copy -Algorithm SHA256).Hash
+          $invOut = Join-Path $fx 'inventory.json'
+          $inv = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--ownership-inventory', $copy -Wait -PassThru -RedirectStandardOutput $invOut
+          if ($inv.ExitCode -ne 0) { throw "Kiểm kê owner lỗi (mã $($inv.ExitCode))" }
+          if ((Get-FileHash $copy -Algorithm SHA256).Hash -ne $hashBefore) { throw 'Kiểm kê đã làm thay đổi tệp đầu vào (phải chỉ đọc)' }
+          Remove-Item ($copy + '*') -Force
+          node tools/e2e-native-multicompany.cjs inventory $invOut
+          if ($LASTEXITCODE -ne 0) { throw 'Kiểm kê owner trên fixture sai số liệu' }
           # 2) kho native ba công ty, 3) mở lại = nâng cấp: áp dụng chủ sở hữu khi khởi động
           $env:HAK_NATIVE_TEST_FIXTURE = '1'
           $env:HAK_FIXTURE_COMPANIES3 = '1'

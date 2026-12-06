@@ -307,6 +307,30 @@ class HakDb : IDisposable {
  /* Quay lui: bỏ toàn bộ dấu chủ sở hữu và journal => đường cũ trở về hành vi trước migration (dữ liệu không bị đổi). */
  public void OwnershipRollback(){lock(gate){Run("DELETE FROM meta WHERE key LIKE 'own|%' OR key LIKE 'ownc|%' OR key IN ('own.journal.v1','own.backup.v1')",new List<object>());SetMeta("own.disabled.v1",DateTime.UtcNow.ToString("o"));}}
 
+ /* Kiểm kê CHỈ SỐ LƯỢNG (không nội dung) theo bảng và công ty, dùng cho --ownership-inventory trên BẢN SAO cách ly. */
+ public Dictionary<string,object> OwnershipCounts(){
+  lock(gate){
+   var res=new Dictionary<string,object>();
+   foreach(var ent in new[]{"batches","attachments"}){
+    var per=new SortedDictionary<string,object>(StringComparer.Ordinal);long det=0,unk=0,conf=0,total=0;
+    foreach(var r in Rows("SELECT id FROM "+ent,new List<object>())){
+     total++;var own=OwnersOf(ent,Convert.ToString(r["id"]));
+     if(own.Count==0)unk++;else if(own.Contains(OwnConflict))conf++;else{det++;foreach(var c in own)per[c]=(per.ContainsKey(c)?Convert.ToInt64(per[c]):0L)+1;}
+    }
+    res[ent]=new Dictionary<string,object>{{"total",total},{"determined",det},{"unknown",unk},{"conflict",conf},{"byCompany",per}};
+   }
+   var cat=Rows("SELECT val FROM kv WHERE key=?",new List<object>{CatalogKey});
+   var blob=cat.Count==1?CatParse(Convert.ToString(cat[0]["val"])):null;var own2=CatalogOwners(blob);
+   Func<Dictionary<string,HashSet<string>>,Dictionary<string,object>> sum=map=>{
+    var per=new SortedDictionary<string,object>(StringComparer.Ordinal);long single=0,multi=0,shared=0;
+    foreach(var kv in map){if(kv.Value.Count==0)shared++;else{if(kv.Value.Count==1)single++;else multi++;foreach(var c in kv.Value)per[c]=(per.ContainsKey(c)?Convert.ToInt64(per[c]):0L)+1;}}
+    return new Dictionary<string,object>{{"total",(long)map.Count},{"singleCompany",single},{"multiCompany",multi},{"shared",shared},{"byCompany",per}};
+   };
+   res["catalogContracts"]=sum(own2.Contract);res["catalogCustoms"]=sum(own2.Decl);
+   res["catalogParsed"]=blob!=null||cat.Count==0;
+   return res;
+  }
+ }
  /* Quy trình xác minh có kiểm soát: báo cáo bản ghi chưa xác định / mâu thuẫn và gán owner thủ công (chỉ tài khoản toàn quyền, có step-up, ghi nhật ký). */
  public Dictionary<string,object> OwnershipReport(List<string> allowed=null){
   lock(gate){
