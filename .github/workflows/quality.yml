@@ -619,6 +619,15 @@ jobs:
               Start-Sleep -Seconds 2
             }
           } finally { Remove-Item Env:HAK_NATIVE_TEST_FIXTURE -ErrorAction SilentlyContinue; Remove-Item Env:HAK_TEST_LICENSE_PUBKEY -ErrorAction SilentlyContinue; Remove-Item -Recurse -Force $fx -ErrorAction SilentlyContinue }
+      - name: Kiểm cú pháp bộ kịch bản Windows 11
+        shell: pwsh
+        run: |
+          foreach ($f in Get-ChildItem tools/win11-kit/*.ps1) {
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$errors) | Out-Null
+            if ($errors) { $errors | ForEach-Object { $_.ToString() }; throw "Lỗi cú pháp trong $($f.Name)" }
+            "Cú pháp đạt: $($f.Name)"
+          }
       - name: Chuyển tài khoản qua giao diện, nâng cấp từ 2.27.1 (HAKDocs.exe thật, Edge)
         shell: pwsh
         env:
