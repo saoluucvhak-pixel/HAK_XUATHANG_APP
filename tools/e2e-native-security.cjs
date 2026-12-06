@@ -174,7 +174,10 @@ async function main() {
   );
   const wins = racers.map((r, i) => (r.status === 200 ? i : -1)).filter((i) => i >= 0);
   assert.equal(wins.length, 1, 'L10: đúng một ghi đồng thời thành công, thực tế ' + racers.map((r) => r.status).join(','));
-  assert.ok(racers.filter((r) => r.status !== 200).every((r) => r.status === 409), 'L10: các ghi còn lại bị 409');
+  assert.ok(
+    racers.filter((r) => r.status !== 200).every((r) => r.status === 409),
+    'L10: các ghi còn lại bị 409'
+  );
   assert.deepEqual(JSON.parse((await rows('kv', { key: raceKey }, adminHak))[0].val), { w: wins[0] }, 'L10: giá trị cuối là của ghi thắng');
   console.log('ĐẠT: L10 ghi đồng thời cùng khóa: một thắng, 11 xung đột');
   await ok('L10: dọn khóa thử', tx([{ op: 'del', table: 'kv', key: raceKey }], adminHak), 200);

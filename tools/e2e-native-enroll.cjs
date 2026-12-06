@@ -90,14 +90,21 @@ async function phaseA() {
     http('/db/native/enroll', { username: 'qa_boss', password: SECRET, companies: ['qn'] }),
     http('/db/native/enroll', { username: 'qa_boss', password: SECRET, companies: ['qn'] }),
   ]);
-  assert.deepEqual(race.map((r) => r.status).sort(), [200, 409], 'L10: ghi danh đồng thời: ' + race.map((r) => r.status + ' ' + r.text).join(' | '));
+  assert.deepEqual(
+    race.map((r) => r.status).sort(),
+    [200, 409],
+    'L10: ghi danh đồng thời: ' + race.map((r) => r.status + ' ' + r.text).join(' | ')
+  );
   const done = race.find((r) => r.status === 200);
   console.log('ĐẠT: L10 ghi danh đồng thời: một thành công, một 409');
   assert.equal(done.json.accounts, 4);
   await ok('L9: phiên cũ không còn đọc được dữ liệu sau ghi danh', http('/db/query', { table: 'archive_records' }, preLegacy), 401);
   await ok('L9: phiên cũ không còn ghi được sau ghi danh', http('/db/tx', kvPut('hak.zzz.l9', 1), preLegacy), 401);
   const loginRace = await Promise.all(Array.from({ length: 8 }, () => login('qa_boss', SECRET)));
-  assert.ok(loginRace.every((r) => r.status === 200), 'L10: đăng nhập đồng thời đều thành công');
+  assert.ok(
+    loginRace.every((r) => r.status === 200),
+    'L10: đăng nhập đồng thời đều thành công'
+  );
   assert.equal(new Set(loginRace.map((r) => r.json.session)).size, 8, 'L10: mỗi lần đăng nhập một phiên riêng');
   console.log('ĐẠT: L10 đăng nhập đồng thời (8 phiên khác nhau)');
   await ok('Chuyển lần hai không tạo trùng', http('/db/native/enroll', { username: 'qa_boss', password: SECRET }), 409);

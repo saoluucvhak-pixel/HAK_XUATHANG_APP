@@ -99,7 +99,7 @@ class HAKDocs {
   }
  }
  /* ===== SQLite (HAKDB): cùng hợp đồng với tools/hakdb/server.cjs. Tệp dữ liệu nằm NGOÀI thư mục cài. ===== */
- class DbSession{public List<string> Scope;public string User;public DateTime Exp;public bool Bootstrap;public string Role;public bool Full;}
+ class DbSession{public List<string> Scope;public string User;public DateTime Exp;public bool Bootstrap;public string Role;public bool Full;public List<string> Companies;}
  static readonly Dictionary<string,DbSession> DbSessions=new Dictionary<string,DbSession>();
  // Pre-login (bootstrap) sessions may use only the few kv keys the sign-in gate needs. Credentials are never writable here.
  static readonly string[] BootstrapPrefixes=new[]{"hak.auth.","hak.license","hak.config.v1","hak.scope.","hak.design.","hak.theme","hak.workingYear","hak.backup.","hak.install","hak.expiry."};
@@ -1202,6 +1202,9 @@ class HAKDocs {
    using(var kdf=new Rfc2898DeriveBytes(secret,Encoding.UTF8.GetBytes(salt),210000,HashAlgorithmName.SHA256))hash=PasswordHex(kdf.GetBytes(32));
    Func<string,string,string[],NativeAccount> make=(name,role,companies)=>new NativeAccount{Id="fx-"+name,Username=name,Role=role,Salt=salt,Hash=hash,Alg="p2",Iter=210000,Companies=new List<string>(companies)};
    var users=new List<NativeAccount>{make("qa_install","admin",new[]{"hak","dh"}),make("qa_admin","admin",new[]{"hak","dh"}),make("qa_viewer","view",new[]{"hak"}),make("qa_entry","entry",new[]{"dh"})};
+   if(Environment.GetEnvironmentVariable("HAK_FIXTURE_COMPANIES3")=="1"){ /* kiểm thử đa công ty: ba công ty, quản trị chính và quản trị phụ cả ba, người nhập liệu mỗi công ty */
+    users=new List<NativeAccount>{make("qa_install","admin",new[]{"hak","dh","qn"}),make("qa_admin","admin",new[]{"hak","dh","qn"}),make("qa_a","entry",new[]{"hak"}),make("qa_b","entry",new[]{"dh"}),make("qa_c","entry",new[]{"qn"}),make("qa_viewer","view",new[]{"hak"})};
+   }
    var file=Path.Combine(full,"native-credentials.bin");
    CreateCredentialStore(file,new CredentialSnapshot{Version=1,PrimaryId="fx-qa_install",Users=users});
    new PersistentLoginThrottle(file+".lockout").Enroll();
@@ -1390,10 +1393,11 @@ class HAKDocs {
       if(ses.Scope!=null&&!ses.Full)throw new HakDbException("scope","Chỉ tài khoản toàn quyền được xem hoặc gán chủ sở hữu dữ liệu");
       var oact=Get(data,"action","") as string;
       if(ses.Role==null)throw new HakDbException("scope","Chỉ tài khoản native đã xác thực mới được xem hoặc gán chủ sở hữu dữ liệu");
-      if(oact=="assign"&&(ses.Scope==null||ses.Scope.Count==0))throw new HakDbException("scope","Gán chủ sở hữu cần phạm vi công ty được cấp phép của tài khoản");
-      if(oact=="report")resp=db.OwnershipReport(ses.Scope);
+      var ownAllowed=ses.Scope!=null?ses.Scope:ses.Companies; /* chưa có giấy phép nào: dùng danh sách công ty của tài khoản */
+      if(oact=="assign"&&(ownAllowed==null||ownAllowed.Count==0))throw new HakDbException("scope","Gán chủ sở hữu cần phạm vi công ty của tài khoản");
+      if(oact=="report")resp=db.OwnershipReport(ownAllowed);
       else if(oact=="rollback"){if(!NativeStepOk(ses,data,ref code,ref resp)){}else{db.OwnershipRollback();SecLog("ownership-rollback",path,200,"ok");resp=new Dictionary<string,object>{{"rolledBack",true}};}}
-      else if(oact=="assign"){if(!NativeStepOk(ses,data,ref code,ref resp)){}else{resp=db.OwnershipAssign(Get(data,"entity","") as string,Get(data,"id","") as string,Get(data,"company","") as string,ses.User,Get(data,"reason","") as string,ses.Scope);SecLog("ownership-assign",path,200,"ok");}}
+      else if(oact=="assign"){if(!NativeStepOk(ses,data,ref code,ref resp)){}else{resp=db.OwnershipAssign(Get(data,"entity","") as string,Get(data,"id","") as string,Get(data,"company","") as string,ses.User,Get(data,"reason","") as string,ownAllowed);SecLog("ownership-assign",path,200,"ok");}}
       else throw new HakDbException("bad-request","Hành động không hỗ trợ");
      }
      else if(path=="/db/backup"){if(ses.Scope!=null&&!ses.Full)throw new HakDbException("scope","Chỉ tài khoản toàn quyền mới sao lưu toàn bộ cơ sở dữ liệu");var bdir=Get(data,"dir",null) as string;resp=String.IsNullOrEmpty(bdir)?db.Backup(Path.Combine(DataDir,"backups",SafeBackupName((string)Get(data,"name","")))):BackupToDir(db,data,bdir);}
@@ -2104,7 +2108,7 @@ class HAKDocs {
    List<string> readScope=context.ReadScope(true);
    if(licensed!=null)readScope=readScope.Where(c=>licensed.Contains(c)).ToList();
    List<string> scope=write?new List<string>{context.Active}:account.Primary?licensed:readScope;
-   return new DbSession{Scope=scope,Full=account.Primary,User=account.Username,Role=account.Role,Exp=DateTime.UtcNow.AddMinutes(1)};
+   return new DbSession{Scope=scope,Full=account.Primary,User=account.Username,Role=account.Role,Companies=account.Companies==null?null:new List<string>(account.Companies),Exp=DateTime.UtcNow.AddMinutes(1)};
   }
   // Data access of a native session. Ownership comes only from the session's trusted context.
   internal object Owned(string kind,string token,Dictionary<string,object> data,Func<HakDb> openDb,out int code){

@@ -438,7 +438,8 @@ class HakDb : IDisposable {
   Action<Dictionary<string,HashSet<string>>,Dictionary<string,HashSet<string>>> fin=(oMap,fMap)=>{
    foreach(var kv in oMap){HashSet<string> fs;fMap.TryGetValue(kv.Key,out fs);
     if(!CatVisible(kv.Value,scope)){if(fs==null||!kv.Value.SetEquals(fs))throw new HakDbException("scope","Không được đổi quan hệ công ty làm thay đổi chủ sở hữu dữ liệu ngoài phạm vi").With("table","kv");}
-    else if(fs!=null&&!CatVisible(fs,scope))throw new HakDbException("scope","Không được chuyển dữ liệu sang công ty ngoài phạm vi").With("table","kv");}
+    else if(fs!=null&&!CatVisible(fs,scope))throw new HakDbException("scope","Không được chuyển dữ liệu sang công ty ngoài phạm vi").With("table","kv");
+    else if(fs!=null&&kv.Value.Count>0&&fs.Count==0)throw new HakDbException("scope","Không được xóa hoặc bỏ liên kết khách hàng làm hợp đồng/tờ khai của công ty thành dữ liệu dùng chung").With("table","kv");}
   };
   fin(oo.Contract,fo.Contract);fin(oo.Decl,fo.Decl);
   return readd?CatJson.Serialize(nb):newVal;
