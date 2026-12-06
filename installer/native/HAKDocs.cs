@@ -1335,7 +1335,8 @@ class HAKDocs {
      else if(path=="/db/ownership"){
       if(ses.Scope!=null&&!ses.Full)throw new HakDbException("scope","Chỉ tài khoản toàn quyền được xem hoặc gán chủ sở hữu dữ liệu");
       var oact=Get(data,"action","") as string;
-      if(ses.Role==null||ses.Scope==null||ses.Scope.Count==0)throw new HakDbException("scope","Chỉ tài khoản native đã xác thực và có phạm vi công ty mới được xem hoặc gán chủ sở hữu dữ liệu");
+      if(ses.Role==null)throw new HakDbException("scope","Chỉ tài khoản native đã xác thực mới được xem hoặc gán chủ sở hữu dữ liệu");
+      if(oact=="assign"&&(ses.Scope==null||ses.Scope.Count==0))throw new HakDbException("scope","Gán chủ sở hữu cần phạm vi công ty được cấp phép của tài khoản");
       if(oact=="report")resp=db.OwnershipReport(ses.Scope);
       else if(oact=="rollback"){if(!NativeStepOk(ses,data,ref code,ref resp)){}else{db.OwnershipRollback();SecLog("ownership-rollback",path,200,"ok");resp=new Dictionary<string,object>{{"rolledBack",true}};}}
       else if(oact=="assign"){if(!NativeStepOk(ses,data,ref code,ref resp)){}else{resp=db.OwnershipAssign(Get(data,"entity","") as string,Get(data,"id","") as string,Get(data,"company","") as string,ses.User,Get(data,"reason","") as string,ses.Scope);SecLog("ownership-assign",path,200,"ok");}}
