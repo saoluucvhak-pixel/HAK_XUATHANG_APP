@@ -1293,177 +1293,221 @@
       "id": "RC-03",
       "title": "Sai chữ ký",
       "expected": "Từ chối",
-      "status": "NOT_RUN",
-      "evidence": [],
-      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/hakr1-ref.test.cjs"
+      ],
+      "note": "KCS độc lập: có test chạy được (hakr1-ref.test.cjs hakr1-ref.test.cjs:54, CI xanh trên 14b560b) nhưng khóa/bản QA là mô phỏng, HAKR1 production TẮT, đặc tả Recovery chưa duyệt — chưa thể PASS."
     },
     {
       "id": "RC-04",
       "title": "Sai khóa ghim",
       "expected": "Từ chối",
-      "status": "NOT_RUN",
-      "evidence": [],
-      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/hakr1-ref.test.cjs"
+      ],
+      "note": "KCS độc lập: có test chạy được (hakr1-ref.test.cjs hakr1-ref.test.cjs:54, CI xanh trên 14b560b) nhưng khóa/bản QA là mô phỏng, HAKR1 production TẮT, đặc tả Recovery chưa duyệt — chưa thể PASS."
     },
     {
       "id": "RC-05",
       "title": "Sai signature domain",
       "expected": "Từ chối",
-      "status": "NOT_RUN",
-      "evidence": [],
-      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/hakr1-ref.test.cjs"
+      ],
+      "note": "KCS độc lập: có test chạy được (hakr1-ref.test.cjs hakr1-ref.test.cjs:54, CI xanh trên 14b560b) nhưng khóa/bản QA là mô phỏng, HAKR1 production TẮT, đặc tả Recovery chưa duyệt — chưa thể PASS."
     },
     {
       "id": "RC-06",
       "title": "Sửa purpose",
       "expected": "Từ chối",
-      "status": "NOT_RUN",
-      "evidence": [],
-      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/hakr1-ref.test.cjs"
+      ],
+      "note": "KCS độc lập: có test chạy được (hakr1-ref.test.cjs :75, CI xanh trên 14b560b) nhưng khóa/bản QA là mô phỏng, HAKR1 production TẮT, đặc tả Recovery chưa duyệt — chưa thể PASS."
     },
     {
       "id": "RC-07",
       "title": "Sửa scope",
       "expected": "Từ chối",
-      "status": "NOT_RUN",
-      "evidence": [],
-      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/hakr1-ref.test.cjs"
+      ],
+      "note": "KCS độc lập: có test chạy được (hakr1-ref.test.cjs :75, CI xanh trên 14b560b) nhưng khóa/bản QA là mô phỏng, HAKR1 production TẮT, đặc tả Recovery chưa duyệt — chưa thể PASS."
     },
     {
       "id": "RC-08",
       "title": "Sửa request ID",
       "expected": "Từ chối",
-      "status": "NOT_RUN",
-      "evidence": [],
-      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/hakr1-ref.test.cjs"
+      ],
+      "note": "KCS độc lập: có test chạy được (hakr1-ref.test.cjs :75, CI xanh trên 14b560b) nhưng khóa/bản QA là mô phỏng, HAKR1 production TẮT, đặc tả Recovery chưa duyệt — chưa thể PASS."
     },
     {
       "id": "RC-09",
       "title": "Encoding không hợp lệ",
       "expected": "Từ chối",
-      "status": "NOT_RUN",
-      "evidence": [],
-      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/hakr1-ref.test.cjs"
+      ],
+      "note": "KCS độc lập: có test chạy được (hakr1-ref.test.cjs :199, CI xanh trên 14b560b) nhưng khóa/bản QA là mô phỏng, HAKR1 production TẮT, đặc tả Recovery chưa duyệt — chưa thể PASS."
     },
     {
       "id": "RC-10",
       "title": "Payload vượt giới hạn",
       "expected": "Từ chối",
-      "status": "NOT_RUN",
-      "evidence": [],
-      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/hakr1-ref.test.cjs"
+      ],
+      "note": "KCS độc lập: có test chạy được (hakr1-ref.test.cjs :199, CI xanh trên 14b560b) nhưng khóa/bản QA là mô phỏng, HAKR1 production TẮT, đặc tả Recovery chưa duyệt — chưa thể PASS."
     },
     {
       "id": "RC-11",
       "title": "Sai Product ID",
       "expected": "Từ chối",
-      "status": "NOT_RUN",
-      "evidence": [],
-      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/hakr1-ref.test.cjs"
+      ],
+      "note": "KCS độc lập: có test chạy được (hakr1-ref.test.cjs :96, CI xanh trên 14b560b) nhưng khóa/bản QA là mô phỏng, HAKR1 production TẮT, đặc tả Recovery chưa duyệt — chưa thể PASS."
     },
     {
       "id": "RC-12",
       "title": "Sai Machine binding",
       "expected": "Từ chối",
-      "status": "NOT_RUN",
-      "evidence": [],
-      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/hakr1-ref.test.cjs"
+      ],
+      "note": "KCS độc lập: có test chạy được (hakr1-ref.test.cjs :96, CI xanh trên 14b560b) nhưng khóa/bản QA là mô phỏng, HAKR1 production TẮT, đặc tả Recovery chưa duyệt — chưa thể PASS."
     },
     {
       "id": "RC-13",
       "title": "Sai Installation ID",
       "expected": "Từ chối",
-      "status": "NOT_RUN",
-      "evidence": [],
-      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/hakr1-ref.test.cjs"
+      ],
+      "note": "KCS độc lập: có test chạy được (hakr1-ref.test.cjs :96, CI xanh trên 14b560b) nhưng khóa/bản QA là mô phỏng, HAKR1 production TẮT, đặc tả Recovery chưa duyệt — chưa thể PASS."
     },
     {
       "id": "RC-14",
       "title": "Sai Company ID",
       "expected": "Từ chối",
-      "status": "NOT_RUN",
-      "evidence": [],
-      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/hakr1-ref.test.cjs"
+      ],
+      "note": "KCS độc lập: có test chạy được (hakr1-ref.test.cjs :96, CI xanh trên 14b560b) nhưng khóa/bản QA là mô phỏng, HAKR1 production TẮT, đặc tả Recovery chưa duyệt — chưa thể PASS."
     },
     {
       "id": "RC-15",
       "title": "Sai MST",
       "expected": "Từ chối",
-      "status": "NOT_RUN",
-      "evidence": [],
-      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/hakr1-ref.test.cjs"
+      ],
+      "note": "KCS độc lập: có test chạy được (hakr1-ref.test.cjs :96, CI xanh trên 14b560b) nhưng khóa/bản QA là mô phỏng, HAKR1 production TẮT, đặc tả Recovery chưa duyệt — chưa thể PASS."
     },
     {
       "id": "RC-16",
       "title": "Sai Account ID",
       "expected": "Từ chối",
-      "status": "NOT_RUN",
-      "evidence": [],
-      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/hakr1-ref.test.cjs"
+      ],
+      "note": "KCS độc lập: có test chạy được (hakr1-ref.test.cjs :96, CI xanh trên 14b560b) nhưng khóa/bản QA là mô phỏng, HAKR1 production TẮT, đặc tả Recovery chưa duyệt — chưa thể PASS."
     },
     {
       "id": "RC-17",
       "title": "COMPANY_ADMIN dùng cho INSTALL_ADMIN",
       "expected": "Từ chối",
-      "status": "NOT_RUN",
-      "evidence": [],
-      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/hakr1-ref.test.cjs"
+      ],
+      "note": "KCS độc lập: có test chạy được (hakr1-ref.test.cjs :96, CI xanh trên 14b560b) nhưng khóa/bản QA là mô phỏng, HAKR1 production TẮT, đặc tả Recovery chưa duyệt — chưa thể PASS."
     },
     {
       "id": "RC-18",
       "title": "INSTALL_ADMIN dùng cho COMPANY_ADMIN",
       "expected": "Từ chối",
-      "status": "NOT_RUN",
-      "evidence": [],
-      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/hakr1-ref.test.cjs"
+      ],
+      "note": "KCS độc lập: có test chạy được (hakr1-ref.test.cjs :96, CI xanh trên 14b560b) nhưng khóa/bản QA là mô phỏng, HAKR1 production TẮT, đặc tả Recovery chưa duyệt — chưa thể PASS."
     },
     {
       "id": "RC-19",
       "title": "Response app A dùng cho app B",
       "expected": "Từ chối",
-      "status": "NOT_RUN",
-      "evidence": [],
-      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/hakr1-ref.test.cjs"
+      ],
+      "note": "KCS độc lập: có test chạy được (hakr1-ref.test.cjs :96, CI xanh trên 14b560b) nhưng khóa/bản QA là mô phỏng, HAKR1 production TẮT, đặc tả Recovery chưa duyệt — chưa thể PASS."
     },
     {
       "id": "RC-20",
       "title": "HAKA4 thông thường dùng để reset",
       "expected": "Từ chối",
-      "status": "NOT_RUN",
-      "evidence": [],
-      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/hakr1-ref.test.cjs"
+      ],
+      "note": "KCS độc lập: có test chạy được (hakr1-ref.test.cjs :84, CI xanh trên 14b560b) nhưng khóa/bản QA là mô phỏng, HAKR1 production TẮT, đặc tả Recovery chưa duyệt — chưa thể PASS."
     },
     {
       "id": "RC-21",
       "title": "Request hết hạn",
       "expected": "Từ chối",
-      "status": "NOT_RUN",
-      "evidence": [],
-      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/hakr1-ref.test.cjs"
+      ],
+      "note": "KCS độc lập: có test chạy được (hakr1-ref.test.cjs :155, CI xanh trên 14b560b) nhưng khóa/bản QA là mô phỏng, HAKR1 production TẮT, đặc tả Recovery chưa duyệt — chưa thể PASS."
     },
     {
       "id": "RC-22",
       "title": "Response hết hạn",
       "expected": "Từ chối",
-      "status": "NOT_RUN",
-      "evidence": [],
-      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/hakr1-ref.test.cjs"
+      ],
+      "note": "KCS độc lập: có test chạy được (hakr1-ref.test.cjs :155, CI xanh trên 14b560b) nhưng khóa/bản QA là mô phỏng, HAKR1 production TẮT, đặc tả Recovery chưa duyệt — chưa thể PASS."
     },
     {
       "id": "RC-23",
       "title": "Response phát lại",
       "expected": "Từ chối",
-      "status": "NOT_RUN",
-      "evidence": [],
-      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/hakr1-ref.test.cjs"
+      ],
+      "note": "KCS độc lập: có test chạy được (hakr1-ref.test.cjs :184, CI xanh trên 14b560b) nhưng khóa/bản QA là mô phỏng, HAKR1 production TẮT, đặc tả Recovery chưa duyệt — chưa thể PASS."
     },
     {
       "id": "RC-24",
       "title": "Request cũ sau khi tạo request mới",
       "expected": "Từ chối",
-      "status": "NOT_RUN",
-      "evidence": [],
-      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/hakr1-ref.test.cjs"
+      ],
+      "note": "KCS độc lập: có test chạy được (hakr1-ref.test.cjs :132 (+e2e-recovery.cjs:235-240), CI xanh trên 14b560b) nhưng khóa/bản QA là mô phỏng, HAKR1 production TẮT, đặc tả Recovery chưa duyệt — chưa thể PASS."
     },
     {
       "id": "RC-25",
@@ -1477,9 +1521,11 @@
       "id": "RC-26",
       "title": "Lùi đồng hồ",
       "expected": "Xử lý theo clock policy",
-      "status": "NOT_RUN",
-      "evidence": [],
-      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/hakr1-ref.test.cjs"
+      ],
+      "note": "KCS độc lập: có test chạy được (hakr1-ref.test.cjs :155, CI xanh trên 14b560b) nhưng khóa/bản QA là mô phỏng, HAKR1 production TẮT, đặc tả Recovery chưa duyệt — chưa thể PASS."
     },
     {
       "id": "RC-27",
@@ -1517,33 +1563,41 @@
       "id": "RC-31",
       "title": "Reset admin hợp lệ",
       "expected": "Mật khẩu mới hoạt động",
-      "status": "NOT_RUN",
-      "evidence": [],
-      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+      "status": "PARTIAL",
+      "evidence": [
+        "tools/e2e-recovery.cjs"
+      ],
+      "note": "KCS độc lập: có test chạy được (e2e-recovery.cjs :196-209, CI xanh trên 14b560b) nhưng khóa/bản QA là mô phỏng, HAKR1 production TẮT, đặc tả Recovery chưa duyệt — chưa thể PASS."
     },
     {
       "id": "RC-32",
       "title": "Mật khẩu cũ sau reset",
       "expected": "Không còn hoạt động",
-      "status": "NOT_RUN",
-      "evidence": [],
-      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+      "status": "PARTIAL",
+      "evidence": [
+        "tools/e2e-recovery.cjs"
+      ],
+      "note": "KCS độc lập: có test chạy được (e2e-recovery.cjs :196-209, CI xanh trên 14b560b) nhưng khóa/bản QA là mô phỏng, HAKR1 production TẮT, đặc tả Recovery chưa duyệt — chưa thể PASS."
     },
     {
       "id": "RC-33",
       "title": "Mật khẩu mới không hợp lệ",
       "expected": "Không commit",
-      "status": "NOT_RUN",
-      "evidence": [],
-      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+      "status": "PARTIAL",
+      "evidence": [
+        "tools/e2e-recovery.cjs"
+      ],
+      "note": "KCS độc lập: có test chạy được (e2e-recovery.cjs :170-174, CI xanh trên 14b560b) nhưng khóa/bản QA là mô phỏng, HAKR1 production TẮT, đặc tả Recovery chưa duyệt — chưa thể PASS."
     },
     {
       "id": "RC-34",
       "title": "Xác nhận mật khẩu không khớp",
       "expected": "Không commit",
-      "status": "NOT_RUN",
-      "evidence": [],
-      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+      "status": "PARTIAL",
+      "evidence": [
+        "tools/e2e-recovery.cjs"
+      ],
+      "note": "KCS độc lập: có test chạy được (e2e-recovery.cjs :170-174, CI xanh trên 14b560b) nhưng khóa/bản QA là mô phỏng, HAKR1 production TẮT, đặc tả Recovery chưa duyệt — chưa thể PASS."
     },
     {
       "id": "RC-35",
@@ -1621,33 +1675,41 @@
       "id": "RC-44",
       "title": "Reset khi license hết hạn",
       "expected": "Không gia hạn hoặc bypass",
-      "status": "NOT_RUN",
-      "evidence": [],
-      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+      "status": "PARTIAL",
+      "evidence": [
+        "tools/e2e-recovery.cjs"
+      ],
+      "note": "KCS độc lập: có test chạy được (e2e-recovery.cjs :258-296, CI xanh trên 14b560b) nhưng khóa/bản QA là mô phỏng, HAKR1 production TẮT, đặc tả Recovery chưa duyệt — chưa thể PASS."
     },
     {
       "id": "RC-45",
       "title": "Reset khi lockout",
       "expected": "Chỉ xóa lockout đích sau commit",
-      "status": "NOT_RUN",
-      "evidence": [],
-      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+      "status": "PARTIAL",
+      "evidence": [
+        "tools/e2e-recovery.cjs"
+      ],
+      "note": "KCS độc lập: có test chạy được (e2e-recovery.cjs :258-296, CI xanh trên 14b560b) nhưng khóa/bản QA là mô phỏng, HAKR1 production TẮT, đặc tả Recovery chưa duyệt — chưa thể PASS."
     },
     {
       "id": "RC-46",
       "title": "Reset thành công",
       "expected": "Thu hồi phiên cũ của tài khoản đích",
-      "status": "NOT_RUN",
-      "evidence": [],
-      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+      "status": "PARTIAL",
+      "evidence": [
+        "tools/e2e-recovery.cjs"
+      ],
+      "note": "KCS độc lập: có test chạy được (e2e-recovery.cjs :196-209, CI xanh trên 14b560b) nhưng khóa/bản QA là mô phỏng, HAKR1 production TẮT, đặc tả Recovery chưa duyệt — chưa thể PASS."
     },
     {
       "id": "RC-47",
       "title": "Reset Install Admin",
       "expected": "Không mở nghiệp vụ công ty",
-      "status": "NOT_RUN",
-      "evidence": [],
-      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+      "status": "PARTIAL",
+      "evidence": [
+        "tools/e2e-recovery.cjs"
+      ],
+      "note": "KCS độc lập: có test chạy được (e2e-recovery.cjs :244-250, CI xanh trên 14b560b) nhưng khóa/bản QA là mô phỏng, HAKR1 production TẮT, đặc tả Recovery chưa duyệt — chưa thể PASS."
     },
     {
       "id": "RC-48",
@@ -1661,9 +1723,11 @@
       "id": "RC-49",
       "title": "So sánh license trước/sau",
       "expected": "Không thay đổi",
-      "status": "NOT_RUN",
-      "evidence": [],
-      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+      "status": "PARTIAL",
+      "evidence": [
+        "tools/e2e-recovery.cjs"
+      ],
+      "note": "KCS độc lập: có test chạy được (e2e-recovery.cjs :202, CI xanh trên 14b560b) nhưng khóa/bản QA là mô phỏng, HAKR1 production TẮT, đặc tả Recovery chưa duyệt — chưa thể PASS."
     },
     {
       "id": "RC-50",
