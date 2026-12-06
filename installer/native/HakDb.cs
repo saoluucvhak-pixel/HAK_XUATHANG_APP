@@ -235,7 +235,7 @@ class HakDb : IDisposable {
    var byBatch=new Dictionary<string,HashSet<string>>();
    foreach(var r in Rows("SELECT company_id,doc FROM issued",new List<object>())){
     var cid=r["company_id"] as string;if(String.IsNullOrWhiteSpace(cid))continue;
-    var d=D(ser.DeserializeObject((string)r["doc"]));if(d==null)continue;
+    Dictionary<string,object> d=null;try{d=D(ser.DeserializeObject((string)r["doc"]));}catch(Exception){}if(d==null)continue; /* doc hỏng: bỏ qua, không chặn backfill */
     object b,ty;if(!d.TryGetValue("batch",out b)||b==null)continue;d.TryGetValue("type",out ty);
     var key=Convert.ToString(ty)+"|"+Convert.ToString(b);
     HashSet<string> set;if(!byBatch.TryGetValue(key,out set))byBatch[key]=set=new HashSet<string>();set.Add(cid);
@@ -259,7 +259,7 @@ class HakDb : IDisposable {
    foreach(var tb in new[]{"contracts","contract_details","contract_addenda","customs_decls","customs_supplements","customs_payments"}){
     foreach(var r in Rows("SELECT doc,"+ContractOwnerExpr(tb)+" AS owner FROM "+tb,new List<object>())){
      var owner=r["owner"] as string;if(String.IsNullOrEmpty(owner))continue;
-     var ids=new HashSet<string>();collect(ser.DeserializeObject((string)r["doc"]),ids);
+     var ids=new HashSet<string>();try{collect(ser.DeserializeObject((string)r["doc"]),ids);}catch(Exception){continue;}
      foreach(var i in ids){HashSet<string> set;if(!byAtt.TryGetValue(i,out set))byAtt[i]=set=new HashSet<string>();set.Add(owner);}
     }
    }
