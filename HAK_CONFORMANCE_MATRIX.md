@@ -4,13 +4,13 @@ Sinh tự động từ `HAK_CONFORMANCE_MATRIX.json` bằng `node tools/gen-conf
 
 ## Tóm tắt
 
-- TC-01–TC-72 — PASS: 24 · PARTIAL: 40 · DEFERRED: 7 · N/A: 1
-- LC-01–LC-48 — PASS: 23 · PARTIAL: 8 · IMPLEMENTED: 6 · DEFERRED: 2 · NOT_STARTED: 9
+- TC-01–TC-72 — PASS: 17 · PARTIAL: 47 · DEFERRED: 7 · N/A: 1
+- LC-01–LC-48 — PASS: 17 · PARTIAL: 14 · IMPLEMENTED: 6 · DEFERRED: 2 · NOT_STARTED: 9
 - XH-01–XH-15 — PARTIAL: 13 · NOT_RUN: 2
 - RC-01–RC-60 (draft) — NOT_RUN: 60
-- Tất cả — PASS: 47 · PARTIAL: 61 · IMPLEMENTED: 6 · DEFERRED: 9 · NOT_STARTED: 9 · NOT_RUN: 62 · N/A: 1
+- Tất cả — PASS: 34 · PARTIAL: 74 · IMPLEMENTED: 6 · DEFERRED: 9 · NOT_STARTED: 9 · NOT_RUN: 62 · N/A: 1
 
-Trạng thái: PASS: 47 · PARTIAL: 61 (tổng cộng 195 mã)
+Trạng thái: PASS: 34 · PARTIAL: 74 (tổng cộng 195 mã)
 
 **DEFERRED** = ngoại lệ đã được chủ dự án phê duyệt (B1: một kho) hoặc P2 chưa được duyệt. **NOT_STARTED** = chưa làm, kể cả phạm vi License Center (công cụ cấp phép đầy đủ) chưa được giao.
 
@@ -25,16 +25,16 @@ Trạng thái: PASS: 47 · PARTIAL: 61 (tổng cộng 195 mã)
 | TC-05 | Lùi clock A rồi mở B; migration clock | PARTIAL | `tests/license-clock.test.cjs` | Mốc đồng hồ không hạ; chưa có clock toàn app tách riêng và quy trình mất mốc |
 | TC-06 | Gia hạn khác MST/product: từ chối trước khi ghi | PASS | `tools/e2e-license-company.cjs`, `tools/e2e-license-multi.cjs` | Đã kiểm lại e2e-license-multi sau sửa 4b9c069. CI run 46877429430 và 46879249791 đạt; chờ xác nhận đúng SHA cuối. |
 | TC-07 | Hủy/lỗi gia hạn: giữ license và dữ liệu cũ | PASS | `tests/license-journal.test.cjs`, `tools/e2e-license-crash.cjs` |  |
-| TC-08 | Update/repair thông thường: giữ ID/license | PASS | `installer/test-setup.ps1`, `.github/workflows/build-setup.yml`, `tools/e2e-license-company.cjs` | Cài đè và nâng cấp trên runner Windows (workflow_dispatch run 46595313070) |
+| TC-08 | Update/repair thông thường: giữ ID/license | PARTIAL | `installer/test-setup.ps1`, `.github/workflows/build-setup.yml`, `tools/e2e-license-company.cjs` | KCS: test-setup.ps1 kiểm DB identity nhưng không assert giấy phép; ca nâng cấp tự SKIP nếu thiếu bản trước (hạ từ PASS sau KCS độc lập) |
 | TC-09 | IPC/native gọi thẳng bằng entry/view: default deny và audit | PARTIAL | `tools/e2e-roles.cjs`, `tests/hakdb-server.test.cjs`, `tools/e2e-native-login.cjs`, `tools/e2e-native-flows.cjs`, `tools/e2e-native-enroll.cjs` | Ứng dụng: default deny + audit. HAKDocs: bắt buộc token, Origin, phiên và phạm vi công ty. V2.28.0 (PR #95), HAKDocs.exe thật trên Windows CI: phiên khởi động chỉ đọc khóa tối thiểu; phiên native kiểm vai trò (người chỉ xem/nhập liệu không ghi được hồ sơ tài khoản, người chỉ xem không ghi nghiệp vụ). Chưa có nhật ký kiểm toán cho các từ chối này nên giữ PARTIAL |
-| TC-10 | Disable/xóa/hạ quyền admin cuối: LAST_ADMIN_PROTECTED | PASS | `tests/permissions.test.cjs`, `tests/auth-schema-roles.test.cjs`, `tools/e2e-roles.cjs` | Lớp ứng dụng |
+| TC-10 | Disable/xóa/hạ quyền admin cuối: LAST_ADMIN_PROTECTED | PARTIAL | `tests/permissions.test.cjs`, `tests/auth-schema-roles.test.cjs`, `tools/e2e-roles.cjs` | KCS: mã LAST_ADMIN_PROTECTED chỉ kiểm ở hàm thuần; đường E2E bị chặn bởi thông báo khác trước đó (hạ từ PASS sau KCS độc lập) |
 | TC-11 | Restore khác MST: từ chối, DB không đổi | PARTIAL | `tools/e2e-license-multi.cjs` | Máy có giấy phép từ chối khôi phục thiếu MST đã cấp phép; chưa có databaseId/binding DB |
 | TC-12 | Restore khác product: từ chối, DB không đổi | PARTIAL | `tests/backup-integrity.test.cjs` | Gói sao lưu mang thẻ ứng dụng; chưa có test riêng cho khác product |
 | TC-13 | Crash từng pha migration: resume/rollback nhất quán | PARTIAL | `tests/migrate.test.cjs`, `tests/restore-resume.test.cjs` | Di trú IDB→SQLite và khôi phục có resume; chưa crash tiến trình thật từng pha |
 | TC-14 | Crash từng pha renewal: không mở trạng thái nửa commit | PASS | `tests/license-journal.test.cjs`, `tools/e2e-license-crash.cjs` | Crash injection trên trình duyệt thật + unit từng pha |
 | TC-15 | Migration lặp lại: không trùng hồ sơ/record | PASS | `tests/migrate.test.cjs` |  |
 | TC-16 | Switch khi backup/OCR/import/sync: drain/hủy an toàn | PARTIAL | `tests/tasks.test.cjs`, `tools/e2e-switch-guard.cjs`, `tests/pending-writes.test.cjs` | Sổ tác vụ + drain trước khi đổi công ty / đăng xuất: chờ, quá hạn hỏi, Hủy không ngắt tác vụ, việc mới bị từ chối (TASK_BUSY). Chỉ theo dõi lời gọi công khai của các mô-đun đã liệt kê (backup, đồng bộ, lưu trữ, nhập, xuất); OCR / nhập cụ thể chưa đo từng loại |
-| TC-17 | Form chưa lưu: Lưu/Bỏ/Hủy đúng lựa chọn khi đổi công ty | PASS | `tests/tasks.test.cjs`, `tools/e2e-switch-guard.cjs` | Hộp thoại / biểu mẫu đang mở có chỉnh sửa: Lưu / Bỏ / Hủy đúng lựa chọn, Lưu không xong thì ở lại. Chỉ phát hiện hộp thoại (modal) và biểu mẫu đăng ký; chưa phát hiện biểu mẫu nằm ngoài hộp thoại |
+| TC-17 | Form chưa lưu: Lưu/Bỏ/Hủy đúng lựa chọn khi đổi công ty | PARTIAL | `tests/tasks.test.cjs`, `tools/e2e-switch-guard.cjs` | KCS: E2E dùng modal giả, thao tác Lưu chỉ kiểm ở unit (hạ từ PASS sau KCS độc lập) |
 | TC-18 | Rút ổ dữ liệu ngoài: khóa ghi, không tạo DB trắng | PARTIAL | `tests/pending-writes.test.cjs` | Mất kết nối SQLite chặn app, không quay về IndexedDB (docs/SQLITE_KIEN_TRUC.md); chưa test rút ổ thật |
 | TC-19 | Hết dung lượng khi backup/move/restore: giữ nguồn và backup tốt | PARTIAL | `tests/batches-atomic.test.cjs`, `tests/restore-resume.test.cjs` | Mô phỏng hết dung lượng; không có chức năng move |
 | TC-20 | Path chồng lấn giữa hồ sơ: từ chối | DEFERRED | — | Ngoại lệ B1 đã được chủ dự án phê duyệt (2026-12-01): giữ một kho, lọc theo công ty |
@@ -63,7 +63,7 @@ Trạng thái: PASS: 47 · PARTIAL: 61 (tổng cộng 195 mã)
 | TC-43 | Worker timeout khi switch: không ép thoát | PASS | `tests/tasks.test.cjs`, `tools/e2e-switch-guard.cjs` | Quá hạn: hỏi Đợi tiếp / Hủy; Hủy giữ nguyên tác vụ, không ép thoát, không báo thành công |
 | TC-44 | Quản trị bản cài không có admin hồ sơ: không truy cập nghiệp vụ | PARTIAL | `tools/e2e-roles.cjs` | Mật khẩu bản cài chỉ dùng cho thêm giấy phép; không mở dữ liệu |
 | TC-45 | Khác MST đối tác trên phiếu cân: nhập hợp lệ | PARTIAL | `tools/e2e-flow.cjs` | App không áp MST chủ lên dữ liệu đối tác; chưa có test riêng |
-| TC-46 | Backup auth/clock/license không ghi đè trạng thái bảo mật | PASS | `tests/auth-lockout.test.cjs`, `tools/e2e-login-modes.cjs`, `tests/license-clock.test.cjs` | Giấy phép, mốc đồng hồ, khóa đăng nhập không đi theo sao lưu |
+| TC-46 | Backup auth/clock/license không ghi đè trạng thái bảo mật | PARTIAL | `tests/auth-lockout.test.cjs`, `tools/e2e-login-modes.cjs`, `tests/license-clock.test.cjs` | KCS: phần giấy phép/đồng hồ/khóa đăng nhập chỉ kiểm bằng regex trên mã nguồn backup.js, chưa có test hành vi (hạ từ PASS sau KCS độc lập) |
 | TC-47 | License hết hạn giữa phiên: dừng ghi mới, đóng giao dịch an toàn | PARTIAL | `tests/license-gate.test.cjs` | Ở 8cdf219: cảnh báo theo mốc, chặn ghi mới và kiểm tra lại hạn trước khi restore. Nghiệm thu quyền tại các endpoint native còn mở. |
 | TC-48 | Fault injection registry commit, audit fail | PARTIAL | `tests/license-journal.test.cjs`, `tools/e2e-license-crash.cjs` | Fault injection giấy phép; chưa có registry; chưa test audit lỗi |
 | TC-49 | Quên mật khẩu admin hồ sơ, recovery CapPhep hợp lệ | PASS | `tools/e2e-recovery.cjs`, `tests/recovery-parity.test.cjs` | Khóa thử, cờ capability tắt mặc định |
@@ -72,8 +72,8 @@ Trạng thái: PASS: 47 · PARTIAL: 61 (tổng cộng 195 mã)
 | TC-52 | Recovery hết hạn, giả mạo, phát lại | PASS | `tools/e2e-recovery.cjs`, `tests/recovery-parity.test.cjs` |  |
 | TC-53 | Hủy hoặc crash khi đặt mật khẩu mới | PARTIAL | `tools/e2e-recovery.cjs`, `tests/recovery-parity.test.cjs` | Hủy/lỗi trước commit giữ nguyên; commit là một lần ghi CAS; chưa crash tiến trình thật |
 | TC-54 | Reset khi lockout hoặc license hết hạn | PASS | `tools/e2e-recovery.cjs` | Khôi phục được, giấy phép vẫn hết hạn và vẫn chặn ghi |
-| TC-55 | Reset thành công: phiên cũ và tài khoản khác | PASS | `tools/e2e-recovery.cjs`, `tools/e2e-roles.cjs` | stamp đổi thu hồi phiên đích; tài khoản khác không đổi |
-| TC-56 | E2E app và CapPhep chính thức | PASS | `tools/e2e-recovery-html.cjs` | Công cụ HTML cấp, app xác minh (khóa thử) |
+| TC-55 | Reset thành công: phiên cũ và tài khoản khác | PARTIAL | `tools/e2e-recovery.cjs`, `tools/e2e-roles.cjs` | KCS: e2e-recovery chỉ có 1 người dùng, chưa assert thu hồi phiên/stamp khi khôi phục (hạ từ PASS sau KCS độc lập) |
+| TC-56 | E2E app và CapPhep chính thức | PARTIAL | `tools/e2e-recovery-html.cjs` | KCS: test dùng khóa tự sinh, chưa chạy bản QA chính thức (e2e-recovery-rc2) trong CI (hạ từ PASS sau KCS độc lập) |
 | TC-57 | Đọc DB lỗi/schema lạ/MST sai trước Store/migrator | PARTIAL | `tests/migrate.test.cjs` | Dữ liệu nguồn hỏng dừng trước khi ghi; chưa có binding MST |
 | TC-58 | Crash đăng ký mới từng pha registry/license/settings | PARTIAL | `tests/license-journal.test.cjs`, `tools/e2e-license-crash.cjs` | Pha giấy phép + cấu hình công ty; không có registry |
 | TC-59 | Migration license legacy: đích tồn tại, lỗi giữa copy và commit | PARTIAL | `tools/e2e-license-multi.cjs`, `tests/license-journal.test.cjs` | Di trú active→licenses trong bộ nhớ; chưa qua journal riêng |
@@ -87,7 +87,7 @@ Trạng thái: PASS: 47 · PARTIAL: 61 (tổng cộng 195 mã)
 | TC-67 | Gia hạn/reattach: admin bản cài nhưng thiếu admin hồ sơ | PARTIAL | `tools/e2e-roles.cjs` | company.add yêu cầu vai trò Quản trị + mật khẩu bản cài; chưa có reattach |
 | TC-68 | Journal hỏng/quá giới hạn/ngoài allowlist: fail closed | PASS | `tests/license-journal.test.cjs`, `tools/e2e-license-crash.cjs` | Journal hỏng/quá 1 MB/sai phiên bản: chặn mở, giữ bằng chứng |
 | TC-69 | CI bị hủy, test timeout, thiếu artifact hoặc SHA khác | PARTIAL | `.github/workflows/quality.yml` | Chỉ gộp khi CI xanh đúng SHA (đã áp dụng ở các PR #75–#81); chưa có kiểm tra tự động bắt buộc |
-| TC-70 | Build QA và production: khóa ghim, không bypass | PASS | `tests/scan-release.test.cjs`, `tools/scan-release.cjs`, `.github/workflows/build-setup.yml` | Không có bản QA riêng; quét gói chặn bypass và khóa thử; cờ HAKR1 tắt |
+| TC-70 | Build QA và production: khóa ghim, không bypass | PARTIAL | `tests/scan-release.test.cjs`, `tools/scan-release.cjs`, `.github/workflows/build-setup.yml` | KCS: chưa có test so khóa công khai ghim; regex cờ HAKR1 neo đầu dòng nên bỏ sót biến thể (hạ từ PASS sau KCS độc lập) |
 | TC-71 | Snapshot cũ / xóa clock: không tự coi lần đầu | PARTIAL | `tests/license-clock.test.cjs` | Mốc không hạ; mất mốc vẫn được coi như lần đầu (giới hạn offline) |
 | TC-72 | Nghiệp vụ đặc thù và import/export trước/sau nâng cấp | PARTIAL | `tools/e2e-versions.cjs`, `tools/e2e-export-parity.cjs`, `tools/accept.cjs` | Hồi quy đạt; chưa so sánh số liệu bằng dữ liệu thật trước/sau nâng cấp bộ cài |
 
@@ -95,9 +95,9 @@ Trạng thái: PASS: 47 · PARTIAL: 61 (tổng cộng 195 mã)
 
 | Mã | Kiểm thử | Trạng thái | Bằng chứng | Ghi chú |
 |---|---|---|---|---|
-| LC-01 | V4 golden: HAK4/HAKA4/.haksetup tương thích verifier cũ | PASS | `tests/auth-license.test.cjs`, `tools/e2e-license-html.cjs` |  |
+| LC-01 | V4 golden: HAK4/HAKA4/.haksetup tương thích verifier cũ | PARTIAL | `tests/auth-license.test.cjs`, `tools/e2e-license-html.cjs` | KCS: chưa có fixture vàng V4 độc lập; test V4 là issuer-sim cùng repo (hạ từ PASS sau KCS độc lập) |
 | LC-02 | Sai chữ ký, encoding, key, nonce, size: từ chối | PASS | `tests/auth-license.test.cjs` |  |
-| LC-03 | Sai product/machine/request: không kích hoạt | PASS | `tests/auth-license.test.cjs` |  |
+| LC-03 | Sai product/machine/request: không kích hoạt | PARTIAL | `tests/auth-license.test.cjs` | KCS: auth-license.test.cjs chưa có ca Product sai ở grant/request (chỉ có ở lớp native) (hạ từ PASS sau KCS độc lập) |
 | LC-04 | Product ngoài danh mục: không ký | PARTIAL | `tools/e2e-recovery-html.cjs` | Công cụ chỉ nhận com.hakgroup.*; chưa có danh mục sản phẩm bật/tắt |
 | LC-05 | MST 10/13 số, giữ zero đầu, canonical | PASS | `tools/e2e-license-html.cjs` |  |
 | LC-06 | Migration v1 trùng MST khác tên | NOT_STARTED | — | Phạm vi License Center (danh mục công ty theo MST) chưa được giao nâng cấp |
@@ -110,7 +110,7 @@ Trạng thái: PASS: 47 · PARTIAL: 61 (tổng cộng 195 mã)
 | LC-13 | Đúng hạn Việt Nam; ngày sai/quá khứ bị chặn | IMPLEMENTED | `tools/HAK-CapPhep-MoiApp.html` | +07:00; chưa có test |
 | LC-14 | Gia hạn cùng MST giữ dữ liệu; khác MST bị chặn | PASS | `tools/e2e-license-company.cjs` | Phía app |
 | LC-15 | Hủy/lỗi update giữ license cũ | PASS | `tests/license-journal.test.cjs`, `tools/e2e-license-crash.cjs` | Phía app |
-| LC-16 | Upgrade thông thường theo policy giữ license | PASS | `tools/e2e-license-company.cjs` | Phía app |
+| LC-16 | Upgrade thông thường theo policy giữ license | PARTIAL | `tools/e2e-license-company.cjs` | KCS: chưa có nâng cấp thật giữ giấy phép; mới chứng minh mở lại cùng seed (hạ từ PASS sau KCS độc lập) |
 | LC-17 | Cấp lại từng hồ sơ; lỗi một không chặn hồ sơ khác | PASS | `tools/e2e-license-multi.cjs` | Phía app Đã kiểm lại e2e-license-multi sau sửa 4b9c069. CI run 46877429430 và 46879249791 đạt; chờ xác nhận đúng SHA cuối. |
 | LC-18 | Reset admin công ty thành công, không đổi license | PASS | `tools/e2e-recovery.cjs`, `tests/recovery-parity.test.cjs` |  |
 | LC-19 | Reset admin bản cài không mở dữ liệu công ty | PASS | `tools/e2e-recovery.cjs`, `tests/recovery-parity.test.cjs` |  |
@@ -118,7 +118,7 @@ Trạng thái: PASS: 47 · PARTIAL: 61 (tổng cộng 195 mã)
 | LC-21 | Recovery hết hạn, giả mạo, phát lại: từ chối | PASS | `tools/e2e-recovery.cjs`, `tests/recovery-parity.test.cjs` |  |
 | LC-22 | Crash/hủy reset: trạng thái nhất quán | PARTIAL | `tools/e2e-recovery.cjs`, `tests/recovery-parity.test.cjs` | Chưa crash tiến trình thật |
 | LC-23 | Reset khi lockout/hết hạn: không bypass license | PASS | `tools/e2e-recovery.cjs` |  |
-| LC-24 | Reset thu hồi session đích, giữ tài khoản khác | PASS | `tools/e2e-recovery.cjs`, `tools/e2e-roles.cjs` |  |
+| LC-24 | Reset thu hồi session đích, giữ tài khoản khác | PARTIAL | `tools/e2e-recovery.cjs`, `tools/e2e-roles.cjs` | KCS: chưa assert thu hồi phiên đích khi khôi phục (e2e-recovery chỉ 1 người dùng) (hạ từ PASS sau KCS độc lập) |
 | LC-25 | Tự khóa, khóa tay, reload: cần xác thực lại | NOT_STARTED | — | Công cụ cấp phép chưa có tự khóa khóa vault |
 | LC-26 | Re-auth cho reset/export vault/đổi password/batch | PARTIAL | `tools/e2e-recovery-html.cjs` | Đã có cho cấp khôi phục; chưa cho export vault / đổi mật khẩu / cấp hàng loạt |
 | LC-27 | Đổi mật khẩu vault giữ fingerprint | NOT_STARTED | — | Chưa có chức năng |
@@ -136,12 +136,12 @@ Trạng thái: PASS: 47 · PARTIAL: 61 (tổng cộng 195 mã)
 | LC-39 | E2E CapPhep ↔ app bằng test key; reset và kích hoạt tách biệt | PASS | `tools/e2e-recovery-html.cjs`, `tools/e2e-license-html.cjs` | Kích hoạt (HAKA4) và khôi phục (HAKRA1) riêng biệt |
 | LC-40 | Chrome/Edge Web Crypto, reload/mất storage/bản cài Windows | PARTIAL | `tools/e2e-license-html.cjs` | Chạy trên Chromium; chưa Edge/Chrome thật |
 | LC-41 | Máy cũ offline sau chuyển thiết bị: không tuyên bố vô hiệu tức thì | NOT_STARTED | — | Chưa có TRANSFER_DEVICE |
-| LC-42 | Không có chức năng chưa hỗ trợ được báo PASS giả | PASS | `tests/conformance-matrix.test.cjs` | Ma trận được kiểm máy: PASS phải có bằng chứng tồn tại |
+| LC-42 | Không có chức năng chưa hỗ trợ được báo PASS giả | PARTIAL | `tests/conformance-matrix.test.cjs` | KCS: dòng tự tham chiếu, test chỉ kiểm tệp bằng chứng tồn tại (hạ từ PASS sau KCS độc lập) |
 | LC-43 | HAKA4 kích hoạt đưa vào recovery: từ chối | PASS | `tools/e2e-recovery.cjs`, `tests/recovery-parity.test.cjs` |  |
 | LC-44 | Recovery bản cài dùng phản hồi công ty và ngược lại: từ chối | PASS | `tools/e2e-recovery.cjs`, `tests/recovery-parity.test.cjs` |  |
 | LC-45 | Hai recovery cùng lúc, phản hồi cũ, crash sau consume | PASS | `tools/e2e-recovery.cjs`, `tests/recovery-parity.test.cjs` |  |
 | LC-46 | Renewal thất bại ở từng pha: giữ license cũ, DB và pending nhất quán | PASS | `tests/license-journal.test.cjs`, `tools/e2e-license-crash.cjs` |  |
-| LC-47 | Issuer và verifier khác phiên bản: golden V4 đạt; capability không hỗ trợ bị chặn | PASS | `tests/hakr1-ref.test.cjs`, `tools/e2e-license-html.cjs` |  |
+| LC-47 | Issuer và verifier khác phiên bản: golden V4 đạt; capability không hỗ trợ bị chặn | PARTIAL | `tests/hakr1-ref.test.cjs`, `tools/e2e-license-html.cjs` | KCS: chưa có fixture vàng V4; phần app từ chối HAKR1 đã có test (hạ từ PASS sau KCS độc lập) |
 | LC-48 | Thiếu/khôi phục clock: fail closed | PARTIAL | `tests/license-clock.test.cjs`, `tests/recovery-parity.test.cjs` | Recovery từ chối khi đồng hồ bất thường; mất mốc vẫn như lần đầu |
 
 ## XH-01–XH-15 (nghiệp vụ Xuất hàng)

@@ -1,1753 +1,1753 @@
 {
- "version": 1,
- "generatedFor": "HAK Group Master V3.3 / License V1.1",
- "rows": [
-  {
-   "id": "TC-01",
-   "title": "3 công ty, mở tuần tự: DB, auth, backup, audit, cache riêng",
-   "status": "DEFERRED",
-   "evidence": [
-    "tools/e2e-company-scope.cjs"
-   ],
-   "note": "Ngoại lệ B1 đã được chủ dự án phê duyệt (2026-12-01): giữ một kho, lọc theo công ty; có lọc phạm vi nhưng không cô lập kho"
-  },
-  {
-   "id": "TC-02",
-   "title": "HAKA4 của A nạp vào B: từ chối, license cũ nguyên vẹn",
-   "status": "PASS",
-   "evidence": [
-    "tools/e2e-license-company.cjs",
-    "tools/e2e-license-multi.cjs"
-   ],
-   "note": "Đã kiểm lại e2e-license-multi sau sửa 4b9c069. CI run 46877429430 và 46879249791 đạt; chờ xác nhận đúng SHA cuối."
-  },
-  {
-   "id": "TC-03",
-   "title": "MST 13 số và 10-3 trùng: DUPLICATE_MST; input sai bị từ chối",
-   "status": "PARTIAL",
-   "evidence": [
-    "tests/license-fields.test.cjs",
-    "tools/e2e-license-company.cjs"
-   ],
-   "note": "Chuẩn hóa MST đạt; chưa có mã lỗi DUPLICATE_MST riêng"
-  },
-  {
-   "id": "TC-04",
-   "title": "License A hết hạn: A khóa nghiệp vụ, B/C bình thường",
-   "status": "PASS",
-   "evidence": [
-    "tools/e2e-license-expiry.cjs",
-    "tests/license-gate.test.cjs"
-   ],
-   "note": "Ở 8cdf219: kiểm thử E2E hết hạn/gia hạn và unit đồng hồ giả lập kiểm tra các mốc 30/15/7/3/1; chặn ghi ở lớp ứng dụng (D1)."
-  },
-  {
-   "id": "TC-05",
-   "title": "Lùi clock A rồi mở B; migration clock",
-   "status": "PARTIAL",
-   "evidence": [
-    "tests/license-clock.test.cjs"
-   ],
-   "note": "Mốc đồng hồ không hạ; chưa có clock toàn app tách riêng và quy trình mất mốc"
-  },
-  {
-   "id": "TC-06",
-   "title": "Gia hạn khác MST/product: từ chối trước khi ghi",
-   "status": "PASS",
-   "evidence": [
-    "tools/e2e-license-company.cjs",
-    "tools/e2e-license-multi.cjs"
-   ],
-   "note": "Đã kiểm lại e2e-license-multi sau sửa 4b9c069. CI run 46877429430 và 46879249791 đạt; chờ xác nhận đúng SHA cuối."
-  },
-  {
-   "id": "TC-07",
-   "title": "Hủy/lỗi gia hạn: giữ license và dữ liệu cũ",
-   "status": "PASS",
-   "evidence": [
-    "tests/license-journal.test.cjs",
-    "tools/e2e-license-crash.cjs"
-   ],
-   "note": ""
-  },
-  {
-   "id": "TC-08",
-   "title": "Update/repair thông thường: giữ ID/license",
-   "status": "PASS",
-   "evidence": [
-    "installer/test-setup.ps1",
-    ".github/workflows/build-setup.yml",
-    "tools/e2e-license-company.cjs"
-   ],
-   "note": "Cài đè và nâng cấp trên runner Windows (workflow_dispatch run 46595313070)"
-  },
-  {
-   "id": "TC-09",
-   "title": "IPC/native gọi thẳng bằng entry/view: default deny và audit",
-   "status": "PARTIAL",
-   "evidence": [
-    "tools/e2e-roles.cjs",
-    "tests/hakdb-server.test.cjs",
-    "tools/e2e-native-login.cjs",
-    "tools/e2e-native-flows.cjs",
-    "tools/e2e-native-enroll.cjs"
-   ],
-   "note": "Ứng dụng: default deny + audit. HAKDocs: bắt buộc token, Origin, phiên và phạm vi công ty. V2.28.0 (PR #95), HAKDocs.exe thật trên Windows CI: phiên khởi động chỉ đọc khóa tối thiểu; phiên native kiểm vai trò (người chỉ xem/nhập liệu không ghi được hồ sơ tài khoản, người chỉ xem không ghi nghiệp vụ). Chưa có nhật ký kiểm toán cho các từ chối này nên giữ PARTIAL"
-  },
-  {
-   "id": "TC-10",
-   "title": "Disable/xóa/hạ quyền admin cuối: LAST_ADMIN_PROTECTED",
-   "status": "PASS",
-   "evidence": [
-    "tests/permissions.test.cjs",
-    "tests/auth-schema-roles.test.cjs",
-    "tools/e2e-roles.cjs"
-   ],
-   "note": "Lớp ứng dụng"
-  },
-  {
-   "id": "TC-11",
-   "title": "Restore khác MST: từ chối, DB không đổi",
-   "status": "PARTIAL",
-   "evidence": [
-    "tools/e2e-license-multi.cjs"
-   ],
-   "note": "Máy có giấy phép từ chối khôi phục thiếu MST đã cấp phép; chưa có databaseId/binding DB"
-  },
-  {
-   "id": "TC-12",
-   "title": "Restore khác product: từ chối, DB không đổi",
-   "status": "PARTIAL",
-   "evidence": [
-    "tests/backup-integrity.test.cjs"
-   ],
-   "note": "Gói sao lưu mang thẻ ứng dụng; chưa có test riêng cho khác product"
-  },
-  {
-   "id": "TC-13",
-   "title": "Crash từng pha migration: resume/rollback nhất quán",
-   "status": "PARTIAL",
-   "evidence": [
-    "tests/migrate.test.cjs",
-    "tests/restore-resume.test.cjs"
-   ],
-   "note": "Di trú IDB→SQLite và khôi phục có resume; chưa crash tiến trình thật từng pha"
-  },
-  {
-   "id": "TC-14",
-   "title": "Crash từng pha renewal: không mở trạng thái nửa commit",
-   "status": "PASS",
-   "evidence": [
-    "tests/license-journal.test.cjs",
-    "tools/e2e-license-crash.cjs"
-   ],
-   "note": "Crash injection trên trình duyệt thật + unit từng pha"
-  },
-  {
-   "id": "TC-15",
-   "title": "Migration lặp lại: không trùng hồ sơ/record",
-   "status": "PASS",
-   "evidence": [
-    "tests/migrate.test.cjs"
-   ],
-   "note": ""
-  },
-  {
-   "id": "TC-16",
-   "title": "Switch khi backup/OCR/import/sync: drain/hủy an toàn",
-   "status": "PARTIAL",
-   "evidence": [
-    "tests/tasks.test.cjs",
-    "tools/e2e-switch-guard.cjs",
-    "tests/pending-writes.test.cjs"
-   ],
-   "note": "Sổ tác vụ + drain trước khi đổi công ty / đăng xuất: chờ, quá hạn hỏi, Hủy không ngắt tác vụ, việc mới bị từ chối (TASK_BUSY). Chỉ theo dõi lời gọi công khai của các mô-đun đã liệt kê (backup, đồng bộ, lưu trữ, nhập, xuất); OCR / nhập cụ thể chưa đo từng loại"
-  },
-  {
-   "id": "TC-17",
-   "title": "Form chưa lưu: Lưu/Bỏ/Hủy đúng lựa chọn khi đổi công ty",
-   "status": "PASS",
-   "evidence": [
-    "tests/tasks.test.cjs",
-    "tools/e2e-switch-guard.cjs"
-   ],
-   "note": "Hộp thoại / biểu mẫu đang mở có chỉnh sửa: Lưu / Bỏ / Hủy đúng lựa chọn, Lưu không xong thì ở lại. Chỉ phát hiện hộp thoại (modal) và biểu mẫu đăng ký; chưa phát hiện biểu mẫu nằm ngoài hộp thoại"
-  },
-  {
-   "id": "TC-18",
-   "title": "Rút ổ dữ liệu ngoài: khóa ghi, không tạo DB trắng",
-   "status": "PARTIAL",
-   "evidence": [
-    "tests/pending-writes.test.cjs"
-   ],
-   "note": "Mất kết nối SQLite chặn app, không quay về IndexedDB (docs/SQLITE_KIEN_TRUC.md); chưa test rút ổ thật"
-  },
-  {
-   "id": "TC-19",
-   "title": "Hết dung lượng khi backup/move/restore: giữ nguồn và backup tốt",
-   "status": "PARTIAL",
-   "evidence": [
-    "tests/batches-atomic.test.cjs",
-    "tests/restore-resume.test.cjs"
-   ],
-   "note": "Mô phỏng hết dung lượng; không có chức năng move"
-  },
-  {
-   "id": "TC-20",
-   "title": "Path chồng lấn giữa hồ sơ: từ chối",
-   "status": "DEFERRED",
-   "evidence": [],
-   "note": "Ngoại lệ B1 đã được chủ dự án phê duyệt (2026-12-01): giữ một kho, lọc theo công ty"
-  },
-  {
-   "id": "TC-21",
-   "title": "Traversal/junction/symlink/UNC/case: chặn vượt phạm vi",
-   "status": "PARTIAL",
-   "evidence": [
-    "tests/hakdb-server.test.cjs"
-   ],
-   "note": "Thư mục sao lưu: từ chối \"..\" / đường dẫn không tuyệt đối (bản tham chiếu + cùng hợp đồng ở HakDb.cs); chưa test junction / symlink / UNC / phân biệt hoa thường"
-  },
-  {
-   "id": "TC-22",
-   "title": "Gỡ hồ sơ nội bộ/ngoài: giữ dữ liệu, auth, backup",
-   "status": "DEFERRED",
-   "evidence": [],
-   "note": "Ngoại lệ B1 đã được chủ dự án phê duyệt (2026-12-01): giữ một kho, lọc theo công ty (không có chức năng gỡ hồ sơ)"
-  },
-  {
-   "id": "TC-23",
-   "title": "Đăng ký lại tombstone: đúng identity, không reset auth",
-   "status": "DEFERRED",
-   "evidence": [],
-   "note": "Ngoại lệ B1 đã được chủ dự án phê duyệt (2026-12-01): giữ một kho, lọc theo công ty"
-  },
-  {
-   "id": "TC-24",
-   "title": "Browser storage/temp/drafts: không đọc nhầm hồ sơ",
-   "status": "PARTIAL",
-   "evidence": [
-    "tests/storage-keys-static.test.cjs",
-    "tools/e2e-persist-keys.cjs"
-   ],
-   "note": "Khóa có phạm vi theo công ty cho bộ lọc / bản nháp; kho dùng chung"
-  },
-  {
-   "id": "TC-25",
-   "title": "Google Sheets/OAuth: không sync sai spreadsheet/context",
-   "status": "PARTIAL",
-   "evidence": [
-    "tools/e2e-gsync-parity.cjs",
-    "tests/gsync-snapshot-key.test.cjs"
-   ],
-   "note": "Cấu hình Sheet theo từng công ty; không dùng OAuth"
-  },
-  {
-   "id": "TC-26",
-   "title": "Excel template A/B: mapping/default tách biệt",
-   "status": "PARTIAL",
-   "evidence": [
-    "tests/excel-template.test.cjs",
-    "tools/e2e-excel-template.cjs"
-   ],
-   "note": "Mẫu nhập dùng chung toàn máy (một kho)"
-  },
-  {
-   "id": "TC-27",
-   "title": "Build NSIS -WX: không lỗi/cảnh báo",
-   "status": "PASS",
-   "evidence": [
-    "installer/test-setup.ps1",
-    ".github/workflows/build-setup.yml",
-    "installer/setup.nsi"
-   ],
-   "note": "makensis /WX trên runner Windows"
-  },
-  {
-   "id": "TC-28",
-   "title": "Silent install/argv/log: không lộ credential, không bypass setup",
-   "status": "PARTIAL",
-   "evidence": [
-    "installer/test-setup.ps1"
-   ],
-   "note": "/S không tạo tài khoản trống, thông tin đăng nhập nhập ở lần mở đầu; chưa có provisioning không giám sát"
-  },
-  {
-   "id": "TC-29",
-   "title": "Regression nghiệp vụ: baseline và test mới đạt",
-   "status": "PASS",
-   "evidence": [
-    "tools/accept.cjs",
-    "tools/e2e-flow.cjs",
-    "tools/e2e-export-parity.cjs",
-    "tools/e2e-reports.cjs"
-   ],
-   "note": "npm test + toàn bộ e2e của workflow CI"
-  },
-  {
-   "id": "TC-30",
-   "title": "Windows sạch: new/update/uninstall/reinstall",
-   "status": "PARTIAL",
-   "evidence": [
-    "installer/test-setup.ps1",
-    ".github/workflows/build-setup.yml"
-   ],
-   "note": "Runner Windows sạch: dữ liệu ngoài thư mục cài được giữ; license/tài khoản nằm trong kho trình duyệt chưa kiểm được bằng script"
-  },
-  {
-   "id": "TC-31",
-   "title": "Launcher chưa auth, entry thao tác license: từ chối mutation",
-   "status": "PARTIAL",
-   "evidence": [
-    "tools/e2e-roles.cjs"
-   ],
-   "note": "Không có Launcher (B1); entry/view bị từ chối thao tác giấy phép"
-  },
-  {
-   "id": "TC-32",
-   "title": "Single và chuyển account mode: step-up, không bypass",
-   "status": "PARTIAL",
-   "evidence": [
-    "tools/e2e-login-modes.cjs",
-    "tools/e2e-roles.cjs"
-   ],
-   "note": "Ở 8cdf219: step-up ứng dụng ràng buộc tài khoản, công ty, vai trò và bản ghi xác thực trước/sau khi chờ; xác thực Windows theo SID và bootstrap Install Admin vẫn mở."
-  },
-  {
-   "id": "TC-33",
-   "title": "Reset mật khẩu A bằng recovery B: từ chối, không đổi mode",
-   "status": "PASS",
-   "evidence": [
-    "tools/e2e-recovery.cjs",
-    "tests/recovery-parity.test.cjs"
-   ],
-   "note": "Khóa thử"
-  },
-  {
-   "id": "TC-34",
-   "title": "Gói backup hỏng/traversal/schema mới: từ chối trước swap",
-   "status": "PARTIAL",
-   "evidence": [
-    "tests/backup-integrity.test.cjs",
-    "tests/schema-security.test.cjs"
-   ],
-   "note": "ZIP/JSON ứng dụng ghi và kiểm Manifest V2 (metadata, phạm vi, SHA-256 và kích thước từng phần), đọc lại bản tự động trước khi công bố. Snapshot SQLite native, xác thực nguồn và swap có journal chưa nghiệm thu."
-  },
-  {
-   "id": "TC-35",
-   "title": "DB cùng MST khác databaseId: xác nhận admin trước thay thế",
-   "status": "DEFERRED",
-   "evidence": [],
-   "note": "Ngoại lệ B1 đã được chủ dự án phê duyệt (2026-12-01): giữ một kho, lọc theo công ty (chưa có databaseId)"
-  },
-  {
-   "id": "TC-36",
-   "title": "DB chưa rõ binding: recovery, không tự gán MST",
-   "status": "DEFERRED",
-   "evidence": [],
-   "note": "Ngoại lệ B1 đã được chủ dự án phê duyệt (2026-12-01): giữ một kho, lọc theo công ty"
-  },
-  {
-   "id": "TC-37",
-   "title": "Move qua volume, crash giữa copy",
-   "status": "N/A",
-   "evidence": [],
-   "note": "Ứng dụng không có chức năng di chuyển thư mục dữ liệu (dữ liệu ở %LOCALAPPDATA%\\HAK_XUATHANG)"
-  },
-  {
-   "id": "TC-38",
-   "title": "Hai tiến trình truy cập cùng DB: chặn ghi đồng thời",
-   "status": "PARTIAL",
-   "evidence": [
-    "tests/hakdb-server.test.cjs"
-   ],
-   "note": "HAKDocs một thể hiện; chưa test hai tiến trình"
-  },
-  {
-   "id": "TC-39",
-   "title": "Registry hoặc lockout lỗi: recovery/fail closed",
-   "status": "PARTIAL",
-   "evidence": [
-    "tests/auth-lockout.test.cjs",
-    "tools/e2e-native-login.cjs"
-   ],
-   "note": "Lockout hỏng: tạm khóa 15 phút (fail closed); không có registry (B1). Native: khóa 5 lần sai bền vững qua khởi động lại HAKDocs (Windows CI)"
-  },
-  {
-   "id": "TC-40",
-   "title": "Sửa trường khóa bằng import/UI/IPC: từ chối hoặc sync, audit",
-   "status": "PARTIAL",
-   "evidence": [
-    "tests/license-fields.test.cjs",
-    "tools/e2e-license-company.cjs"
-   ],
-   "note": "UI và import; chưa có kiểm tra ở HAKDocs"
-  },
-  {
-   "id": "TC-41",
-   "title": "License optional rỗng/required thiếu",
-   "status": "PASS",
-   "evidence": [
-    "tests/license-mahs.test.cjs",
-    "tools/e2e-license-company.cjs"
-   ],
-   "note": ""
-  },
-  {
-   "id": "TC-42",
-   "title": "Downgrade schema không hỗ trợ: chặn ghi, hướng dẫn recovery",
-   "status": "PARTIAL",
-   "evidence": [
-    "tests/hakdb-engine.test.cjs"
-   ],
-   "note": "Bản tham chiếu Node từ chối cơ sở dữ liệu schema mới hơn kèm hướng dẫn; HakDb.cs cùng hợp đồng nhưng chưa có test C# riêng"
-  },
-  {
-   "id": "TC-43",
-   "title": "Worker timeout khi switch: không ép thoát",
-   "status": "PASS",
-   "evidence": [
-    "tests/tasks.test.cjs",
-    "tools/e2e-switch-guard.cjs"
-   ],
-   "note": "Quá hạn: hỏi Đợi tiếp / Hủy; Hủy giữ nguyên tác vụ, không ép thoát, không báo thành công"
-  },
-  {
-   "id": "TC-44",
-   "title": "Quản trị bản cài không có admin hồ sơ: không truy cập nghiệp vụ",
-   "status": "PARTIAL",
-   "evidence": [
-    "tools/e2e-roles.cjs"
-   ],
-   "note": "Mật khẩu bản cài chỉ dùng cho thêm giấy phép; không mở dữ liệu"
-  },
-  {
-   "id": "TC-45",
-   "title": "Khác MST đối tác trên phiếu cân: nhập hợp lệ",
-   "status": "PARTIAL",
-   "evidence": [
-    "tools/e2e-flow.cjs"
-   ],
-   "note": "App không áp MST chủ lên dữ liệu đối tác; chưa có test riêng"
-  },
-  {
-   "id": "TC-46",
-   "title": "Backup auth/clock/license không ghi đè trạng thái bảo mật",
-   "status": "PASS",
-   "evidence": [
-    "tests/auth-lockout.test.cjs",
-    "tools/e2e-login-modes.cjs",
-    "tests/license-clock.test.cjs"
-   ],
-   "note": "Giấy phép, mốc đồng hồ, khóa đăng nhập không đi theo sao lưu"
-  },
-  {
-   "id": "TC-47",
-   "title": "License hết hạn giữa phiên: dừng ghi mới, đóng giao dịch an toàn",
-   "status": "PARTIAL",
-   "evidence": [
-    "tests/license-gate.test.cjs"
-   ],
-   "note": "Ở 8cdf219: cảnh báo theo mốc, chặn ghi mới và kiểm tra lại hạn trước khi restore. Nghiệm thu quyền tại các endpoint native còn mở."
-  },
-  {
-   "id": "TC-48",
-   "title": "Fault injection registry commit, audit fail",
-   "status": "PARTIAL",
-   "evidence": [
-    "tests/license-journal.test.cjs",
-    "tools/e2e-license-crash.cjs"
-   ],
-   "note": "Fault injection giấy phép; chưa có registry; chưa test audit lỗi"
-  },
-  {
-   "id": "TC-49",
-   "title": "Quên mật khẩu admin hồ sơ, recovery CapPhep hợp lệ",
-   "status": "PASS",
-   "evidence": [
-    "tools/e2e-recovery.cjs",
-    "tests/recovery-parity.test.cjs"
-   ],
-   "note": "Khóa thử, cờ capability tắt mặc định"
-  },
-  {
-   "id": "TC-50",
-   "title": "Quên mật khẩu quản trị bản cài",
-   "status": "PASS",
-   "evidence": [
-    "tools/e2e-recovery.cjs",
-    "tests/recovery-parity.test.cjs"
-   ],
-   "note": "Khóa thử"
-  },
-  {
-   "id": "TC-51",
-   "title": "Recovery sai product/install/request/tài khoản/phạm vi",
-   "status": "PASS",
-   "evidence": [
-    "tools/e2e-recovery.cjs",
-    "tests/recovery-parity.test.cjs"
-   ],
-   "note": ""
-  },
-  {
-   "id": "TC-52",
-   "title": "Recovery hết hạn, giả mạo, phát lại",
-   "status": "PASS",
-   "evidence": [
-    "tools/e2e-recovery.cjs",
-    "tests/recovery-parity.test.cjs"
-   ],
-   "note": ""
-  },
-  {
-   "id": "TC-53",
-   "title": "Hủy hoặc crash khi đặt mật khẩu mới",
-   "status": "PARTIAL",
-   "evidence": [
-    "tools/e2e-recovery.cjs",
-    "tests/recovery-parity.test.cjs"
-   ],
-   "note": "Hủy/lỗi trước commit giữ nguyên; commit là một lần ghi CAS; chưa crash tiến trình thật"
-  },
-  {
-   "id": "TC-54",
-   "title": "Reset khi lockout hoặc license hết hạn",
-   "status": "PASS",
-   "evidence": [
-    "tools/e2e-recovery.cjs"
-   ],
-   "note": "Khôi phục được, giấy phép vẫn hết hạn và vẫn chặn ghi"
-  },
-  {
-   "id": "TC-55",
-   "title": "Reset thành công: phiên cũ và tài khoản khác",
-   "status": "PASS",
-   "evidence": [
-    "tools/e2e-recovery.cjs",
-    "tools/e2e-roles.cjs"
-   ],
-   "note": "stamp đổi thu hồi phiên đích; tài khoản khác không đổi"
-  },
-  {
-   "id": "TC-56",
-   "title": "E2E app và CapPhep chính thức",
-   "status": "PASS",
-   "evidence": [
-    "tools/e2e-recovery-html.cjs"
-   ],
-   "note": "Công cụ HTML cấp, app xác minh (khóa thử)"
-  },
-  {
-   "id": "TC-57",
-   "title": "Đọc DB lỗi/schema lạ/MST sai trước Store/migrator",
-   "status": "PARTIAL",
-   "evidence": [
-    "tests/migrate.test.cjs"
-   ],
-   "note": "Dữ liệu nguồn hỏng dừng trước khi ghi; chưa có binding MST"
-  },
-  {
-   "id": "TC-58",
-   "title": "Crash đăng ký mới từng pha registry/license/settings",
-   "status": "PARTIAL",
-   "evidence": [
-    "tests/license-journal.test.cjs",
-    "tools/e2e-license-crash.cjs"
-   ],
-   "note": "Pha giấy phép + cấu hình công ty; không có registry"
-  },
-  {
-   "id": "TC-59",
-   "title": "Migration license legacy: đích tồn tại, lỗi giữa copy và commit",
-   "status": "PARTIAL",
-   "evidence": [
-    "tools/e2e-license-multi.cjs",
-    "tests/license-journal.test.cjs"
-   ],
-   "note": "Di trú active→licenses trong bộ nhớ; chưa qua journal riêng"
-  },
-  {
-   "id": "TC-60",
-   "title": "Hai submit đồng thời; đổi màn hoặc hủy giữa xác minh",
-   "status": "PARTIAL",
-   "evidence": [
-    "tests/license-journal.test.cjs"
-   ],
-   "note": "Hai giao dịch đồng thời: một chạy (TASK_BUSY); chưa test hủy giữa xác minh bằng UI"
-  },
-  {
-   "id": "TC-61",
-   "title": "IPC từ màn sai, iframe, session cũ, đang drain",
-   "status": "PARTIAL",
-   "evidence": [
-    "tools/e2e-roles.cjs",
-    "tests/hakdb-server.test.cjs"
-   ],
-   "note": "Phiên cũ mất quyền khi vai trò đổi; HAKDocs yêu cầu phiên; chưa test iframe / drain"
-  },
-  {
-   "id": "TC-62",
-   "title": "Backup thành công/lỗi/hàng đợi nhiều tác vụ",
-   "status": "PARTIAL",
-   "evidence": [
-    "tests/pending-writes.test.cjs"
-   ],
-   "note": "Chưa có hàng đợi tác vụ riêng"
-  },
-  {
-   "id": "TC-63",
-   "title": "Crash trong migration account và lockout",
-   "status": "PARTIAL",
-   "evidence": [
-    "tests/auth-premode.test.cjs",
-    "tests/auth-lockout.test.cjs"
-   ],
-   "note": "Không copy credential sang hồ sơ khác; lockout hỏng không tự reset"
-  },
-  {
-   "id": "TC-64",
-   "title": "Installer chạy đồng thời với app hoặc journal chưa commit",
-   "status": "PARTIAL",
-   "evidence": [
-    "installer/stop-hakdocs.ps1"
-   ],
-   "note": "Bộ cài dừng HAKDocs trước khi cài; chưa test đồng thời"
-  },
-  {
-   "id": "TC-65",
-   "title": "A→B→C→A qua tiến trình mới, vai trò khác nhau",
-   "status": "DEFERRED",
-   "evidence": [],
-   "note": "Ngoại lệ B1 đã được chủ dự án phê duyệt (2026-12-01): giữ một kho, lọc theo công ty (một tiến trình)"
-  },
-  {
-   "id": "TC-66",
-   "title": "Nâng cấp bộ cài thực từ bản production liền trước",
-   "status": "PARTIAL",
-   "evidence": [
-    "installer/test-setup.ps1",
-    ".github/workflows/build-setup.yml"
-   ],
-   "note": "Windows QA run 46874190162 tại 8cdf219 đạt nâng cấp từ bộ cài production v2.27.1 đã xác minh checksum, giữ dữ liệu và tệp người dùng. Bản QA cùng số phiên bản; chưa kiểm license production."
-  },
-  {
-   "id": "TC-67",
-   "title": "Gia hạn/reattach: admin bản cài nhưng thiếu admin hồ sơ",
-   "status": "PARTIAL",
-   "evidence": [
-    "tools/e2e-roles.cjs"
-   ],
-   "note": "company.add yêu cầu vai trò Quản trị + mật khẩu bản cài; chưa có reattach"
-  },
-  {
-   "id": "TC-68",
-   "title": "Journal hỏng/quá giới hạn/ngoài allowlist: fail closed",
-   "status": "PASS",
-   "evidence": [
-    "tests/license-journal.test.cjs",
-    "tools/e2e-license-crash.cjs"
-   ],
-   "note": "Journal hỏng/quá 1 MB/sai phiên bản: chặn mở, giữ bằng chứng"
-  },
-  {
-   "id": "TC-69",
-   "title": "CI bị hủy, test timeout, thiếu artifact hoặc SHA khác",
-   "status": "PARTIAL",
-   "evidence": [
-    ".github/workflows/quality.yml"
-   ],
-   "note": "Chỉ gộp khi CI xanh đúng SHA (đã áp dụng ở các PR #75–#81); chưa có kiểm tra tự động bắt buộc"
-  },
-  {
-   "id": "TC-70",
-   "title": "Build QA và production: khóa ghim, không bypass",
-   "status": "PASS",
-   "evidence": [
-    "tests/scan-release.test.cjs",
-    "tools/scan-release.cjs",
-    ".github/workflows/build-setup.yml"
-   ],
-   "note": "Không có bản QA riêng; quét gói chặn bypass và khóa thử; cờ HAKR1 tắt"
-  },
-  {
-   "id": "TC-71",
-   "title": "Snapshot cũ / xóa clock: không tự coi lần đầu",
-   "status": "PARTIAL",
-   "evidence": [
-    "tests/license-clock.test.cjs"
-   ],
-   "note": "Mốc không hạ; mất mốc vẫn được coi như lần đầu (giới hạn offline)"
-  },
-  {
-   "id": "TC-72",
-   "title": "Nghiệp vụ đặc thù và import/export trước/sau nâng cấp",
-   "status": "PARTIAL",
-   "evidence": [
-    "tools/e2e-versions.cjs",
-    "tools/e2e-export-parity.cjs",
-    "tools/accept.cjs"
-   ],
-   "note": "Hồi quy đạt; chưa so sánh số liệu bằng dữ liệu thật trước/sau nâng cấp bộ cài"
-  },
-  {
-   "id": "LC-01",
-   "title": "V4 golden: HAK4/HAKA4/.haksetup tương thích verifier cũ",
-   "status": "PASS",
-   "evidence": [
-    "tests/auth-license.test.cjs",
-    "tools/e2e-license-html.cjs"
-   ],
-   "note": ""
-  },
-  {
-   "id": "LC-02",
-   "title": "Sai chữ ký, encoding, key, nonce, size: từ chối",
-   "status": "PASS",
-   "evidence": [
-    "tests/auth-license.test.cjs"
-   ],
-   "note": ""
-  },
-  {
-   "id": "LC-03",
-   "title": "Sai product/machine/request: không kích hoạt",
-   "status": "PASS",
-   "evidence": [
-    "tests/auth-license.test.cjs"
-   ],
-   "note": ""
-  },
-  {
-   "id": "LC-04",
-   "title": "Product ngoài danh mục: không ký",
-   "status": "PARTIAL",
-   "evidence": [
-    "tools/e2e-recovery-html.cjs"
-   ],
-   "note": "Công cụ chỉ nhận com.hakgroup.*; chưa có danh mục sản phẩm bật/tắt"
-  },
-  {
-   "id": "LC-05",
-   "title": "MST 10/13 số, giữ zero đầu, canonical",
-   "status": "PASS",
-   "evidence": [
-    "tools/e2e-license-html.cjs"
-   ],
-   "note": ""
-  },
-  {
-   "id": "LC-06",
-   "title": "Migration v1 trùng MST khác tên",
-   "status": "NOT_STARTED",
-   "evidence": [],
-   "note": "Phạm vi License Center (danh mục công ty theo MST) chưa được giao nâng cấp"
-  },
-  {
-   "id": "LC-07",
-   "title": "MST sai/thiếu hoặc xung đột: cách ly, xử lý thủ công",
-   "status": "NOT_STARTED",
-   "evidence": [],
-   "note": "Như LC-06"
-  },
-  {
-   "id": "LC-08",
-   "title": "Đổi tên cùng MST giữ lịch sử",
-   "status": "NOT_STARTED",
-   "evidence": [],
-   "note": "Như LC-06"
-  },
-  {
-   "id": "LC-09",
-   "title": "Import lại không nhân bản; hỏng/oversize không ghi đè",
-   "status": "NOT_STARTED",
-   "evidence": [],
-   "note": "Như LC-06"
-  },
-  {
-   "id": "LC-10",
-   "title": "Báo cáo ngày thiếu trường bắt buộc: từ chối",
-   "status": "IMPLEMENTED",
-   "evidence": [
-    "tools/HAK-CapPhep-MoiApp.html"
-   ],
-   "note": "Mã có sẵn (validateCompanyProfile); chưa có test trong repo này"
-  },
-  {
-   "id": "LC-11",
-   "title": "Xuất hàng thiếu MaHS hoặc sai định dạng: từ chối",
-   "status": "PASS",
-   "evidence": [
-    "tools/e2e-license-html.cjs"
-   ],
-   "note": ""
-  },
-  {
-   "id": "LC-12",
-   "title": "Google Sheets URL sai origin/path/gid: từ chối",
-   "status": "IMPLEMENTED",
-   "evidence": [
-    "tools/HAK-CapPhep-MoiApp.html"
-   ],
-   "note": "Mã có sẵn; chưa có test"
-  },
-  {
-   "id": "LC-13",
-   "title": "Đúng hạn Việt Nam; ngày sai/quá khứ bị chặn",
-   "status": "IMPLEMENTED",
-   "evidence": [
-    "tools/HAK-CapPhep-MoiApp.html"
-   ],
-   "note": "+07:00; chưa có test"
-  },
-  {
-   "id": "LC-14",
-   "title": "Gia hạn cùng MST giữ dữ liệu; khác MST bị chặn",
-   "status": "PASS",
-   "evidence": [
-    "tools/e2e-license-company.cjs"
-   ],
-   "note": "Phía app"
-  },
-  {
-   "id": "LC-15",
-   "title": "Hủy/lỗi update giữ license cũ",
-   "status": "PASS",
-   "evidence": [
-    "tests/license-journal.test.cjs",
-    "tools/e2e-license-crash.cjs"
-   ],
-   "note": "Phía app"
-  },
-  {
-   "id": "LC-16",
-   "title": "Upgrade thông thường theo policy giữ license",
-   "status": "PASS",
-   "evidence": [
-    "tools/e2e-license-company.cjs"
-   ],
-   "note": "Phía app"
-  },
-  {
-   "id": "LC-17",
-   "title": "Cấp lại từng hồ sơ; lỗi một không chặn hồ sơ khác",
-   "status": "PASS",
-   "evidence": [
-    "tools/e2e-license-multi.cjs"
-   ],
-   "note": "Phía app Đã kiểm lại e2e-license-multi sau sửa 4b9c069. CI run 46877429430 và 46879249791 đạt; chờ xác nhận đúng SHA cuối."
-  },
-  {
-   "id": "LC-18",
-   "title": "Reset admin công ty thành công, không đổi license",
-   "status": "PASS",
-   "evidence": [
-    "tools/e2e-recovery.cjs",
-    "tests/recovery-parity.test.cjs"
-   ],
-   "note": ""
-  },
-  {
-   "id": "LC-19",
-   "title": "Reset admin bản cài không mở dữ liệu công ty",
-   "status": "PASS",
-   "evidence": [
-    "tools/e2e-recovery.cjs",
-    "tests/recovery-parity.test.cjs"
-   ],
-   "note": ""
-  },
-  {
-   "id": "LC-20",
-   "title": "Reset sai scope/MST/account/product/binding/request: từ chối",
-   "status": "PASS",
-   "evidence": [
-    "tools/e2e-recovery.cjs",
-    "tests/recovery-parity.test.cjs"
-   ],
-   "note": ""
-  },
-  {
-   "id": "LC-21",
-   "title": "Recovery hết hạn, giả mạo, phát lại: từ chối",
-   "status": "PASS",
-   "evidence": [
-    "tools/e2e-recovery.cjs",
-    "tests/recovery-parity.test.cjs"
-   ],
-   "note": ""
-  },
-  {
-   "id": "LC-22",
-   "title": "Crash/hủy reset: trạng thái nhất quán",
-   "status": "PARTIAL",
-   "evidence": [
-    "tools/e2e-recovery.cjs",
-    "tests/recovery-parity.test.cjs"
-   ],
-   "note": "Chưa crash tiến trình thật"
-  },
-  {
-   "id": "LC-23",
-   "title": "Reset khi lockout/hết hạn: không bypass license",
-   "status": "PASS",
-   "evidence": [
-    "tools/e2e-recovery.cjs"
-   ],
-   "note": ""
-  },
-  {
-   "id": "LC-24",
-   "title": "Reset thu hồi session đích, giữ tài khoản khác",
-   "status": "PASS",
-   "evidence": [
-    "tools/e2e-recovery.cjs",
-    "tools/e2e-roles.cjs"
-   ],
-   "note": ""
-  },
-  {
-   "id": "LC-25",
-   "title": "Tự khóa, khóa tay, reload: cần xác thực lại",
-   "status": "NOT_STARTED",
-   "evidence": [],
-   "note": "Công cụ cấp phép chưa có tự khóa khóa vault"
-  },
-  {
-   "id": "LC-26",
-   "title": "Re-auth cho reset/export vault/đổi password/batch",
-   "status": "PARTIAL",
-   "evidence": [
-    "tools/e2e-recovery-html.cjs"
-   ],
-   "note": "Đã có cho cấp khôi phục; chưa cho export vault / đổi mật khẩu / cấp hàng loạt"
-  },
-  {
-   "id": "LC-27",
-   "title": "Đổi mật khẩu vault giữ fingerprint",
-   "status": "NOT_STARTED",
-   "evidence": [],
-   "note": "Chưa có chức năng"
-  },
-  {
-   "id": "LC-28",
-   "title": "Restore .hakkey cũ hợp lệ; sai pass/key/file lỗi bị chặn",
-   "status": "IMPLEMENTED",
-   "evidence": [
-    "tools/HAK-CapPhep-MoiApp.html"
-   ],
-   "note": "Mã có sẵn; chưa có test"
-  },
-  {
-   "id": "LC-29",
-   "title": "Không sinh key mới âm thầm khi mất browser storage",
-   "status": "IMPLEMENTED",
-   "evidence": [
-    "tools/HAK-CapPhep-MoiApp.html"
-   ],
-   "note": "Phải bấm tạo khóa; chưa có test"
-  },
-  {
-   "id": "LC-30",
-   "title": "Sổ phát hành có journal; lỗi ghi sổ không báo thành công",
-   "status": "PARTIAL",
-   "evidence": [
-    "tools/e2e-recovery-html.cjs"
-   ],
-   "note": "Sổ RECOVERY có; chưa có sổ cho kích hoạt / gia hạn"
-  },
-  {
-   "id": "LC-31",
-   "title": "Nhiều tab/thao tác ký đồng thời không ghi đè lịch sử",
-   "status": "NOT_STARTED",
-   "evidence": [],
-   "note": "Chưa có"
-  },
-  {
-   "id": "LC-32",
-   "title": "Backup/restore danh mục không đổi key",
-   "status": "NOT_STARTED",
-   "evidence": [],
-   "note": "Chưa có gói sao lưu danh mục mã hóa"
-  },
-  {
-   "id": "LC-33",
-   "title": "Log/export không lộ private material; CSV an toàn",
-   "status": "PARTIAL",
-   "evidence": [
-    "tools/e2e-recovery-html.cjs"
-   ],
-   "note": "Sổ khôi phục không lưu mã / mật khẩu; chưa có export CSV"
-  },
-  {
-   "id": "LC-34",
-   "title": "UI không thực thi nội dung nhập, không tải script mạng",
-   "status": "IMPLEMENTED",
-   "evidence": [
-    "tools/HAK-CapPhep-MoiApp.html"
-   ],
-   "note": "Một tệp HTML offline; chưa có test"
-  },
-  {
-   "id": "LC-35",
-   "title": "Hết hạn một công ty không ảnh hưởng công ty khác",
-   "status": "PASS",
-   "evidence": [
-    "tools/e2e-license-multi.cjs",
-    "tools/e2e-license-expiry.cjs"
-   ],
-   "note": "Đã kiểm lại e2e-license-multi sau sửa 4b9c069. CI run 46877429430 và 46879249791 đạt; chờ xác nhận đúng SHA cuối."
-  },
-  {
-   "id": "LC-36",
-   "title": "Clock rollback/restore không hạ mốc đã xác minh",
-   "status": "PARTIAL",
-   "evidence": [
-    "tests/license-clock.test.cjs"
-   ],
-   "note": "Phía app"
-  },
-  {
-   "id": "LC-37",
-   "title": "Thu hồi offline hiển thị đúng giới hạn",
-   "status": "DEFERRED",
-   "evidence": [],
-   "note": "P2, chưa được phê duyệt"
-  },
-  {
-   "id": "LC-38",
-   "title": "Revision/key rotation được verifier thực thi",
-   "status": "DEFERRED",
-   "evidence": [],
-   "note": "P2, chưa được phê duyệt; HAKR1 có kid để chuẩn bị"
-  },
-  {
-   "id": "LC-39",
-   "title": "E2E CapPhep ↔ app bằng test key; reset và kích hoạt tách biệt",
-   "status": "PASS",
-   "evidence": [
-    "tools/e2e-recovery-html.cjs",
-    "tools/e2e-license-html.cjs"
-   ],
-   "note": "Kích hoạt (HAKA4) và khôi phục (HAKRA1) riêng biệt"
-  },
-  {
-   "id": "LC-40",
-   "title": "Chrome/Edge Web Crypto, reload/mất storage/bản cài Windows",
-   "status": "PARTIAL",
-   "evidence": [
-    "tools/e2e-license-html.cjs"
-   ],
-   "note": "Chạy trên Chromium; chưa Edge/Chrome thật"
-  },
-  {
-   "id": "LC-41",
-   "title": "Máy cũ offline sau chuyển thiết bị: không tuyên bố vô hiệu tức thì",
-   "status": "NOT_STARTED",
-   "evidence": [],
-   "note": "Chưa có TRANSFER_DEVICE"
-  },
-  {
-   "id": "LC-42",
-   "title": "Không có chức năng chưa hỗ trợ được báo PASS giả",
-   "status": "PASS",
-   "evidence": [
-    "tests/conformance-matrix.test.cjs"
-   ],
-   "note": "Ma trận được kiểm máy: PASS phải có bằng chứng tồn tại"
-  },
-  {
-   "id": "LC-43",
-   "title": "HAKA4 kích hoạt đưa vào recovery: từ chối",
-   "status": "PASS",
-   "evidence": [
-    "tools/e2e-recovery.cjs",
-    "tests/recovery-parity.test.cjs"
-   ],
-   "note": ""
-  },
-  {
-   "id": "LC-44",
-   "title": "Recovery bản cài dùng phản hồi công ty và ngược lại: từ chối",
-   "status": "PASS",
-   "evidence": [
-    "tools/e2e-recovery.cjs",
-    "tests/recovery-parity.test.cjs"
-   ],
-   "note": ""
-  },
-  {
-   "id": "LC-45",
-   "title": "Hai recovery cùng lúc, phản hồi cũ, crash sau consume",
-   "status": "PASS",
-   "evidence": [
-    "tools/e2e-recovery.cjs",
-    "tests/recovery-parity.test.cjs"
-   ],
-   "note": ""
-  },
-  {
-   "id": "LC-46",
-   "title": "Renewal thất bại ở từng pha: giữ license cũ, DB và pending nhất quán",
-   "status": "PASS",
-   "evidence": [
-    "tests/license-journal.test.cjs",
-    "tools/e2e-license-crash.cjs"
-   ],
-   "note": ""
-  },
-  {
-   "id": "LC-47",
-   "title": "Issuer và verifier khác phiên bản: golden V4 đạt; capability không hỗ trợ bị chặn",
-   "status": "PASS",
-   "evidence": [
-    "tests/hakr1-ref.test.cjs",
-    "tools/e2e-license-html.cjs"
-   ],
-   "note": ""
-  },
-  {
-   "id": "LC-48",
-   "title": "Thiếu/khôi phục clock: fail closed",
-   "status": "PARTIAL",
-   "evidence": [
-    "tests/license-clock.test.cjs",
-    "tests/recovery-parity.test.cjs"
-   ],
-   "note": "Recovery từ chối khi đồng hồ bất thường; mất mốc vẫn như lần đầu"
-  },
-  {
-   "id": "XH-01",
-   "title": "Nhập lại phiếu cân Excel, khác sheet/header/đơn vị và mã trùng",
-   "expected": "Không nhân đôi; cảnh báo xung đột; giữ dữ liệu gốc và số 0 đầu",
-   "status": "PARTIAL",
-   "evidence": [
-    "tools/e2e-excel-template.cjs"
-   ],
-   "note": "Đã kiểm trên Chromium với IndexedDB và SQLite tham chiếu: tiêu đề biến đổi, kg/tấn, phiếu trùng, mã 0101/101/0007 và byte tệp gốc. Còn ma trận xung đột khi nhập lại đủ phạm vi."
-  },
-  {
-   "id": "XH-02",
-   "title": "Quy đổi kg/MT/BDMT, trống/0/âm, làm tròn",
-   "expected": "Khớp công thức hiện hành và tổng kiểm soát; không tự đổi đơn vị",
-   "status": "PARTIAL",
-   "evidence": [
-    "tools/e2e-nonpositive.cjs"
-   ],
-   "note": "Đã kiểm tra phiếu không dương và tổng thực giao. Còn đối chiếu đủ kết hợp MT/BDMT và làm tròn trong bộ fixture nghiệm thu."
-  },
-  {
-   "id": "XH-03",
-   "title": "Hợp đồng cha–con, phụ lục, chứng thư; sửa một chi tiết",
-   "expected": "Chỉ thay đúng chi tiết; liên kết/revision và lượng hiện hành đúng",
-   "status": "PARTIAL",
-   "evidence": [
-    "tools/e2e-contract-status.cjs",
-    "tests/contract-model.test.cjs"
-   ],
-   "note": "Đã kiểm trạng thái và mô hình cha–con. Còn đối chiếu thay đúng một chi tiết, phụ lục và chứng thư trong bộ fixture nghiệm thu."
-  },
-  {
-   "id": "XH-04",
-   "title": "Nhập trùng tờ khai/giấy nộp tiền, khai bổ sung/hoàn thuế",
-   "expected": "Không cộng đôi khoản đã nộp; giữ nghi trùng và cảnh báo theo policy",
-   "status": "PARTIAL",
-   "evidence": [
-    "tools/e2e-customs.cjs"
-   ],
-   "note": "Đã kiểm thử luồng tờ khai, nộp và hoàn thuế. Cần bằng chứng đầy đủ các trường hợp nghi trùng và khai bổ sung trên cùng fixture nghiệm thu."
-  },
-  {
-   "id": "XH-05",
-   "title": "Báo cáo lọc kỳ/công ty/kho/hình thức",
-   "expected": "Tổng khớp chi tiết, phân bổ và số thuế; không lẫn scope",
-   "status": "PARTIAL",
-   "evidence": [
-    "tools/e2e-reports.cjs",
-    "tools/e2e-contract-status-scope.cjs"
-   ],
-   "note": "Đã kiểm tổng cân/thực giao và phạm vi công ty. Còn đối chiếu đầy đủ tổ hợp kỳ, kho, hình thức và chi tiết thuế."
-  },
-  {
-   "id": "XH-06",
-   "title": "Word/Excel/PDF trên cùng fixture",
-   "expected": "Đọc lại số liệu, đơn vị, pháp nhân, cột và mẫu; đối chiếu cả bố cục",
-   "status": "PARTIAL",
-   "evidence": [
-    "tools/accept.cjs",
-    "tools/e2e-export-parity.cjs"
-   ],
-   "note": "Nghiệm thu local đọc lại Word, Excel, PDF và kiểm tra bố cục. Còn đối chiếu đầy đủ pháp nhân, đơn vị và mẫu trên cùng bộ fixture."
-  },
-  {
-   "id": "XH-07",
-   "title": "Chốt năm/kỳ, đổi danh mục/license, nhập bổ sung",
-   "expected": "Không sửa ngầm chứng từ lịch sử; mở lại chỉ đúng quyền",
-   "status": "PARTIAL",
-   "evidence": [
-    "tools/e2e-archive-ops.cjs"
-   ],
-   "note": "Đã kiểm thao tác lưu trữ và mở hồ sơ. Còn đối chiếu quyền mở lại và snapshot khi đổi đồng thời danh mục/giấy phép."
-  },
-  {
-   "id": "XH-08",
-   "title": "Đồng bộ Google Sheets nhiều công ty và gián đoạn",
-   "expected": "Không gửi sai sheet/scope; không log token; retry không nhân đôi",
-   "status": "PARTIAL",
-   "evidence": [
-    "tools/e2e-gsync-parity.cjs",
-    "tests/gsync-interrupt.test.cjs"
-   ],
-   "note": "Đã kiểm retry, phạm vi và ngữ cảnh đổi giữa chừng với Google giả lập. Còn nghiệm thu môi trường tích hợp thực."
-  },
-  {
-   "id": "XH-09",
-   "title": "Mẫu nhập Excel A/B, thay sheet/header, mapping/default",
-   "expected": "Đúng context; file mẫu không tự sao chép ngoài yêu cầu",
-   "status": "PARTIAL",
-   "evidence": [
-    "tools/e2e-excel-template.cjs"
-   ],
-   "note": "Đã kiểm với hai file A/B trên IndexedDB và SQLite tham chiếu: mẫu mặc định, mapping, sheet/header và chuyển công ty không tự sao chép mẫu hoặc đợt. Kho dùng chung; phân quyền mẫu ở tầng native còn mở."
-  },
-  {
-   "id": "XH-10",
-   "title": "Lưu trữ qua năm, đính kèm, hợp đồng/tờ khai",
-   "expected": "Đọc lại đủ, không orphan, không mất liên kết",
-   "status": "PARTIAL",
-   "evidence": [
-    "tools/e2e-archive-ops.cjs",
-    "tools/e2e-roundtrip.cjs"
-   ],
-   "note": "Đã kiểm lưu trữ, khôi phục lặp và liên kết nghiệp vụ trên IndexedDB và SQLite tham chiếu. Còn đối chiếu đầy đủ liên kết qua năm trên bản cài chính thức."
-  },
-  {
-   "id": "XH-11",
-   "title": "Merge bản cũ/mới cùng ID, trùng khác ID",
-   "expected": "Giữ revision mới, idempotent, không ghi đè/sai tổng",
-   "status": "PARTIAL",
-   "evidence": [
-    "tools/e2e-roundtrip.cjs",
-    "tests/backup-merge.test.cjs"
-   ],
-   "note": "Đã kiểm nhập lặp và hợp nhất theo revision. Còn đối chiếu dữ liệu và tổng cho các trường hợp trùng khác ID trên fixture nghiệm thu."
-  },
-  {
-   "id": "XH-12",
-   "title": "Crash khi import/backup/restore/chốt năm",
-   "expected": "Rollback/resume đúng, không mất hoặc nhân đôi giao dịch",
-   "status": "PARTIAL",
-   "evidence": [
-    "tests/restore-resume.test.cjs",
-    "tests/backup-rotate-newest.test.cjs"
-   ],
-   "note": "Đã có kiểm thử gián đoạn khi nhập bản sao và bảo toàn backup không xác minh được. Còn kiểm crash cutover native, khóa liên tiến trình và chốt năm."
-  },
-  {
-   "id": "XH-13",
-   "title": "So sánh production v2.27.1 với candidate sau cài đè",
-   "expected": "Đối chiếu counts, tổng nghiệp vụ, attachment, mẫu, auth, cấu hình",
-   "status": "PARTIAL",
-   "evidence": [
-    "installer/test-setup.ps1"
-   ],
-   "note": "Windows QA run 46878393403 tại 909a908 đã nâng cấp từ v2.27.1 đã kiểm SHA-256. Còn đối chiếu dữ liệu nghiệp vụ, tài khoản và giấy phép production trên candidate cuối."
-  },
-  {
-   "id": "XH-14",
-   "title": "Cài đè production có giấy phép hợp lệ",
-   "expected": "Giữ binding, license, clock và tài khoản; không yêu cầu cấp lại sai policy",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_XUATHANG_APP_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "XH-15",
-   "title": "Đối chiếu bộ cài chính thức và SHA đã nghiệm thu",
-   "expected": "BUILD_INFO/version/hash khớp; QA không phát hành; quyền riêng",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_XUATHANG_APP_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-01",
-   "title": "Request hợp lệ",
-   "expected": "Parse thành công",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-02",
-   "title": "Response hợp lệ",
-   "expected": "Xác minh thành công",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-03",
-   "title": "Sai chữ ký",
-   "expected": "Từ chối",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-04",
-   "title": "Sai khóa ghim",
-   "expected": "Từ chối",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-05",
-   "title": "Sai signature domain",
-   "expected": "Từ chối",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-06",
-   "title": "Sửa purpose",
-   "expected": "Từ chối",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-07",
-   "title": "Sửa scope",
-   "expected": "Từ chối",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-08",
-   "title": "Sửa request ID",
-   "expected": "Từ chối",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-09",
-   "title": "Encoding không hợp lệ",
-   "expected": "Từ chối",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-10",
-   "title": "Payload vượt giới hạn",
-   "expected": "Từ chối",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-11",
-   "title": "Sai Product ID",
-   "expected": "Từ chối",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-12",
-   "title": "Sai Machine binding",
-   "expected": "Từ chối",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-13",
-   "title": "Sai Installation ID",
-   "expected": "Từ chối",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-14",
-   "title": "Sai Company ID",
-   "expected": "Từ chối",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-15",
-   "title": "Sai MST",
-   "expected": "Từ chối",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-16",
-   "title": "Sai Account ID",
-   "expected": "Từ chối",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-17",
-   "title": "COMPANY_ADMIN dùng cho INSTALL_ADMIN",
-   "expected": "Từ chối",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-18",
-   "title": "INSTALL_ADMIN dùng cho COMPANY_ADMIN",
-   "expected": "Từ chối",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-19",
-   "title": "Response app A dùng cho app B",
-   "expected": "Từ chối",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-20",
-   "title": "HAKA4 thông thường dùng để reset",
-   "expected": "Từ chối",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-21",
-   "title": "Request hết hạn",
-   "expected": "Từ chối",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-22",
-   "title": "Response hết hạn",
-   "expected": "Từ chối",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-23",
-   "title": "Response phát lại",
-   "expected": "Từ chối",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-24",
-   "title": "Request cũ sau khi tạo request mới",
-   "expected": "Từ chối",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-25",
-   "title": "Hai lần submit đồng thời",
-   "expected": "Chỉ một giao dịch hợp lệ",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-26",
-   "title": "Lùi đồng hồ",
-   "expected": "Xử lý theo clock policy",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-27",
-   "title": "Mất file clock",
-   "expected": "Không bypass",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-28",
-   "title": "Khởi động lại trong phiên recovery",
-   "expected": "Không tự gia hạn",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-29",
-   "title": "Hủy recovery",
-   "expected": "Không cấp quyền",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-30",
-   "title": "Response cho tài khoản đã xóa",
-   "expected": "Từ chối",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-31",
-   "title": "Reset admin hợp lệ",
-   "expected": "Mật khẩu mới hoạt động",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-32",
-   "title": "Mật khẩu cũ sau reset",
-   "expected": "Không còn hoạt động",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-33",
-   "title": "Mật khẩu mới không hợp lệ",
-   "expected": "Không commit",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-34",
-   "title": "Xác nhận mật khẩu không khớp",
-   "expected": "Không commit",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-35",
-   "title": "Crash trước commit",
-   "expected": "Credential cũ được bảo toàn",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-36",
-   "title": "Crash sau commit",
-   "expected": "Không replay; credential mới giữ nguyên",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-37",
-   "title": "Lỗi ghi journal",
-   "expected": "Không mutation không kiểm soát",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-38",
-   "title": "Hết dung lượng",
-   "expected": "Rollback an toàn",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-39",
-   "title": "Journal hỏng",
-   "expected": "Fail closed",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-40",
-   "title": "Reset tài khoản A",
-   "expected": "Tài khoản B không đổi",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-41",
-   "title": "Verify thành công nhưng chưa đổi mật khẩu",
-   "expected": "Không vào nghiệp vụ",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-42",
-   "title": "Gọi IPC trực tiếp",
-   "expected": "Trusted authorization",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-43",
-   "title": "Renderer tự khai admin",
-   "expected": "Từ chối",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-44",
-   "title": "Reset khi license hết hạn",
-   "expected": "Không gia hạn hoặc bypass",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-45",
-   "title": "Reset khi lockout",
-   "expected": "Chỉ xóa lockout đích sau commit",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-46",
-   "title": "Reset thành công",
-   "expected": "Thu hồi phiên cũ của tài khoản đích",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-47",
-   "title": "Reset Install Admin",
-   "expected": "Không mở nghiệp vụ công ty",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-48",
-   "title": "Reset không đổi account mode",
-   "expected": "Mode được bảo toàn",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-49",
-   "title": "So sánh license trước/sau",
-   "expected": "Không thay đổi",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-50",
-   "title": "So sánh dữ liệu nghiệp vụ trước/sau",
-   "expected": "Không sai lệch",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-51",
-   "title": "Product chưa đăng ký",
-   "expected": "Từ chối ký",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-52",
-   "title": "Chưa xác minh quyền yêu cầu",
-   "expected": "Không phát hành",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-53",
-   "title": "Vault chưa xác thực lại",
-   "expected": "Không phát hành",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-54",
-   "title": "Lỗi ghi sổ phát hành",
-   "expected": "Không báo thành công",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-55",
-   "title": "Golden fixture HAK V4",
-   "expected": "Vẫn tương thích",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-56",
-   "title": "Issuer mới, verifier chưa hỗ trợ",
-   "expected": "Capability bị chặn",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-57",
-   "title": "E2E License Center ↔ app",
-   "expected": "Đạt bằng khóa test",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-58",
-   "title": "Production artifact",
-   "expected": "Không bypass hoặc khóa test",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-59",
-   "title": "Nâng cấp từ bản production trước",
-   "expected": "Credential/license/dữ liệu giữ nguyên",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  },
-  {
-   "id": "RC-60",
-   "title": "Kiểm thử hoàn chỉnh trên từng app",
-   "expected": "Bằng chứng đúng SHA",
-   "status": "NOT_RUN",
-   "evidence": [],
-   "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
-  }
- ]
+  "version": 1,
+  "generatedFor": "HAK Group Master V3.3 / License V1.1",
+  "rows": [
+    {
+      "id": "TC-01",
+      "title": "3 công ty, mở tuần tự: DB, auth, backup, audit, cache riêng",
+      "status": "DEFERRED",
+      "evidence": [
+        "tools/e2e-company-scope.cjs"
+      ],
+      "note": "Ngoại lệ B1 đã được chủ dự án phê duyệt (2026-12-01): giữ một kho, lọc theo công ty; có lọc phạm vi nhưng không cô lập kho"
+    },
+    {
+      "id": "TC-02",
+      "title": "HAKA4 của A nạp vào B: từ chối, license cũ nguyên vẹn",
+      "status": "PASS",
+      "evidence": [
+        "tools/e2e-license-company.cjs",
+        "tools/e2e-license-multi.cjs"
+      ],
+      "note": "Đã kiểm lại e2e-license-multi sau sửa 4b9c069. CI run 46877429430 và 46879249791 đạt; chờ xác nhận đúng SHA cuối."
+    },
+    {
+      "id": "TC-03",
+      "title": "MST 13 số và 10-3 trùng: DUPLICATE_MST; input sai bị từ chối",
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/license-fields.test.cjs",
+        "tools/e2e-license-company.cjs"
+      ],
+      "note": "Chuẩn hóa MST đạt; chưa có mã lỗi DUPLICATE_MST riêng"
+    },
+    {
+      "id": "TC-04",
+      "title": "License A hết hạn: A khóa nghiệp vụ, B/C bình thường",
+      "status": "PASS",
+      "evidence": [
+        "tools/e2e-license-expiry.cjs",
+        "tests/license-gate.test.cjs"
+      ],
+      "note": "Ở 8cdf219: kiểm thử E2E hết hạn/gia hạn và unit đồng hồ giả lập kiểm tra các mốc 30/15/7/3/1; chặn ghi ở lớp ứng dụng (D1)."
+    },
+    {
+      "id": "TC-05",
+      "title": "Lùi clock A rồi mở B; migration clock",
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/license-clock.test.cjs"
+      ],
+      "note": "Mốc đồng hồ không hạ; chưa có clock toàn app tách riêng và quy trình mất mốc"
+    },
+    {
+      "id": "TC-06",
+      "title": "Gia hạn khác MST/product: từ chối trước khi ghi",
+      "status": "PASS",
+      "evidence": [
+        "tools/e2e-license-company.cjs",
+        "tools/e2e-license-multi.cjs"
+      ],
+      "note": "Đã kiểm lại e2e-license-multi sau sửa 4b9c069. CI run 46877429430 và 46879249791 đạt; chờ xác nhận đúng SHA cuối."
+    },
+    {
+      "id": "TC-07",
+      "title": "Hủy/lỗi gia hạn: giữ license và dữ liệu cũ",
+      "status": "PASS",
+      "evidence": [
+        "tests/license-journal.test.cjs",
+        "tools/e2e-license-crash.cjs"
+      ],
+      "note": ""
+    },
+    {
+      "id": "TC-08",
+      "title": "Update/repair thông thường: giữ ID/license",
+      "status": "PARTIAL",
+      "evidence": [
+        "installer/test-setup.ps1",
+        ".github/workflows/build-setup.yml",
+        "tools/e2e-license-company.cjs"
+      ],
+      "note": "KCS: test-setup.ps1 kiểm DB identity nhưng không assert giấy phép; ca nâng cấp tự SKIP nếu thiếu bản trước (hạ từ PASS sau KCS độc lập)"
+    },
+    {
+      "id": "TC-09",
+      "title": "IPC/native gọi thẳng bằng entry/view: default deny và audit",
+      "status": "PARTIAL",
+      "evidence": [
+        "tools/e2e-roles.cjs",
+        "tests/hakdb-server.test.cjs",
+        "tools/e2e-native-login.cjs",
+        "tools/e2e-native-flows.cjs",
+        "tools/e2e-native-enroll.cjs"
+      ],
+      "note": "Ứng dụng: default deny + audit. HAKDocs: bắt buộc token, Origin, phiên và phạm vi công ty. V2.28.0 (PR #95), HAKDocs.exe thật trên Windows CI: phiên khởi động chỉ đọc khóa tối thiểu; phiên native kiểm vai trò (người chỉ xem/nhập liệu không ghi được hồ sơ tài khoản, người chỉ xem không ghi nghiệp vụ). Chưa có nhật ký kiểm toán cho các từ chối này nên giữ PARTIAL"
+    },
+    {
+      "id": "TC-10",
+      "title": "Disable/xóa/hạ quyền admin cuối: LAST_ADMIN_PROTECTED",
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/permissions.test.cjs",
+        "tests/auth-schema-roles.test.cjs",
+        "tools/e2e-roles.cjs"
+      ],
+      "note": "KCS: mã LAST_ADMIN_PROTECTED chỉ kiểm ở hàm thuần; đường E2E bị chặn bởi thông báo khác trước đó (hạ từ PASS sau KCS độc lập)"
+    },
+    {
+      "id": "TC-11",
+      "title": "Restore khác MST: từ chối, DB không đổi",
+      "status": "PARTIAL",
+      "evidence": [
+        "tools/e2e-license-multi.cjs"
+      ],
+      "note": "Máy có giấy phép từ chối khôi phục thiếu MST đã cấp phép; chưa có databaseId/binding DB"
+    },
+    {
+      "id": "TC-12",
+      "title": "Restore khác product: từ chối, DB không đổi",
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/backup-integrity.test.cjs"
+      ],
+      "note": "Gói sao lưu mang thẻ ứng dụng; chưa có test riêng cho khác product"
+    },
+    {
+      "id": "TC-13",
+      "title": "Crash từng pha migration: resume/rollback nhất quán",
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/migrate.test.cjs",
+        "tests/restore-resume.test.cjs"
+      ],
+      "note": "Di trú IDB→SQLite và khôi phục có resume; chưa crash tiến trình thật từng pha"
+    },
+    {
+      "id": "TC-14",
+      "title": "Crash từng pha renewal: không mở trạng thái nửa commit",
+      "status": "PASS",
+      "evidence": [
+        "tests/license-journal.test.cjs",
+        "tools/e2e-license-crash.cjs"
+      ],
+      "note": "Crash injection trên trình duyệt thật + unit từng pha"
+    },
+    {
+      "id": "TC-15",
+      "title": "Migration lặp lại: không trùng hồ sơ/record",
+      "status": "PASS",
+      "evidence": [
+        "tests/migrate.test.cjs"
+      ],
+      "note": ""
+    },
+    {
+      "id": "TC-16",
+      "title": "Switch khi backup/OCR/import/sync: drain/hủy an toàn",
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/tasks.test.cjs",
+        "tools/e2e-switch-guard.cjs",
+        "tests/pending-writes.test.cjs"
+      ],
+      "note": "Sổ tác vụ + drain trước khi đổi công ty / đăng xuất: chờ, quá hạn hỏi, Hủy không ngắt tác vụ, việc mới bị từ chối (TASK_BUSY). Chỉ theo dõi lời gọi công khai của các mô-đun đã liệt kê (backup, đồng bộ, lưu trữ, nhập, xuất); OCR / nhập cụ thể chưa đo từng loại"
+    },
+    {
+      "id": "TC-17",
+      "title": "Form chưa lưu: Lưu/Bỏ/Hủy đúng lựa chọn khi đổi công ty",
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/tasks.test.cjs",
+        "tools/e2e-switch-guard.cjs"
+      ],
+      "note": "KCS: E2E dùng modal giả, thao tác Lưu chỉ kiểm ở unit (hạ từ PASS sau KCS độc lập)"
+    },
+    {
+      "id": "TC-18",
+      "title": "Rút ổ dữ liệu ngoài: khóa ghi, không tạo DB trắng",
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/pending-writes.test.cjs"
+      ],
+      "note": "Mất kết nối SQLite chặn app, không quay về IndexedDB (docs/SQLITE_KIEN_TRUC.md); chưa test rút ổ thật"
+    },
+    {
+      "id": "TC-19",
+      "title": "Hết dung lượng khi backup/move/restore: giữ nguồn và backup tốt",
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/batches-atomic.test.cjs",
+        "tests/restore-resume.test.cjs"
+      ],
+      "note": "Mô phỏng hết dung lượng; không có chức năng move"
+    },
+    {
+      "id": "TC-20",
+      "title": "Path chồng lấn giữa hồ sơ: từ chối",
+      "status": "DEFERRED",
+      "evidence": [],
+      "note": "Ngoại lệ B1 đã được chủ dự án phê duyệt (2026-12-01): giữ một kho, lọc theo công ty"
+    },
+    {
+      "id": "TC-21",
+      "title": "Traversal/junction/symlink/UNC/case: chặn vượt phạm vi",
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/hakdb-server.test.cjs"
+      ],
+      "note": "Thư mục sao lưu: từ chối \"..\" / đường dẫn không tuyệt đối (bản tham chiếu + cùng hợp đồng ở HakDb.cs); chưa test junction / symlink / UNC / phân biệt hoa thường"
+    },
+    {
+      "id": "TC-22",
+      "title": "Gỡ hồ sơ nội bộ/ngoài: giữ dữ liệu, auth, backup",
+      "status": "DEFERRED",
+      "evidence": [],
+      "note": "Ngoại lệ B1 đã được chủ dự án phê duyệt (2026-12-01): giữ một kho, lọc theo công ty (không có chức năng gỡ hồ sơ)"
+    },
+    {
+      "id": "TC-23",
+      "title": "Đăng ký lại tombstone: đúng identity, không reset auth",
+      "status": "DEFERRED",
+      "evidence": [],
+      "note": "Ngoại lệ B1 đã được chủ dự án phê duyệt (2026-12-01): giữ một kho, lọc theo công ty"
+    },
+    {
+      "id": "TC-24",
+      "title": "Browser storage/temp/drafts: không đọc nhầm hồ sơ",
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/storage-keys-static.test.cjs",
+        "tools/e2e-persist-keys.cjs"
+      ],
+      "note": "Khóa có phạm vi theo công ty cho bộ lọc / bản nháp; kho dùng chung"
+    },
+    {
+      "id": "TC-25",
+      "title": "Google Sheets/OAuth: không sync sai spreadsheet/context",
+      "status": "PARTIAL",
+      "evidence": [
+        "tools/e2e-gsync-parity.cjs",
+        "tests/gsync-snapshot-key.test.cjs"
+      ],
+      "note": "Cấu hình Sheet theo từng công ty; không dùng OAuth"
+    },
+    {
+      "id": "TC-26",
+      "title": "Excel template A/B: mapping/default tách biệt",
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/excel-template.test.cjs",
+        "tools/e2e-excel-template.cjs"
+      ],
+      "note": "Mẫu nhập dùng chung toàn máy (một kho)"
+    },
+    {
+      "id": "TC-27",
+      "title": "Build NSIS -WX: không lỗi/cảnh báo",
+      "status": "PASS",
+      "evidence": [
+        "installer/test-setup.ps1",
+        ".github/workflows/build-setup.yml",
+        "installer/setup.nsi"
+      ],
+      "note": "makensis /WX trên runner Windows"
+    },
+    {
+      "id": "TC-28",
+      "title": "Silent install/argv/log: không lộ credential, không bypass setup",
+      "status": "PARTIAL",
+      "evidence": [
+        "installer/test-setup.ps1"
+      ],
+      "note": "/S không tạo tài khoản trống, thông tin đăng nhập nhập ở lần mở đầu; chưa có provisioning không giám sát"
+    },
+    {
+      "id": "TC-29",
+      "title": "Regression nghiệp vụ: baseline và test mới đạt",
+      "status": "PASS",
+      "evidence": [
+        "tools/accept.cjs",
+        "tools/e2e-flow.cjs",
+        "tools/e2e-export-parity.cjs",
+        "tools/e2e-reports.cjs"
+      ],
+      "note": "npm test + toàn bộ e2e của workflow CI"
+    },
+    {
+      "id": "TC-30",
+      "title": "Windows sạch: new/update/uninstall/reinstall",
+      "status": "PARTIAL",
+      "evidence": [
+        "installer/test-setup.ps1",
+        ".github/workflows/build-setup.yml"
+      ],
+      "note": "Runner Windows sạch: dữ liệu ngoài thư mục cài được giữ; license/tài khoản nằm trong kho trình duyệt chưa kiểm được bằng script"
+    },
+    {
+      "id": "TC-31",
+      "title": "Launcher chưa auth, entry thao tác license: từ chối mutation",
+      "status": "PARTIAL",
+      "evidence": [
+        "tools/e2e-roles.cjs"
+      ],
+      "note": "Không có Launcher (B1); entry/view bị từ chối thao tác giấy phép"
+    },
+    {
+      "id": "TC-32",
+      "title": "Single và chuyển account mode: step-up, không bypass",
+      "status": "PARTIAL",
+      "evidence": [
+        "tools/e2e-login-modes.cjs",
+        "tools/e2e-roles.cjs"
+      ],
+      "note": "Ở 8cdf219: step-up ứng dụng ràng buộc tài khoản, công ty, vai trò và bản ghi xác thực trước/sau khi chờ; xác thực Windows theo SID và bootstrap Install Admin vẫn mở."
+    },
+    {
+      "id": "TC-33",
+      "title": "Reset mật khẩu A bằng recovery B: từ chối, không đổi mode",
+      "status": "PASS",
+      "evidence": [
+        "tools/e2e-recovery.cjs",
+        "tests/recovery-parity.test.cjs"
+      ],
+      "note": "Khóa thử"
+    },
+    {
+      "id": "TC-34",
+      "title": "Gói backup hỏng/traversal/schema mới: từ chối trước swap",
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/backup-integrity.test.cjs",
+        "tests/schema-security.test.cjs"
+      ],
+      "note": "ZIP/JSON ứng dụng ghi và kiểm Manifest V2 (metadata, phạm vi, SHA-256 và kích thước từng phần), đọc lại bản tự động trước khi công bố. Snapshot SQLite native, xác thực nguồn và swap có journal chưa nghiệm thu."
+    },
+    {
+      "id": "TC-35",
+      "title": "DB cùng MST khác databaseId: xác nhận admin trước thay thế",
+      "status": "DEFERRED",
+      "evidence": [],
+      "note": "Ngoại lệ B1 đã được chủ dự án phê duyệt (2026-12-01): giữ một kho, lọc theo công ty (chưa có databaseId)"
+    },
+    {
+      "id": "TC-36",
+      "title": "DB chưa rõ binding: recovery, không tự gán MST",
+      "status": "DEFERRED",
+      "evidence": [],
+      "note": "Ngoại lệ B1 đã được chủ dự án phê duyệt (2026-12-01): giữ một kho, lọc theo công ty"
+    },
+    {
+      "id": "TC-37",
+      "title": "Move qua volume, crash giữa copy",
+      "status": "N/A",
+      "evidence": [],
+      "note": "Ứng dụng không có chức năng di chuyển thư mục dữ liệu (dữ liệu ở %LOCALAPPDATA%\\HAK_XUATHANG)"
+    },
+    {
+      "id": "TC-38",
+      "title": "Hai tiến trình truy cập cùng DB: chặn ghi đồng thời",
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/hakdb-server.test.cjs"
+      ],
+      "note": "HAKDocs một thể hiện; chưa test hai tiến trình"
+    },
+    {
+      "id": "TC-39",
+      "title": "Registry hoặc lockout lỗi: recovery/fail closed",
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/auth-lockout.test.cjs",
+        "tools/e2e-native-login.cjs"
+      ],
+      "note": "Lockout hỏng: tạm khóa 15 phút (fail closed); không có registry (B1). Native: khóa 5 lần sai bền vững qua khởi động lại HAKDocs (Windows CI)"
+    },
+    {
+      "id": "TC-40",
+      "title": "Sửa trường khóa bằng import/UI/IPC: từ chối hoặc sync, audit",
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/license-fields.test.cjs",
+        "tools/e2e-license-company.cjs"
+      ],
+      "note": "UI và import; chưa có kiểm tra ở HAKDocs"
+    },
+    {
+      "id": "TC-41",
+      "title": "License optional rỗng/required thiếu",
+      "status": "PASS",
+      "evidence": [
+        "tests/license-mahs.test.cjs",
+        "tools/e2e-license-company.cjs"
+      ],
+      "note": ""
+    },
+    {
+      "id": "TC-42",
+      "title": "Downgrade schema không hỗ trợ: chặn ghi, hướng dẫn recovery",
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/hakdb-engine.test.cjs"
+      ],
+      "note": "Bản tham chiếu Node từ chối cơ sở dữ liệu schema mới hơn kèm hướng dẫn; HakDb.cs cùng hợp đồng nhưng chưa có test C# riêng"
+    },
+    {
+      "id": "TC-43",
+      "title": "Worker timeout khi switch: không ép thoát",
+      "status": "PASS",
+      "evidence": [
+        "tests/tasks.test.cjs",
+        "tools/e2e-switch-guard.cjs"
+      ],
+      "note": "Quá hạn: hỏi Đợi tiếp / Hủy; Hủy giữ nguyên tác vụ, không ép thoát, không báo thành công"
+    },
+    {
+      "id": "TC-44",
+      "title": "Quản trị bản cài không có admin hồ sơ: không truy cập nghiệp vụ",
+      "status": "PARTIAL",
+      "evidence": [
+        "tools/e2e-roles.cjs"
+      ],
+      "note": "Mật khẩu bản cài chỉ dùng cho thêm giấy phép; không mở dữ liệu"
+    },
+    {
+      "id": "TC-45",
+      "title": "Khác MST đối tác trên phiếu cân: nhập hợp lệ",
+      "status": "PARTIAL",
+      "evidence": [
+        "tools/e2e-flow.cjs"
+      ],
+      "note": "App không áp MST chủ lên dữ liệu đối tác; chưa có test riêng"
+    },
+    {
+      "id": "TC-46",
+      "title": "Backup auth/clock/license không ghi đè trạng thái bảo mật",
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/auth-lockout.test.cjs",
+        "tools/e2e-login-modes.cjs",
+        "tests/license-clock.test.cjs"
+      ],
+      "note": "KCS: phần giấy phép/đồng hồ/khóa đăng nhập chỉ kiểm bằng regex trên mã nguồn backup.js, chưa có test hành vi (hạ từ PASS sau KCS độc lập)"
+    },
+    {
+      "id": "TC-47",
+      "title": "License hết hạn giữa phiên: dừng ghi mới, đóng giao dịch an toàn",
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/license-gate.test.cjs"
+      ],
+      "note": "Ở 8cdf219: cảnh báo theo mốc, chặn ghi mới và kiểm tra lại hạn trước khi restore. Nghiệm thu quyền tại các endpoint native còn mở."
+    },
+    {
+      "id": "TC-48",
+      "title": "Fault injection registry commit, audit fail",
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/license-journal.test.cjs",
+        "tools/e2e-license-crash.cjs"
+      ],
+      "note": "Fault injection giấy phép; chưa có registry; chưa test audit lỗi"
+    },
+    {
+      "id": "TC-49",
+      "title": "Quên mật khẩu admin hồ sơ, recovery CapPhep hợp lệ",
+      "status": "PASS",
+      "evidence": [
+        "tools/e2e-recovery.cjs",
+        "tests/recovery-parity.test.cjs"
+      ],
+      "note": "Khóa thử, cờ capability tắt mặc định"
+    },
+    {
+      "id": "TC-50",
+      "title": "Quên mật khẩu quản trị bản cài",
+      "status": "PASS",
+      "evidence": [
+        "tools/e2e-recovery.cjs",
+        "tests/recovery-parity.test.cjs"
+      ],
+      "note": "Khóa thử"
+    },
+    {
+      "id": "TC-51",
+      "title": "Recovery sai product/install/request/tài khoản/phạm vi",
+      "status": "PASS",
+      "evidence": [
+        "tools/e2e-recovery.cjs",
+        "tests/recovery-parity.test.cjs"
+      ],
+      "note": ""
+    },
+    {
+      "id": "TC-52",
+      "title": "Recovery hết hạn, giả mạo, phát lại",
+      "status": "PASS",
+      "evidence": [
+        "tools/e2e-recovery.cjs",
+        "tests/recovery-parity.test.cjs"
+      ],
+      "note": ""
+    },
+    {
+      "id": "TC-53",
+      "title": "Hủy hoặc crash khi đặt mật khẩu mới",
+      "status": "PARTIAL",
+      "evidence": [
+        "tools/e2e-recovery.cjs",
+        "tests/recovery-parity.test.cjs"
+      ],
+      "note": "Hủy/lỗi trước commit giữ nguyên; commit là một lần ghi CAS; chưa crash tiến trình thật"
+    },
+    {
+      "id": "TC-54",
+      "title": "Reset khi lockout hoặc license hết hạn",
+      "status": "PASS",
+      "evidence": [
+        "tools/e2e-recovery.cjs"
+      ],
+      "note": "Khôi phục được, giấy phép vẫn hết hạn và vẫn chặn ghi"
+    },
+    {
+      "id": "TC-55",
+      "title": "Reset thành công: phiên cũ và tài khoản khác",
+      "status": "PARTIAL",
+      "evidence": [
+        "tools/e2e-recovery.cjs",
+        "tools/e2e-roles.cjs"
+      ],
+      "note": "KCS: e2e-recovery chỉ có 1 người dùng, chưa assert thu hồi phiên/stamp khi khôi phục (hạ từ PASS sau KCS độc lập)"
+    },
+    {
+      "id": "TC-56",
+      "title": "E2E app và CapPhep chính thức",
+      "status": "PARTIAL",
+      "evidence": [
+        "tools/e2e-recovery-html.cjs"
+      ],
+      "note": "KCS: test dùng khóa tự sinh, chưa chạy bản QA chính thức (e2e-recovery-rc2) trong CI (hạ từ PASS sau KCS độc lập)"
+    },
+    {
+      "id": "TC-57",
+      "title": "Đọc DB lỗi/schema lạ/MST sai trước Store/migrator",
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/migrate.test.cjs"
+      ],
+      "note": "Dữ liệu nguồn hỏng dừng trước khi ghi; chưa có binding MST"
+    },
+    {
+      "id": "TC-58",
+      "title": "Crash đăng ký mới từng pha registry/license/settings",
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/license-journal.test.cjs",
+        "tools/e2e-license-crash.cjs"
+      ],
+      "note": "Pha giấy phép + cấu hình công ty; không có registry"
+    },
+    {
+      "id": "TC-59",
+      "title": "Migration license legacy: đích tồn tại, lỗi giữa copy và commit",
+      "status": "PARTIAL",
+      "evidence": [
+        "tools/e2e-license-multi.cjs",
+        "tests/license-journal.test.cjs"
+      ],
+      "note": "Di trú active→licenses trong bộ nhớ; chưa qua journal riêng"
+    },
+    {
+      "id": "TC-60",
+      "title": "Hai submit đồng thời; đổi màn hoặc hủy giữa xác minh",
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/license-journal.test.cjs"
+      ],
+      "note": "Hai giao dịch đồng thời: một chạy (TASK_BUSY); chưa test hủy giữa xác minh bằng UI"
+    },
+    {
+      "id": "TC-61",
+      "title": "IPC từ màn sai, iframe, session cũ, đang drain",
+      "status": "PARTIAL",
+      "evidence": [
+        "tools/e2e-roles.cjs",
+        "tests/hakdb-server.test.cjs"
+      ],
+      "note": "Phiên cũ mất quyền khi vai trò đổi; HAKDocs yêu cầu phiên; chưa test iframe / drain"
+    },
+    {
+      "id": "TC-62",
+      "title": "Backup thành công/lỗi/hàng đợi nhiều tác vụ",
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/pending-writes.test.cjs"
+      ],
+      "note": "Chưa có hàng đợi tác vụ riêng"
+    },
+    {
+      "id": "TC-63",
+      "title": "Crash trong migration account và lockout",
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/auth-premode.test.cjs",
+        "tests/auth-lockout.test.cjs"
+      ],
+      "note": "Không copy credential sang hồ sơ khác; lockout hỏng không tự reset"
+    },
+    {
+      "id": "TC-64",
+      "title": "Installer chạy đồng thời với app hoặc journal chưa commit",
+      "status": "PARTIAL",
+      "evidence": [
+        "installer/stop-hakdocs.ps1"
+      ],
+      "note": "Bộ cài dừng HAKDocs trước khi cài; chưa test đồng thời"
+    },
+    {
+      "id": "TC-65",
+      "title": "A→B→C→A qua tiến trình mới, vai trò khác nhau",
+      "status": "DEFERRED",
+      "evidence": [],
+      "note": "Ngoại lệ B1 đã được chủ dự án phê duyệt (2026-12-01): giữ một kho, lọc theo công ty (một tiến trình)"
+    },
+    {
+      "id": "TC-66",
+      "title": "Nâng cấp bộ cài thực từ bản production liền trước",
+      "status": "PARTIAL",
+      "evidence": [
+        "installer/test-setup.ps1",
+        ".github/workflows/build-setup.yml"
+      ],
+      "note": "Windows QA run 46874190162 tại 8cdf219 đạt nâng cấp từ bộ cài production v2.27.1 đã xác minh checksum, giữ dữ liệu và tệp người dùng. Bản QA cùng số phiên bản; chưa kiểm license production."
+    },
+    {
+      "id": "TC-67",
+      "title": "Gia hạn/reattach: admin bản cài nhưng thiếu admin hồ sơ",
+      "status": "PARTIAL",
+      "evidence": [
+        "tools/e2e-roles.cjs"
+      ],
+      "note": "company.add yêu cầu vai trò Quản trị + mật khẩu bản cài; chưa có reattach"
+    },
+    {
+      "id": "TC-68",
+      "title": "Journal hỏng/quá giới hạn/ngoài allowlist: fail closed",
+      "status": "PASS",
+      "evidence": [
+        "tests/license-journal.test.cjs",
+        "tools/e2e-license-crash.cjs"
+      ],
+      "note": "Journal hỏng/quá 1 MB/sai phiên bản: chặn mở, giữ bằng chứng"
+    },
+    {
+      "id": "TC-69",
+      "title": "CI bị hủy, test timeout, thiếu artifact hoặc SHA khác",
+      "status": "PARTIAL",
+      "evidence": [
+        ".github/workflows/quality.yml"
+      ],
+      "note": "Chỉ gộp khi CI xanh đúng SHA (đã áp dụng ở các PR #75–#81); chưa có kiểm tra tự động bắt buộc"
+    },
+    {
+      "id": "TC-70",
+      "title": "Build QA và production: khóa ghim, không bypass",
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/scan-release.test.cjs",
+        "tools/scan-release.cjs",
+        ".github/workflows/build-setup.yml"
+      ],
+      "note": "KCS: chưa có test so khóa công khai ghim; regex cờ HAKR1 neo đầu dòng nên bỏ sót biến thể (hạ từ PASS sau KCS độc lập)"
+    },
+    {
+      "id": "TC-71",
+      "title": "Snapshot cũ / xóa clock: không tự coi lần đầu",
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/license-clock.test.cjs"
+      ],
+      "note": "Mốc không hạ; mất mốc vẫn được coi như lần đầu (giới hạn offline)"
+    },
+    {
+      "id": "TC-72",
+      "title": "Nghiệp vụ đặc thù và import/export trước/sau nâng cấp",
+      "status": "PARTIAL",
+      "evidence": [
+        "tools/e2e-versions.cjs",
+        "tools/e2e-export-parity.cjs",
+        "tools/accept.cjs"
+      ],
+      "note": "Hồi quy đạt; chưa so sánh số liệu bằng dữ liệu thật trước/sau nâng cấp bộ cài"
+    },
+    {
+      "id": "LC-01",
+      "title": "V4 golden: HAK4/HAKA4/.haksetup tương thích verifier cũ",
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/auth-license.test.cjs",
+        "tools/e2e-license-html.cjs"
+      ],
+      "note": "KCS: chưa có fixture vàng V4 độc lập; test V4 là issuer-sim cùng repo (hạ từ PASS sau KCS độc lập)"
+    },
+    {
+      "id": "LC-02",
+      "title": "Sai chữ ký, encoding, key, nonce, size: từ chối",
+      "status": "PASS",
+      "evidence": [
+        "tests/auth-license.test.cjs"
+      ],
+      "note": ""
+    },
+    {
+      "id": "LC-03",
+      "title": "Sai product/machine/request: không kích hoạt",
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/auth-license.test.cjs"
+      ],
+      "note": "KCS: auth-license.test.cjs chưa có ca Product sai ở grant/request (chỉ có ở lớp native) (hạ từ PASS sau KCS độc lập)"
+    },
+    {
+      "id": "LC-04",
+      "title": "Product ngoài danh mục: không ký",
+      "status": "PARTIAL",
+      "evidence": [
+        "tools/e2e-recovery-html.cjs"
+      ],
+      "note": "Công cụ chỉ nhận com.hakgroup.*; chưa có danh mục sản phẩm bật/tắt"
+    },
+    {
+      "id": "LC-05",
+      "title": "MST 10/13 số, giữ zero đầu, canonical",
+      "status": "PASS",
+      "evidence": [
+        "tools/e2e-license-html.cjs"
+      ],
+      "note": ""
+    },
+    {
+      "id": "LC-06",
+      "title": "Migration v1 trùng MST khác tên",
+      "status": "NOT_STARTED",
+      "evidence": [],
+      "note": "Phạm vi License Center (danh mục công ty theo MST) chưa được giao nâng cấp"
+    },
+    {
+      "id": "LC-07",
+      "title": "MST sai/thiếu hoặc xung đột: cách ly, xử lý thủ công",
+      "status": "NOT_STARTED",
+      "evidence": [],
+      "note": "Như LC-06"
+    },
+    {
+      "id": "LC-08",
+      "title": "Đổi tên cùng MST giữ lịch sử",
+      "status": "NOT_STARTED",
+      "evidence": [],
+      "note": "Như LC-06"
+    },
+    {
+      "id": "LC-09",
+      "title": "Import lại không nhân bản; hỏng/oversize không ghi đè",
+      "status": "NOT_STARTED",
+      "evidence": [],
+      "note": "Như LC-06"
+    },
+    {
+      "id": "LC-10",
+      "title": "Báo cáo ngày thiếu trường bắt buộc: từ chối",
+      "status": "IMPLEMENTED",
+      "evidence": [
+        "tools/HAK-CapPhep-MoiApp.html"
+      ],
+      "note": "Mã có sẵn (validateCompanyProfile); chưa có test trong repo này"
+    },
+    {
+      "id": "LC-11",
+      "title": "Xuất hàng thiếu MaHS hoặc sai định dạng: từ chối",
+      "status": "PASS",
+      "evidence": [
+        "tools/e2e-license-html.cjs"
+      ],
+      "note": ""
+    },
+    {
+      "id": "LC-12",
+      "title": "Google Sheets URL sai origin/path/gid: từ chối",
+      "status": "IMPLEMENTED",
+      "evidence": [
+        "tools/HAK-CapPhep-MoiApp.html"
+      ],
+      "note": "Mã có sẵn; chưa có test"
+    },
+    {
+      "id": "LC-13",
+      "title": "Đúng hạn Việt Nam; ngày sai/quá khứ bị chặn",
+      "status": "IMPLEMENTED",
+      "evidence": [
+        "tools/HAK-CapPhep-MoiApp.html"
+      ],
+      "note": "+07:00; chưa có test"
+    },
+    {
+      "id": "LC-14",
+      "title": "Gia hạn cùng MST giữ dữ liệu; khác MST bị chặn",
+      "status": "PASS",
+      "evidence": [
+        "tools/e2e-license-company.cjs"
+      ],
+      "note": "Phía app"
+    },
+    {
+      "id": "LC-15",
+      "title": "Hủy/lỗi update giữ license cũ",
+      "status": "PASS",
+      "evidence": [
+        "tests/license-journal.test.cjs",
+        "tools/e2e-license-crash.cjs"
+      ],
+      "note": "Phía app"
+    },
+    {
+      "id": "LC-16",
+      "title": "Upgrade thông thường theo policy giữ license",
+      "status": "PARTIAL",
+      "evidence": [
+        "tools/e2e-license-company.cjs"
+      ],
+      "note": "KCS: chưa có nâng cấp thật giữ giấy phép; mới chứng minh mở lại cùng seed (hạ từ PASS sau KCS độc lập)"
+    },
+    {
+      "id": "LC-17",
+      "title": "Cấp lại từng hồ sơ; lỗi một không chặn hồ sơ khác",
+      "status": "PASS",
+      "evidence": [
+        "tools/e2e-license-multi.cjs"
+      ],
+      "note": "Phía app Đã kiểm lại e2e-license-multi sau sửa 4b9c069. CI run 46877429430 và 46879249791 đạt; chờ xác nhận đúng SHA cuối."
+    },
+    {
+      "id": "LC-18",
+      "title": "Reset admin công ty thành công, không đổi license",
+      "status": "PASS",
+      "evidence": [
+        "tools/e2e-recovery.cjs",
+        "tests/recovery-parity.test.cjs"
+      ],
+      "note": ""
+    },
+    {
+      "id": "LC-19",
+      "title": "Reset admin bản cài không mở dữ liệu công ty",
+      "status": "PASS",
+      "evidence": [
+        "tools/e2e-recovery.cjs",
+        "tests/recovery-parity.test.cjs"
+      ],
+      "note": ""
+    },
+    {
+      "id": "LC-20",
+      "title": "Reset sai scope/MST/account/product/binding/request: từ chối",
+      "status": "PASS",
+      "evidence": [
+        "tools/e2e-recovery.cjs",
+        "tests/recovery-parity.test.cjs"
+      ],
+      "note": ""
+    },
+    {
+      "id": "LC-21",
+      "title": "Recovery hết hạn, giả mạo, phát lại: từ chối",
+      "status": "PASS",
+      "evidence": [
+        "tools/e2e-recovery.cjs",
+        "tests/recovery-parity.test.cjs"
+      ],
+      "note": ""
+    },
+    {
+      "id": "LC-22",
+      "title": "Crash/hủy reset: trạng thái nhất quán",
+      "status": "PARTIAL",
+      "evidence": [
+        "tools/e2e-recovery.cjs",
+        "tests/recovery-parity.test.cjs"
+      ],
+      "note": "Chưa crash tiến trình thật"
+    },
+    {
+      "id": "LC-23",
+      "title": "Reset khi lockout/hết hạn: không bypass license",
+      "status": "PASS",
+      "evidence": [
+        "tools/e2e-recovery.cjs"
+      ],
+      "note": ""
+    },
+    {
+      "id": "LC-24",
+      "title": "Reset thu hồi session đích, giữ tài khoản khác",
+      "status": "PARTIAL",
+      "evidence": [
+        "tools/e2e-recovery.cjs",
+        "tools/e2e-roles.cjs"
+      ],
+      "note": "KCS: chưa assert thu hồi phiên đích khi khôi phục (e2e-recovery chỉ 1 người dùng) (hạ từ PASS sau KCS độc lập)"
+    },
+    {
+      "id": "LC-25",
+      "title": "Tự khóa, khóa tay, reload: cần xác thực lại",
+      "status": "NOT_STARTED",
+      "evidence": [],
+      "note": "Công cụ cấp phép chưa có tự khóa khóa vault"
+    },
+    {
+      "id": "LC-26",
+      "title": "Re-auth cho reset/export vault/đổi password/batch",
+      "status": "PARTIAL",
+      "evidence": [
+        "tools/e2e-recovery-html.cjs"
+      ],
+      "note": "Đã có cho cấp khôi phục; chưa cho export vault / đổi mật khẩu / cấp hàng loạt"
+    },
+    {
+      "id": "LC-27",
+      "title": "Đổi mật khẩu vault giữ fingerprint",
+      "status": "NOT_STARTED",
+      "evidence": [],
+      "note": "Chưa có chức năng"
+    },
+    {
+      "id": "LC-28",
+      "title": "Restore .hakkey cũ hợp lệ; sai pass/key/file lỗi bị chặn",
+      "status": "IMPLEMENTED",
+      "evidence": [
+        "tools/HAK-CapPhep-MoiApp.html"
+      ],
+      "note": "Mã có sẵn; chưa có test"
+    },
+    {
+      "id": "LC-29",
+      "title": "Không sinh key mới âm thầm khi mất browser storage",
+      "status": "IMPLEMENTED",
+      "evidence": [
+        "tools/HAK-CapPhep-MoiApp.html"
+      ],
+      "note": "Phải bấm tạo khóa; chưa có test"
+    },
+    {
+      "id": "LC-30",
+      "title": "Sổ phát hành có journal; lỗi ghi sổ không báo thành công",
+      "status": "PARTIAL",
+      "evidence": [
+        "tools/e2e-recovery-html.cjs"
+      ],
+      "note": "Sổ RECOVERY có; chưa có sổ cho kích hoạt / gia hạn"
+    },
+    {
+      "id": "LC-31",
+      "title": "Nhiều tab/thao tác ký đồng thời không ghi đè lịch sử",
+      "status": "NOT_STARTED",
+      "evidence": [],
+      "note": "Chưa có"
+    },
+    {
+      "id": "LC-32",
+      "title": "Backup/restore danh mục không đổi key",
+      "status": "NOT_STARTED",
+      "evidence": [],
+      "note": "Chưa có gói sao lưu danh mục mã hóa"
+    },
+    {
+      "id": "LC-33",
+      "title": "Log/export không lộ private material; CSV an toàn",
+      "status": "PARTIAL",
+      "evidence": [
+        "tools/e2e-recovery-html.cjs"
+      ],
+      "note": "Sổ khôi phục không lưu mã / mật khẩu; chưa có export CSV"
+    },
+    {
+      "id": "LC-34",
+      "title": "UI không thực thi nội dung nhập, không tải script mạng",
+      "status": "IMPLEMENTED",
+      "evidence": [
+        "tools/HAK-CapPhep-MoiApp.html"
+      ],
+      "note": "Một tệp HTML offline; chưa có test"
+    },
+    {
+      "id": "LC-35",
+      "title": "Hết hạn một công ty không ảnh hưởng công ty khác",
+      "status": "PASS",
+      "evidence": [
+        "tools/e2e-license-multi.cjs",
+        "tools/e2e-license-expiry.cjs"
+      ],
+      "note": "Đã kiểm lại e2e-license-multi sau sửa 4b9c069. CI run 46877429430 và 46879249791 đạt; chờ xác nhận đúng SHA cuối."
+    },
+    {
+      "id": "LC-36",
+      "title": "Clock rollback/restore không hạ mốc đã xác minh",
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/license-clock.test.cjs"
+      ],
+      "note": "Phía app"
+    },
+    {
+      "id": "LC-37",
+      "title": "Thu hồi offline hiển thị đúng giới hạn",
+      "status": "DEFERRED",
+      "evidence": [],
+      "note": "P2, chưa được phê duyệt"
+    },
+    {
+      "id": "LC-38",
+      "title": "Revision/key rotation được verifier thực thi",
+      "status": "DEFERRED",
+      "evidence": [],
+      "note": "P2, chưa được phê duyệt; HAKR1 có kid để chuẩn bị"
+    },
+    {
+      "id": "LC-39",
+      "title": "E2E CapPhep ↔ app bằng test key; reset và kích hoạt tách biệt",
+      "status": "PASS",
+      "evidence": [
+        "tools/e2e-recovery-html.cjs",
+        "tools/e2e-license-html.cjs"
+      ],
+      "note": "Kích hoạt (HAKA4) và khôi phục (HAKRA1) riêng biệt"
+    },
+    {
+      "id": "LC-40",
+      "title": "Chrome/Edge Web Crypto, reload/mất storage/bản cài Windows",
+      "status": "PARTIAL",
+      "evidence": [
+        "tools/e2e-license-html.cjs"
+      ],
+      "note": "Chạy trên Chromium; chưa Edge/Chrome thật"
+    },
+    {
+      "id": "LC-41",
+      "title": "Máy cũ offline sau chuyển thiết bị: không tuyên bố vô hiệu tức thì",
+      "status": "NOT_STARTED",
+      "evidence": [],
+      "note": "Chưa có TRANSFER_DEVICE"
+    },
+    {
+      "id": "LC-42",
+      "title": "Không có chức năng chưa hỗ trợ được báo PASS giả",
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/conformance-matrix.test.cjs"
+      ],
+      "note": "KCS: dòng tự tham chiếu, test chỉ kiểm tệp bằng chứng tồn tại (hạ từ PASS sau KCS độc lập)"
+    },
+    {
+      "id": "LC-43",
+      "title": "HAKA4 kích hoạt đưa vào recovery: từ chối",
+      "status": "PASS",
+      "evidence": [
+        "tools/e2e-recovery.cjs",
+        "tests/recovery-parity.test.cjs"
+      ],
+      "note": ""
+    },
+    {
+      "id": "LC-44",
+      "title": "Recovery bản cài dùng phản hồi công ty và ngược lại: từ chối",
+      "status": "PASS",
+      "evidence": [
+        "tools/e2e-recovery.cjs",
+        "tests/recovery-parity.test.cjs"
+      ],
+      "note": ""
+    },
+    {
+      "id": "LC-45",
+      "title": "Hai recovery cùng lúc, phản hồi cũ, crash sau consume",
+      "status": "PASS",
+      "evidence": [
+        "tools/e2e-recovery.cjs",
+        "tests/recovery-parity.test.cjs"
+      ],
+      "note": ""
+    },
+    {
+      "id": "LC-46",
+      "title": "Renewal thất bại ở từng pha: giữ license cũ, DB và pending nhất quán",
+      "status": "PASS",
+      "evidence": [
+        "tests/license-journal.test.cjs",
+        "tools/e2e-license-crash.cjs"
+      ],
+      "note": ""
+    },
+    {
+      "id": "LC-47",
+      "title": "Issuer và verifier khác phiên bản: golden V4 đạt; capability không hỗ trợ bị chặn",
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/hakr1-ref.test.cjs",
+        "tools/e2e-license-html.cjs"
+      ],
+      "note": "KCS: chưa có fixture vàng V4; phần app từ chối HAKR1 đã có test (hạ từ PASS sau KCS độc lập)"
+    },
+    {
+      "id": "LC-48",
+      "title": "Thiếu/khôi phục clock: fail closed",
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/license-clock.test.cjs",
+        "tests/recovery-parity.test.cjs"
+      ],
+      "note": "Recovery từ chối khi đồng hồ bất thường; mất mốc vẫn như lần đầu"
+    },
+    {
+      "id": "XH-01",
+      "title": "Nhập lại phiếu cân Excel, khác sheet/header/đơn vị và mã trùng",
+      "expected": "Không nhân đôi; cảnh báo xung đột; giữ dữ liệu gốc và số 0 đầu",
+      "status": "PARTIAL",
+      "evidence": [
+        "tools/e2e-excel-template.cjs"
+      ],
+      "note": "Đã kiểm trên Chromium với IndexedDB và SQLite tham chiếu: tiêu đề biến đổi, kg/tấn, phiếu trùng, mã 0101/101/0007 và byte tệp gốc. Còn ma trận xung đột khi nhập lại đủ phạm vi."
+    },
+    {
+      "id": "XH-02",
+      "title": "Quy đổi kg/MT/BDMT, trống/0/âm, làm tròn",
+      "expected": "Khớp công thức hiện hành và tổng kiểm soát; không tự đổi đơn vị",
+      "status": "PARTIAL",
+      "evidence": [
+        "tools/e2e-nonpositive.cjs"
+      ],
+      "note": "Đã kiểm tra phiếu không dương và tổng thực giao. Còn đối chiếu đủ kết hợp MT/BDMT và làm tròn trong bộ fixture nghiệm thu."
+    },
+    {
+      "id": "XH-03",
+      "title": "Hợp đồng cha–con, phụ lục, chứng thư; sửa một chi tiết",
+      "expected": "Chỉ thay đúng chi tiết; liên kết/revision và lượng hiện hành đúng",
+      "status": "PARTIAL",
+      "evidence": [
+        "tools/e2e-contract-status.cjs",
+        "tests/contract-model.test.cjs"
+      ],
+      "note": "Đã kiểm trạng thái và mô hình cha–con. Còn đối chiếu thay đúng một chi tiết, phụ lục và chứng thư trong bộ fixture nghiệm thu."
+    },
+    {
+      "id": "XH-04",
+      "title": "Nhập trùng tờ khai/giấy nộp tiền, khai bổ sung/hoàn thuế",
+      "expected": "Không cộng đôi khoản đã nộp; giữ nghi trùng và cảnh báo theo policy",
+      "status": "PARTIAL",
+      "evidence": [
+        "tools/e2e-customs.cjs"
+      ],
+      "note": "Đã kiểm thử luồng tờ khai, nộp và hoàn thuế. Cần bằng chứng đầy đủ các trường hợp nghi trùng và khai bổ sung trên cùng fixture nghiệm thu."
+    },
+    {
+      "id": "XH-05",
+      "title": "Báo cáo lọc kỳ/công ty/kho/hình thức",
+      "expected": "Tổng khớp chi tiết, phân bổ và số thuế; không lẫn scope",
+      "status": "PARTIAL",
+      "evidence": [
+        "tools/e2e-reports.cjs",
+        "tools/e2e-contract-status-scope.cjs"
+      ],
+      "note": "Đã kiểm tổng cân/thực giao và phạm vi công ty. Còn đối chiếu đầy đủ tổ hợp kỳ, kho, hình thức và chi tiết thuế."
+    },
+    {
+      "id": "XH-06",
+      "title": "Word/Excel/PDF trên cùng fixture",
+      "expected": "Đọc lại số liệu, đơn vị, pháp nhân, cột và mẫu; đối chiếu cả bố cục",
+      "status": "PARTIAL",
+      "evidence": [
+        "tools/accept.cjs",
+        "tools/e2e-export-parity.cjs"
+      ],
+      "note": "Nghiệm thu local đọc lại Word, Excel, PDF và kiểm tra bố cục. Còn đối chiếu đầy đủ pháp nhân, đơn vị và mẫu trên cùng bộ fixture."
+    },
+    {
+      "id": "XH-07",
+      "title": "Chốt năm/kỳ, đổi danh mục/license, nhập bổ sung",
+      "expected": "Không sửa ngầm chứng từ lịch sử; mở lại chỉ đúng quyền",
+      "status": "PARTIAL",
+      "evidence": [
+        "tools/e2e-archive-ops.cjs"
+      ],
+      "note": "Đã kiểm thao tác lưu trữ và mở hồ sơ. Còn đối chiếu quyền mở lại và snapshot khi đổi đồng thời danh mục/giấy phép."
+    },
+    {
+      "id": "XH-08",
+      "title": "Đồng bộ Google Sheets nhiều công ty và gián đoạn",
+      "expected": "Không gửi sai sheet/scope; không log token; retry không nhân đôi",
+      "status": "PARTIAL",
+      "evidence": [
+        "tools/e2e-gsync-parity.cjs",
+        "tests/gsync-interrupt.test.cjs"
+      ],
+      "note": "Đã kiểm retry, phạm vi và ngữ cảnh đổi giữa chừng với Google giả lập. Còn nghiệm thu môi trường tích hợp thực."
+    },
+    {
+      "id": "XH-09",
+      "title": "Mẫu nhập Excel A/B, thay sheet/header, mapping/default",
+      "expected": "Đúng context; file mẫu không tự sao chép ngoài yêu cầu",
+      "status": "PARTIAL",
+      "evidence": [
+        "tools/e2e-excel-template.cjs"
+      ],
+      "note": "Đã kiểm với hai file A/B trên IndexedDB và SQLite tham chiếu: mẫu mặc định, mapping, sheet/header và chuyển công ty không tự sao chép mẫu hoặc đợt. Kho dùng chung; phân quyền mẫu ở tầng native còn mở."
+    },
+    {
+      "id": "XH-10",
+      "title": "Lưu trữ qua năm, đính kèm, hợp đồng/tờ khai",
+      "expected": "Đọc lại đủ, không orphan, không mất liên kết",
+      "status": "PARTIAL",
+      "evidence": [
+        "tools/e2e-archive-ops.cjs",
+        "tools/e2e-roundtrip.cjs"
+      ],
+      "note": "Đã kiểm lưu trữ, khôi phục lặp và liên kết nghiệp vụ trên IndexedDB và SQLite tham chiếu. Còn đối chiếu đầy đủ liên kết qua năm trên bản cài chính thức."
+    },
+    {
+      "id": "XH-11",
+      "title": "Merge bản cũ/mới cùng ID, trùng khác ID",
+      "expected": "Giữ revision mới, idempotent, không ghi đè/sai tổng",
+      "status": "PARTIAL",
+      "evidence": [
+        "tools/e2e-roundtrip.cjs",
+        "tests/backup-merge.test.cjs"
+      ],
+      "note": "Đã kiểm nhập lặp và hợp nhất theo revision. Còn đối chiếu dữ liệu và tổng cho các trường hợp trùng khác ID trên fixture nghiệm thu."
+    },
+    {
+      "id": "XH-12",
+      "title": "Crash khi import/backup/restore/chốt năm",
+      "expected": "Rollback/resume đúng, không mất hoặc nhân đôi giao dịch",
+      "status": "PARTIAL",
+      "evidence": [
+        "tests/restore-resume.test.cjs",
+        "tests/backup-rotate-newest.test.cjs"
+      ],
+      "note": "Đã có kiểm thử gián đoạn khi nhập bản sao và bảo toàn backup không xác minh được. Còn kiểm crash cutover native, khóa liên tiến trình và chốt năm."
+    },
+    {
+      "id": "XH-13",
+      "title": "So sánh production v2.27.1 với candidate sau cài đè",
+      "expected": "Đối chiếu counts, tổng nghiệp vụ, attachment, mẫu, auth, cấu hình",
+      "status": "PARTIAL",
+      "evidence": [
+        "installer/test-setup.ps1"
+      ],
+      "note": "Windows QA run 46878393403 tại 909a908 đã nâng cấp từ v2.27.1 đã kiểm SHA-256. Còn đối chiếu dữ liệu nghiệp vụ, tài khoản và giấy phép production trên candidate cuối."
+    },
+    {
+      "id": "XH-14",
+      "title": "Cài đè production có giấy phép hợp lệ",
+      "expected": "Giữ binding, license, clock và tài khoản; không yêu cầu cấp lại sai policy",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_XUATHANG_APP_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "XH-15",
+      "title": "Đối chiếu bộ cài chính thức và SHA đã nghiệm thu",
+      "expected": "BUILD_INFO/version/hash khớp; QA không phát hành; quyền riêng",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_XUATHANG_APP_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-01",
+      "title": "Request hợp lệ",
+      "expected": "Parse thành công",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-02",
+      "title": "Response hợp lệ",
+      "expected": "Xác minh thành công",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-03",
+      "title": "Sai chữ ký",
+      "expected": "Từ chối",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-04",
+      "title": "Sai khóa ghim",
+      "expected": "Từ chối",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-05",
+      "title": "Sai signature domain",
+      "expected": "Từ chối",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-06",
+      "title": "Sửa purpose",
+      "expected": "Từ chối",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-07",
+      "title": "Sửa scope",
+      "expected": "Từ chối",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-08",
+      "title": "Sửa request ID",
+      "expected": "Từ chối",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-09",
+      "title": "Encoding không hợp lệ",
+      "expected": "Từ chối",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-10",
+      "title": "Payload vượt giới hạn",
+      "expected": "Từ chối",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-11",
+      "title": "Sai Product ID",
+      "expected": "Từ chối",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-12",
+      "title": "Sai Machine binding",
+      "expected": "Từ chối",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-13",
+      "title": "Sai Installation ID",
+      "expected": "Từ chối",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-14",
+      "title": "Sai Company ID",
+      "expected": "Từ chối",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-15",
+      "title": "Sai MST",
+      "expected": "Từ chối",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-16",
+      "title": "Sai Account ID",
+      "expected": "Từ chối",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-17",
+      "title": "COMPANY_ADMIN dùng cho INSTALL_ADMIN",
+      "expected": "Từ chối",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-18",
+      "title": "INSTALL_ADMIN dùng cho COMPANY_ADMIN",
+      "expected": "Từ chối",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-19",
+      "title": "Response app A dùng cho app B",
+      "expected": "Từ chối",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-20",
+      "title": "HAKA4 thông thường dùng để reset",
+      "expected": "Từ chối",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-21",
+      "title": "Request hết hạn",
+      "expected": "Từ chối",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-22",
+      "title": "Response hết hạn",
+      "expected": "Từ chối",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-23",
+      "title": "Response phát lại",
+      "expected": "Từ chối",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-24",
+      "title": "Request cũ sau khi tạo request mới",
+      "expected": "Từ chối",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-25",
+      "title": "Hai lần submit đồng thời",
+      "expected": "Chỉ một giao dịch hợp lệ",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-26",
+      "title": "Lùi đồng hồ",
+      "expected": "Xử lý theo clock policy",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-27",
+      "title": "Mất file clock",
+      "expected": "Không bypass",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-28",
+      "title": "Khởi động lại trong phiên recovery",
+      "expected": "Không tự gia hạn",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-29",
+      "title": "Hủy recovery",
+      "expected": "Không cấp quyền",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-30",
+      "title": "Response cho tài khoản đã xóa",
+      "expected": "Từ chối",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-31",
+      "title": "Reset admin hợp lệ",
+      "expected": "Mật khẩu mới hoạt động",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-32",
+      "title": "Mật khẩu cũ sau reset",
+      "expected": "Không còn hoạt động",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-33",
+      "title": "Mật khẩu mới không hợp lệ",
+      "expected": "Không commit",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-34",
+      "title": "Xác nhận mật khẩu không khớp",
+      "expected": "Không commit",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-35",
+      "title": "Crash trước commit",
+      "expected": "Credential cũ được bảo toàn",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-36",
+      "title": "Crash sau commit",
+      "expected": "Không replay; credential mới giữ nguyên",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-37",
+      "title": "Lỗi ghi journal",
+      "expected": "Không mutation không kiểm soát",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-38",
+      "title": "Hết dung lượng",
+      "expected": "Rollback an toàn",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-39",
+      "title": "Journal hỏng",
+      "expected": "Fail closed",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-40",
+      "title": "Reset tài khoản A",
+      "expected": "Tài khoản B không đổi",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-41",
+      "title": "Verify thành công nhưng chưa đổi mật khẩu",
+      "expected": "Không vào nghiệp vụ",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-42",
+      "title": "Gọi IPC trực tiếp",
+      "expected": "Trusted authorization",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-43",
+      "title": "Renderer tự khai admin",
+      "expected": "Từ chối",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-44",
+      "title": "Reset khi license hết hạn",
+      "expected": "Không gia hạn hoặc bypass",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-45",
+      "title": "Reset khi lockout",
+      "expected": "Chỉ xóa lockout đích sau commit",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-46",
+      "title": "Reset thành công",
+      "expected": "Thu hồi phiên cũ của tài khoản đích",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-47",
+      "title": "Reset Install Admin",
+      "expected": "Không mở nghiệp vụ công ty",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-48",
+      "title": "Reset không đổi account mode",
+      "expected": "Mode được bảo toàn",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-49",
+      "title": "So sánh license trước/sau",
+      "expected": "Không thay đổi",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-50",
+      "title": "So sánh dữ liệu nghiệp vụ trước/sau",
+      "expected": "Không sai lệch",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-51",
+      "title": "Product chưa đăng ký",
+      "expected": "Từ chối ký",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-52",
+      "title": "Chưa xác minh quyền yêu cầu",
+      "expected": "Không phát hành",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-53",
+      "title": "Vault chưa xác thực lại",
+      "expected": "Không phát hành",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-54",
+      "title": "Lỗi ghi sổ phát hành",
+      "expected": "Không báo thành công",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-55",
+      "title": "Golden fixture HAK V4",
+      "expected": "Vẫn tương thích",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-56",
+      "title": "Issuer mới, verifier chưa hỗ trợ",
+      "expected": "Capability bị chặn",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-57",
+      "title": "E2E License Center ↔ app",
+      "expected": "Đạt bằng khóa test",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-58",
+      "title": "Production artifact",
+      "expected": "Không bypass hoặc khóa test",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-59",
+      "title": "Nâng cấp từ bản production trước",
+      "expected": "Credential/license/dữ liệu giữ nguyên",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    },
+    {
+      "id": "RC-60",
+      "title": "Kiểm thử hoàn chỉnh trên từng app",
+      "expected": "Bằng chứng đúng SHA",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "note": "Tiêu chí từ HAK_RECOVERY_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+    }
+  ]
 }
