@@ -188,7 +188,18 @@
     }
     let st = null;
     try {
-      st = await call('/db/status', undefined, { noSession: true, timeout: 4000 });
+      // Máy chậm/đang tải nặng lúc mở app: lần thăm dò đầu có thể quá 4 giây → thử lại tối đa 3 lần (tổng ≤ ~13 giây) trước khi coi là không có HAKDocs (chỉ với lỗi quá thời gian),
+      // để không âm thầm rơi sang chế độ không SQLite chỉ vì một lần chậm.
+      for (let attempt = 0; ; attempt++) {
+        try {
+          st = await call('/db/status', undefined, { noSession: true, timeout: 4000 });
+          break;
+        } catch (e) {
+          // Chỉ thử lại khi quá thời gian (máy chậm); lỗi mạng khác đã được thử lại ngắn bên trong call().
+          if (attempt >= 2 || !(e && e.cause && e.cause.name === 'AbortError')) throw e;
+          await new Promise((ok) => setTimeout(ok, 300));
+        }
+      }
     } catch (e) {
       S.available = false;
       if (expected) {

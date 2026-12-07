@@ -579,6 +579,25 @@ test('SQLite: thử lại trạng thái khi lỗi mạng tạm thời, không th
   }
 });
 
+test('SQLite: thăm dò trạng thái quá thời gian (máy chậm lúc mở app) được thử lại, không rơi âm thầm sang chế độ không SQLite', async () => {
+  const b = await boot(true);
+  const fetch = global.fetch;
+  let probes = 0;
+  global.fetch = async (url, options) => {
+    if (String(url).endsWith('/db/status') && ++probes <= 2) throw Object.assign(new Error('aborted'), { name: 'AbortError' });
+    return fetch(url, options);
+  };
+  try {
+    S._reset();
+    await S.start();
+    assert.equal(probes, 3);
+    assert.equal(S.mode, 'sqlite');
+  } finally {
+    global.fetch = fetch;
+    await b.close();
+  }
+});
+
 test('đọc đủ mục lục SQLite có hơn 50.000 hồ sơ', async () => {
   const { srv } = await boot(true);
   srv.hakdb.db.exec(`

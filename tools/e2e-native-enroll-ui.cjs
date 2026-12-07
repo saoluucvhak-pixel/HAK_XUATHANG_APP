@@ -92,6 +92,8 @@ async function main() {
     let page = await first.newPage();
     await page.goto(url);
     await page.evaluate(() => HAK.Storage.whenReady());
+    // Cờ phiên khởi động được đặt sau khi cổng dữ liệu trả lời: chờ trạng thái thật (đã là true/false) thay vì đọc ngay lúc còn undefined.
+    await page.waitForFunction(() => typeof HAK.Storage.bootstrapOnly === 'boolean', null, { timeout: 60000 });
     assert.equal(
       await page.evaluate(() => HAK.Storage.bootstrapOnly),
       false,
