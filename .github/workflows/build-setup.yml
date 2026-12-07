@@ -13,6 +13,8 @@ on:
 permissions:
   contents: write
   actions: read
+  id-token: write       # attestation nguồn gốc bộ cài (khác với ký số Authenticode)
+  attestations: write
 concurrency:
   group: build-setup-release   # main và tag v* cùng commit không được đăng song song (kiểm 'đã có Release' không còn bị đua)
   cancel-in-progress: false
@@ -175,6 +177,12 @@ jobs:
           }
           $info | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath BUILD_INFO.json -Encoding utf8
           "$hash  $($setup.Name)" | Set-Content -LiteralPath SHA256SUMS.txt -Encoding ascii
+      - name: Attest build provenance (nguồn gốc bộ cài — KHÔNG phải chữ ký số Windows)
+        id: attest
+        continue-on-error: true   # kho riêng không đủ gói có thể không hỗ trợ; kết quả được ghi trung thực, không thay thế Authenticode
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: HAK_QuanLyXuatHang_Setup_v*.exe
       - uses: actions/upload-artifact@v4
         continue-on-error: true   # hết dung lượng artifact của GitHub không được chặn việc đăng bản phát hành (file cài đặt vẫn đính kèm ở Release)
         with:
