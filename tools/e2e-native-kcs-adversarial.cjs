@@ -928,12 +928,26 @@ async function main() {
   };
   const L6 = async (name, builder, exp, sess, extra) => {
     await T('L6: ' + name, () => authPut(builder(), sess), exp || 403, {
-      post: exp === 200 ? authSemantic : authSame,
+      post:
+        exp === 200
+          ? async () => {
+              P = await login('qa_install'); // hồ sơ đổi hợp lệ => mọi phiên cũ bị thu hồi theo thiết kế
+              return authSemantic();
+            }
+          : authSame,
       postAlways: true,
       cleanup: restoreAuth,
       ...(extra || {}),
     });
-    if (exp === 200 && (!sess || sess === ADM)) ADM = await login('qa_admin', 'hak'); // hồ sơ đổi hợp lệ => phiên cũ của tài khoản bị thu hồi theo thiết kế
+    if (exp === 200) {
+      P = await login('qa_install');
+      A = await login('qa_a');
+      B = await login('qa_b');
+      C = await login('qa_c');
+      V = await login('qa_viewer');
+      E = await login('qa_entry');
+      ADM = await login('qa_admin', 'hak');
+    } // hồ sơ đổi hợp lệ => phiên cũ của tài khoản bị thu hồi theo thiết kế
   };
   await L6('quản trị phụ thêm trường thừa vào hồ sơ quản trị chính', () => mutAuth((o, p) => (p.note = 'x')));
   await L6('quản trị phụ đổi trường disabled của quản trị chính', () => mutAuth((o, p) => (p.disabled = true)));

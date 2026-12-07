@@ -178,6 +178,17 @@ class HAKDocs {
    /* L6b: danh sách công ty của trạm (station.cos) quyết định phạm vi mọi tài khoản khi đồng bộ; chỉ quản trị chính được đổi. */
    Func<Dictionary<string,object>,string> cosOf=a=>{var st=Get(a,"station",null) as Dictionary<string,object>;return st==null?"":CanonJson(Get(st,"cos",null));};
    if(cosOf(old)!=cosOf(neu))throw new HakDbException("scope","Chỉ quản trị chính được đổi danh sách công ty của trạm.");
+   /* L6c: hồ sơ do quản trị phụ ghi phải còn hợp lệ về cấu trúc, nếu không sẽ làm nghẽn mọi lần đồng bộ (và thu hồi quyền) về sau. */
+   if(!String.Equals(Get(neu,"mode",null) as string,"account",StringComparison.Ordinal))throw new HakDbException("scope","Hồ sơ tài khoản phải ở chế độ account.");
+   var nus=Get(neu,"users",null) as System.Collections.IList;if(nus==null||nus.Count==0)throw new HakDbException("scope","Hồ sơ tài khoản thiếu danh sách người dùng.");
+   var ids=new HashSet<string>(StringComparer.Ordinal);var names=new HashSet<string>(StringComparer.Ordinal);
+   foreach(var item in nus){
+    var ud=item as Dictionary<string,object>;if(ud==null)throw new HakDbException("scope","Hồ sơ tài khoản có người dùng không hợp lệ.");
+    var uid=Get(ud,"id",null) as string;var un=((Get(ud,"username",null) as string)??"").Trim().ToLowerInvariant();var ur=ud.ContainsKey("role")?Get(ud,"role",null) as string:"admin";
+    var us=Get(ud,"salt",null) as string;var uh=Get(ud,"hash",null) as string;
+    if(String.IsNullOrWhiteSpace(uid)||uid.Length>128||uid.IndexOf('|')>=0||!System.Text.RegularExpressions.Regex.IsMatch(un,@"^[a-z0-9._-]{2,32}\z")||(ur!="admin"&&ur!="entry"&&ur!="view")||us==null||us.Length<8||us.Length>256||uh==null||!System.Text.RegularExpressions.Regex.IsMatch(uh,@"^[0-9a-f]{64}\z")||!ids.Add(uid)||!names.Add(un))
+     throw new HakDbException("scope","Hồ sơ tài khoản có người dùng sai cấu trúc hoặc trùng mã/tên.");
+   }
    if(!String.Equals(Get(neu,"profileId",null) as string,pid,StringComparison.Ordinal)||(po!=null&&(pn==null||CanonJson(po)!=CanonJson(pn))))
     throw new HakDbException("scope","Chỉ quản trị chính được đổi hồ sơ của quản trị chính.");
   }
