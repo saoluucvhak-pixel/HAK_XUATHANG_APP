@@ -63,12 +63,11 @@
     return p.join(' ').trim();
   }
   function soThanhChu(x) {
-    let ng = Math.trunc(x),
-      le = Math.round((x - ng) * 100);
-    if (le === 100) {
-      ng += 1;
-      le = 0;
-    }
+    // Đọc đúng chuỗi đã làm tròn 2 chữ số như formatSoVN (số bằng chữ luôn khớp số bằng số, kể cả 12,05 → "không năm", không phải "năm").
+    const neg = x < 0,
+      parts2 = Math.abs(x).toFixed(2).split('.'),
+      ng = Number(parts2[0]),
+      le = Number(parts2[1]);
     let chu;
     if (ng === 0) chu = 'không';
     else {
@@ -86,7 +85,8 @@
       }
       chu = parts.join(' ');
     }
-    if (le > 0) chu += ' phẩy ' + doc3(le, true);
+    if (le > 0) chu += ' phẩy ' + (le < 10 ? 'không ' + SO_CHU[le] : doc3(le, true));
+    if (neg && (ng > 0 || le > 0)) chu = 'âm ' + chu;
     return chu.charAt(0).toUpperCase() + chu.slice(1);
   }
   function formatSoVN(n) {

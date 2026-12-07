@@ -34,10 +34,106 @@ class HAKDocs {
  static object DownloadAction(Dictionary<string,object> data){var action=(string)Get(data,"action","list");var paths=SavedDownloads();if(action=="list")return new{items=paths.Select(p=>new{path=p,name=Path.GetFileName(p),exists=File.Exists(p)}).ToArray()};var path=(string)Get(data,"path","");if(!paths.Any(p=>String.Equals(p,path,StringComparison.OrdinalIgnoreCase)))throw new Exception("Tệp không nằm trong danh sách đã lưu của app.");if(action=="open"){if(!File.Exists(path))throw new Exception("Tệp đã di chuyển hoặc bị xóa.");if(!new[]{".docx",".xlsx",".zip",".json",".pdf",".txt"}.Contains(Path.GetExtension(path).ToLowerInvariant()))throw new Exception("Mở loại tệp này từ thư mục.");Process.Start(new ProcessStartInfo(path){UseShellExecute=true});}else if(action=="reveal"){if(!File.Exists(path))throw new Exception("Tệp đã di chuyển hoặc bị xóa.");Process.Start(new ProcessStartInfo("explorer.exe","/select,\""+path+"\""){UseShellExecute=true});}else throw new Exception("Unknown file action.");return new{ok=true};}
  static object VerifyDownload(Dictionary<string,object> data){var path=(string)Get(data,"path","");if(!SavedDownloads().Any(p=>String.Equals(p,path,StringComparison.OrdinalIgnoreCase)))throw new Exception("File chưa được lưu qua app.");return FileProof(path);}
  static object FileProof(string path){using(var input=File.OpenRead(path))using(var hash=System.Security.Cryptography.SHA256.Create()){return new{path,sha256=BitConverter.ToString(hash.ComputeHash(input)).Replace("-","").ToLowerInvariant(),size=input.Length};}}
+ /* Ghi chứng từ ĐẦU RA nguyên tử (Word/PDF/Excel…): tệp tạm cùng thư mục → ghi đủ + Flush(true) → kiểm kích thước và SHA-256 → File.Replace/Move.
+    Tiến trình dừng ở bất kỳ bước nào thì tệp đích hoặc không tồn tại, hoặc còn nguyên bản trước (không bao giờ dở dang); tệp ".part" mồ côi không phải chứng từ và được dọn ở lần lưu sau. */
+ static string SaveFault=null; // chỉ đặt bởi tiến trình con của --selftest-atomic-save; không đọc từ môi trường
+ static void FaultAt(string stage){if(SaveFault!=null&&SaveFault==stage)System.Diagnostics.Process.GetCurrentProcess().Kill();}
+ static readonly System.Text.RegularExpressions.Regex OrphanPart=new System.Text.RegularExpressions.Regex(@"\.[0-9a-f]{32}\.part$");
+ static void CleanOrphanParts(string target){
+  try{
+   var dir=Path.GetDirectoryName(target);var prefix=Path.GetFileName(target)+".";
+   foreach(var f in Directory.GetFiles(dir,Path.GetFileName(target)+".*.part")){
+    var n=Path.GetFileName(f);
+    if(n.StartsWith(prefix,StringComparison.OrdinalIgnoreCase)&&OrphanPart.IsMatch(n)){try{File.Delete(f);}catch(Exception){}}
+   }
+  }catch(Exception){}
+ }
+ static string Sha256Hex(byte[] bytes){using(var h=SHA256.Create())return BitConverter.ToString(h.ComputeHash(bytes)).Replace("-","").ToLowerInvariant();}
+ static void AtomicWriteFile(string target,byte[] bytes){
+  var dir=Path.GetDirectoryName(Path.GetFullPath(target));
+  CleanOrphanParts(target);
+  string temp=Path.Combine(dir,Path.GetFileName(target)+"."+Guid.NewGuid().ToString("N")+".part");
+  FaultAt("before-create");
+  try{
+   using(var fs=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
+    FaultAt("after-temp-create");
+    int half=bytes.Length/2;
+    fs.Write(bytes,0,half);fs.Flush(true);
+    FaultAt("mid-write");
+    fs.Write(bytes,half,bytes.Length-half);fs.Flush(true);
+   }
+   var written=File.ReadAllBytes(temp);
+   if(written.Length!=bytes.Length||Sha256Hex(written)!=Sha256Hex(bytes))throw new IOException("Tệp vừa ghi không khớp nội dung gốc; không thay thế tệp đích.");
+   FaultAt("before-replace");
+   if(File.Exists(target))File.Replace(temp,target,null);else File.Move(temp,target);
+   FaultAt("after-replace");
+  }finally{try{if(File.Exists(temp))File.Delete(temp);}catch(Exception){}}
+ }
+ static bool OutputComplete(string ext,byte[] b){
+  if(b.Length<30)return false;
+  if(ext==".docx"||ext==".xlsx"||ext==".zip"){
+   if(b[0]!=0x50||b[1]!=0x4B||b[2]!=3||b[3]!=4)return false;
+   for(int i=b.Length-22;i>=Math.Max(0,b.Length-22-65535);i--)if(b[i]==0x50&&b[i+1]==0x4B&&b[i+2]==5&&b[i+3]==6)return true;
+   return false;
+  }
+  if(ext==".pdf"){var tail=Encoding.ASCII.GetString(b,Math.Max(0,b.Length-64),Math.Min(64,b.Length));return Encoding.ASCII.GetString(b,0,5)=="%PDF-"&&tail.Contains("%%EOF");}
+  return true;
+ }
+ static byte[] SyntheticOutput(string ext,int size,byte seed){
+  var b=new byte[size];for(int i=0;i<size;i++)b[i]=(byte)((i*31+seed)&0xFF);
+  if(ext==".pdf"){var head=Encoding.ASCII.GetBytes("%PDF-1.4\n");Array.Copy(head,b,head.Length);var tail=Encoding.ASCII.GetBytes("\n%%EOF\n");Array.Copy(tail,0,b,size-tail.Length,tail.Length);}
+  else{b[0]=0x50;b[1]=0x4B;b[2]=3;b[3]=4;b[size-22]=0x50;b[size-21]=0x4B;b[size-20]=5;b[size-19]=6;}
+  return b;
+ }
+ static int AtomicSaveChild(string target,string source,string stage){
+  SaveFault=stage=="none"?null:stage;
+  AtomicWriteFile(target,File.ReadAllBytes(source));
+  return 0;
+ }
+ static int AtomicSaveSelfTest(string work){
+  bool ok=true;Func<string,bool,bool> check=(msg,pass)=>{Console.WriteLine((pass?"ĐẠT: ":"HỎNG: ")+msg);if(!pass)ok=false;return pass;};
+  try{
+   if(Directory.Exists(work))Directory.Delete(work,true);Directory.CreateDirectory(work);
+   var exe=Assembly.GetExecutingAssembly().Location;
+   foreach(var ext in new[]{".docx",".pdf"}){
+    var prev=SyntheticOutput(ext,9000,1);var next=SyntheticOutput(ext,12000,2);
+    var src=Path.Combine(work,"input"+ext);File.WriteAllBytes(src,next);var srcHash=Sha256Hex(next);
+    foreach(var withPrev in new[]{true,false})
+     foreach(var stage in new[]{"before-create","after-temp-create","mid-write","before-replace","after-replace"}){
+      var tag=ext+" "+(withPrev?"ghi đè bản cũ":"tệp mới")+" dừng tại "+stage;
+      var target=Path.Combine(work,"BKLS_"+stage+(withPrev?"_old":"_new")+ext);
+      if(withPrev)AtomicWriteFile(target,prev);
+      var psi=new ProcessStartInfo(exe,"--atomic-save-child \""+target+"\" \""+src+"\" "+stage){UseShellExecute=false,CreateNoWindow=true};
+      using(var pr=Process.Start(psi)){if(!pr.WaitForExit(30000)){try{pr.Kill();}catch(Exception){}}check(tag+": tiến trình bị dừng (mã thoát khác 0)",pr.ExitCode!=0);}
+      bool exists=File.Exists(target);
+      if(stage=="after-replace"){
+       var b=exists?File.ReadAllBytes(target):new byte[0];
+       check(tag+": tệp đích đã đầy đủ và đúng bản mới",exists&&Sha256Hex(b)==srcHash&&OutputComplete(ext,b));
+       check(tag+": app chưa ghi nhận 'đã lưu' (không có trong lịch sử tải)",!SavedDownloads().Any(p=>String.Equals(p,target,StringComparison.OrdinalIgnoreCase)));
+      }else if(withPrev){
+       var b=File.ReadAllBytes(target);
+       check(tag+": tệp đích vẫn là bản cũ nguyên vẹn",Sha256Hex(b)==Sha256Hex(prev)&&OutputComplete(ext,b));
+      }else check(tag+": chưa có tệp đích dở dang",!exists);
+      if(exists&&stage!="after-replace")check(tag+": tệp đích đầy đủ (không bị cắt)",OutputComplete(ext,File.ReadAllBytes(target)));
+      // Tệp .part mồ côi (nếu có) không mang tên chứng từ và không đầy đủ → không thể bị nhầm là chứng từ hoàn tất.
+      foreach(var part in Directory.GetFiles(work,Path.GetFileName(target)+".*.part"))check(tag+": tệp .part mồ côi không phải chứng từ hoàn tất",!part.EndsWith(ext,StringComparison.OrdinalIgnoreCase));
+      // Mở lại ứng dụng và xuất lại: thành công, đúng bản mới, mã băm khớp, đầu vào không đổi, .part mồ côi được dọn.
+      var psi2=new ProcessStartInfo(exe,"--atomic-save-child \""+target+"\" \""+src+"\" none"){UseShellExecute=false,CreateNoWindow=true};
+      using(var pr2=Process.Start(psi2)){pr2.WaitForExit(30000);check(tag+": xuất lại thành công (mã thoát 0)",pr2.ExitCode==0);}
+      var fin=File.ReadAllBytes(target);
+      check(tag+": sau xuất lại đúng bản mới, đầy đủ, SHA-256 khớp",Sha256Hex(fin)==srcHash&&OutputComplete(ext,fin));
+      check(tag+": dữ liệu đầu vào không đổi (SHA-256)",Sha256Hex(File.ReadAllBytes(src))==srcHash);
+      check(tag+": không còn tệp .part mồ côi sau xuất lại",Directory.GetFiles(work,Path.GetFileName(target)+".*.part").Length==0);
+     }
+   }
+  }catch(Exception e){Console.WriteLine("HỎNG: ngoại lệ "+e.GetType().Name+": "+e.Message);ok=false;}
+  Console.WriteLine(ok?"AtomicSave selftest: ĐẠT":"AtomicSave selftest: HỎNG");
+  return ok?0:1;
+ }
  static object SaveDownload(Dictionary<string,object> data){
   var name=Path.GetFileName((string)Get(data,"name","ChungTu.docx"));var ext=Path.GetExtension(name).ToLowerInvariant();if(!new[]{".docx",".xlsx",".xls",".csv",".zip",".json",".pdf",".txt",".gs"}.Contains(ext))throw new Exception("Unsupported download format.");
   var bytes=Convert.FromBase64String((string)Get(data,"base64",""));object result=null;Exception error=null;
-  var thread=new Thread(()=>{try{using(var dialog=new System.Windows.Forms.SaveFileDialog()){dialog.Title="Lưu chứng từ HAK";dialog.FileName=name;var previous=SavedDownloads().FirstOrDefault();dialog.InitialDirectory=previous!=null&&Directory.Exists(Path.GetDirectoryName(previous))?Path.GetDirectoryName(previous):Downloads();dialog.Filter="Tệp "+ext+"|*"+ext;dialog.DefaultExt=ext.TrimStart('.');dialog.AddExtension=true;dialog.OverwritePrompt=true;dialog.RestoreDirectory=true;using(var owner=new System.Windows.Forms.Form()){owner.ShowInTaskbar=false;owner.TopMost=true;owner.Opacity=0;owner.Width=1;owner.Height=1;owner.StartPosition=System.Windows.Forms.FormStartPosition.CenterScreen;owner.Show();owner.Activate();owner.BringToFront();ForceForeground(owner.Handle);if(dialog.ShowDialog(owner)!=System.Windows.Forms.DialogResult.OK){result=new{canceled=true};return;}File.WriteAllBytes(dialog.FileName,bytes);string warning="";try{RememberDownload(dialog.FileName);}catch{warning="Đã lưu tệp nhưng chưa ghi được lịch sử tải.";}result=new{canceled=false,path=dialog.FileName,warning};}}}catch(Exception e){error=e;}});thread.SetApartmentState(ApartmentState.STA);thread.Start();thread.Join();if(error!=null)throw error;return result;
+  var thread=new Thread(()=>{try{using(var dialog=new System.Windows.Forms.SaveFileDialog()){dialog.Title="Lưu chứng từ HAK";dialog.FileName=name;var previous=SavedDownloads().FirstOrDefault();dialog.InitialDirectory=previous!=null&&Directory.Exists(Path.GetDirectoryName(previous))?Path.GetDirectoryName(previous):Downloads();dialog.Filter="Tệp "+ext+"|*"+ext;dialog.DefaultExt=ext.TrimStart('.');dialog.AddExtension=true;dialog.OverwritePrompt=true;dialog.RestoreDirectory=true;using(var owner=new System.Windows.Forms.Form()){owner.ShowInTaskbar=false;owner.TopMost=true;owner.Opacity=0;owner.Width=1;owner.Height=1;owner.StartPosition=System.Windows.Forms.FormStartPosition.CenterScreen;owner.Show();owner.Activate();owner.BringToFront();ForceForeground(owner.Handle);if(dialog.ShowDialog(owner)!=System.Windows.Forms.DialogResult.OK){result=new{canceled=true};return;}AtomicWriteFile(dialog.FileName,bytes);string warning="";try{RememberDownload(dialog.FileName);}catch{warning="Đã lưu tệp nhưng chưa ghi được lịch sử tải.";}result=new{canceled=false,path=dialog.FileName,warning};}}}catch(Exception e){error=e;}});thread.SetApartmentState(ApartmentState.STA);thread.Start();thread.Join();if(error!=null)throw error;return result;
  }
  static object Status(){return new {app="hak-windows-ocr",version=1,backend="Windows.Media.Ocr",languages=OcrEngine.AvailableRecognizerLanguages.Select(l=>l.LanguageTag).ToArray(),maxBytes=MaxBytes};}
  static byte[] ParseFile(string path){var f=new FileInfo(path);if(!f.Exists||f.Length>MaxBytes)throw new Exception("PDF exceeds the 26 MB limit or is missing.");return File.ReadAllBytes(path);}
@@ -2540,6 +2636,8 @@ class HAKDocs {
  }
  [STAThread]static int Main(string[] args){try{
   if(args.Length==2&&args[0]=="--selftest-password")return PasswordSelfTest(args[1]);
+  if(args.Length==2&&args[0]=="--selftest-atomic-save")return AtomicSaveSelfTest(args[1]);
+  if(args.Length==4&&args[0]=="--atomic-save-child")return AtomicSaveChild(args[1],args[2],args[3]);
   if(args.Length==1&&args[0]=="--selftest-login-throttle")return LoginThrottle.SelfTest()?0:1;
   if(args.Length==1&&args[0]=="--selftest-native-accounts")return NativeAccountsSelfTest();
   if(args.Length==1&&args[0]=="--selftest-credential-store")return CredentialStoreSelfTest();
