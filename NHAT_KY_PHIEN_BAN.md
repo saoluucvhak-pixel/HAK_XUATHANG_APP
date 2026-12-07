@@ -1,5 +1,11 @@
 # Nhật ký thay đổi — App "Quản lý xuất hàng" (hak-bienban)
 
+## Chưa phát hành — 2.28.0, hoàn thiện P0-3 (SHA mã nguồn `7c66954`, chưa tăng phiên bản)
+- **Đợt cân gắn công ty:** đợt Excel mới được đóng dấu công ty đang làm việc (`cid`); sau đăng nhập/đổi công ty app chỉ nạp lại đợt của công ty đang làm việc (đợt cũ chưa có dấu vẫn nạp). Quản trị chính vẫn đọc được mọi công ty qua kho và sao lưu (chính sách phạm vi phiên không đổi); BKLS của công ty hak không còn lẫn phiếu cân của dh.
+- **Máy chủ dữ liệu:** thao tác `/db/tx` thiếu `table`/`op`/`key`/`row` trả 400 thay vì lỗi 500 "The given key was not present in the dictionary" (có ca hồi quy trong bộ KCS đối kháng, nay 499 ca).
+- **Mở app trên máy chậm:** thăm dò trạng thái HAKDocs bị quá thời gian (4 giây) được thử lại tối đa 3 lần trước khi coi là không có HAKDocs; trước đây một lần chậm làm app âm thầm chạy không SQLite (nguyên nhân thật của ca "Chuyển tài khoản qua giao diện" chập chờn).
+- **Kiểm thử mới trên HAKDocs.exe thật (CI Windows):** `tools/e2e-native-bkls.cjs` (nhập file cân, xuất BKLS Word/PDF, chọn mẫu, quyền `templates.manage`, thay mẫu, hai công ty); `tools/e2e-native-account-switch.cjs` (A→B→A, đổi công ty hak→dh→hak, đăng xuất khi đang ghi, phiên cũ bị thu hồi, không còn mã phiên trong bộ nhớ trình duyệt).
+
 ## Chưa phát hành — nâng cấp theo HAK V3.3 (đợt 1, chưa tăng phiên bản)
 - **Khóa thử sai đăng nhập bền:** 5 lần sai khóa 30 giây, tăng gấp đôi mỗi vòng tới tối đa 15 phút; tải lại trang hoặc mở lại app không làm mất khóa. Khóa thuộc máy: không đưa vào sao lưu, khôi phục không xóa được.
 - **Mốc đồng hồ giấy phép:** app ghi thời điểm lớn nhất đã thấy; đồng hồ lùi quá 5 phút thì cảnh báo và hạn giấy phép được tính theo mốc. Hết hạn vẫn chỉ cảnh báo như trước.

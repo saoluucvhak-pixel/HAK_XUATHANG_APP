@@ -246,3 +246,44 @@ Thay thế mục `fc78d0a` ở trên cho mọi kết luận về EXE. Các commi
 **Lưu ý trung thực:** trên SHA `5d73e39`, ở lần chạy sự kiện `pull_request` bước "Chuyển tài khoản qua giao diện" (`tools/e2e-native-enroll-ui.cjs`) quá thời gian 60 giây ở cả hai lần thử, trong khi hai lần chạy `push` cùng SHA đều đạt. Nguyên nhân chưa xác định (log cho thấy các yêu cầu đăng nhập chậm 3–8 giây trên runner đó). Các lần chạy sau trên SHA tài liệu `98d3ac4` (cùng mã sản phẩm) đều đạt, kể cả `pull_request` (Run 47741845795); nguyên nhân vẫn chưa được xác định, ghi nhận là không ổn định theo thời gian của runner, chưa có bằng chứng lỗi mã.
 
 **Còn mở (không đổi):** chưa kiểm kê production; chưa có nâng cấp production thật trên EXE cuối (hồ sơ production hợp lệ chưa được cấp, giữ NOT_RUN/PARTIAL); chưa Windows 10 thật/SmartScreen/hộp thoại tương tác; việc chiếm hợp đồng dùng chung bằng khách mới là hành vi chủ sở hữu đã chấp thuận.
+
+
+## CHỐT P0-3: SHA mã nguồn `7c66954b18d59d258a7728ea0e5bf65d3bd42b92` (2026-12-07)
+
+Mã sản phẩm thay đổi so với `5d73e39` (HakDb.cs, records.js, main.js, storage.js) nên EXE đã được dựng lại và kiểm lại; kết luận về EXE ở các mục trước **không còn áp dụng** cho SHA này.
+
+**Nguyên nhân gốc đã xác định bằng log CI (không suy đoán):**
+
+| Hiện tượng | Nguyên nhân | Xử lý |
+|---|---|---|
+| `POST /db/tx` 400 "guard cần key." (và 500 trước đó) | App gửi `guard` với `meta.id` không xác định (log: "hồ sơ undefined") khi bổ sung số liệu cho mục lục lưu trữ; nhiều khả năng do bản ghi lưu trữ thiếu `id` trong kho thử dùng chung với bộ KCS đối kháng — **nguồn bản ghi chưa được chứng minh**. Máy chủ trước đây ném 500 (KeyNotFound), nay trả 400; app đã bỏ qua và tiếp tục (cảnh báo console) | HakDb.cs trả 400 cho thiếu table/op/key/row; ca hồi quy trong KCS |
+| `importFile` timeout trong e2e BKLS | Harness chờ biển số trong chữ hiển thị, nhưng trang chỉ hiện "N xe · X tấn" | Chờ trạng thái thật (tổng xe/khối lượng) |
+| BKLS hak lẫn phiếu dh sau đăng nhập lại (quản trị chính) | Đợt cân không gắn công ty; nạp lại mọi đợt đọc được | Đợt gắn `cid`, chỉ nạp đợt của công ty đang làm việc; kỳ vọng test giữ nguyên (60,00 tấn, không xe dh) |
+| "Chuyển tài khoản qua giao diện" chập chờn | (1) harness gọi `HAK` khi trang đang tải lại; (2) thăm dò `/db/status` 4 giây bị hủy trên runner chậm (log: `GET /db/status net::ERR_ABORTED`, khoảng trống 9 giây) rồi app chạy không SQLite | Harness chịu trạng thái chuyển tiếp; sản phẩm thử lại thăm dò khi quá thời gian + test hồi quy |
+
+**Bằng chứng trên đúng SHA `7c66954` (accept-windows, job 146451916107, kết quả success; smoke và test Node 18/20/22 cùng success):**
+
+| Hạng mục | Kết quả |
+|---|---|
+| KCS đối kháng trên EXE thật | 499 ca, 0 FAIL |
+| Đa công ty | 231 kiểm tra đạt |
+| BKLS Word/PDF trên EXE thật (phiên native, 2 công ty) | Đạt toàn bộ (mẫu hiện hành + mẫu tải lên, quyền `templates.manage`, thay mẫu, hak không lẫn dh, PDF 1 trang đọc lại bằng pdfjs) |
+| Chuyển tài khoản A→B→A, hak→dh→hak, đăng xuất khi đang ghi | Đạt; đăng nhập 1,3–2,3 s, đổi công ty 0,5 s, đăng xuất 0,9 s, đăng xuất khi đang ghi 0,9 s (không treo); phiên cũ 401; không còn mã phiên trong localStorage/sessionStorage; 20/20 khóa ghi dở đủ nội dung |
+| Chuyển tài khoản qua giao diện từ 2.27.1 (nâng cấp) | Đạt |
+| Build Windows Setup | Run 47767931286, Job 146457333454, Artifact 16037735147 (`HAK_QuanLyXuatHang_Setup`) |
+| Nâng cấp từ production 2.27.1 (fixture, không phải production thật) | Run 47767988417, Job 146457517132, Artifact 16037216294 (`upgrade-evidence`) |
+| Kiểm chứng artifact (SHA-256 EXE ↔ SHA256SUMS ↔ BUILD_INFO) | `verify-build-artifact.yml` chạy khi đẩy lên nhánh PR #95; kết quả ghi trên PR #95 |
+
+Phiên bản vẫn 2.27.1 theo thiết kế (không tăng version, không merge/tag/ký/publish).
+
+**Đối chiếu chuẩn:** Group Master V3.3 (B1 một kho, lọc theo công ty — ngoại lệ đã phê duyệt), License V1.1 (HAK4, giữ Product ID/App ID/khóa công khai, Recovery/HAKR1/HAKRA1 tắt): xem `HAK_CONFORMANCE_REPORT.md`, `HAK_CONFORMANCE_MATRIX.md` (XH-06 thêm bằng chứng `tools/e2e-native-bkls.cjs`, vẫn PARTIAL vì còn đối chiếu đơn vị/mẫu các chứng từ khác), `LICENSE_PROTOCOL_COMPATIBILITY.md`. Không có mã nào được chuyển sang PASS trong đợt này.
+
+**Rủi ro ghi nhận trung thực:** quản trị chính đọc mọi công ty theo chính sách đã chốt (HAKDocs.cs, phạm vi phiên); cách ly công ty bằng dấu `cid` là lọc phía giao diện cho bộ làm việc, còn cách ly quyền do máy chủ thực thi (tài khoản bị giới hạn công ty). Đợt cũ chưa có `cid` vẫn hiện ở mọi công ty của quản trị chính.
+
+**Bộ bằng chứng cho KCS độc lập:** log job 146451916107 (các dòng "Tổng: 499 ca, 0 FAIL", "Đa công ty: 231 kiểm tra đạt", "Xuất BKLS Word/PDF … đạt toàn bộ", "Chuyển tài khoản qua giao diện: A→B→A … đạt", dòng "Thời gian:"), mã nguồn các tệp `tools/e2e-native-bkls.cjs`, `tools/e2e-native-account-switch.cjs`, `tools/e2e-native-kcs-adversarial.cjs`, `tests/db-sqlite.test.cjs` (ca thăm dò quá thời gian), và artifact Setup nêu trên.
+
+**NOT_RUN — cần điều kiện bên ngoài (không tự tạo bằng chứng):**
+
+1. SmartScreen và cài đặt/đăng nhập trên Windows 10 QA thật (CI chỉ là Windows 11 runner).
+2. Nâng cấp từ production 2.27.1 **đã kích hoạt** lên EXE cuối (cần bản sao production được cấp phép trên máy QA cô lập; fixture không thay thế).
+3. Kiểm kê chủ sở hữu trên bản sao production được phép (`ownership-inventory.cjs`, chỉ số đếm tổng hợp, không đưa dữ liệu lên GitHub).

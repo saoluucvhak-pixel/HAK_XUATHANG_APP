@@ -1179,9 +1179,10 @@
       "status": "PARTIAL",
       "evidence": [
         "tools/accept.cjs",
-        "tools/e2e-export-parity.cjs"
+        "tools/e2e-export-parity.cjs",
+        "tools/e2e-native-bkls.cjs"
       ],
-      "note": "Nghiệm thu local đọc lại Word, Excel, PDF và kiểm tra bố cục. Còn đối chiếu đầy đủ pháp nhân, đơn vị và mẫu trên cùng bộ fixture."
+      "note": "Nghiệm thu local đọc lại Word, Excel, PDF và kiểm tra bố cục. Thêm trên HAKDocs.exe thật (CI Windows, phiên native, hai công ty): BKLS Word/PDF bằng mẫu hiện hành và mẫu tải lên — đọc lại khối lượng 60,00/22,00 tấn, số xe, phiếu 0 bị loại, tên và MST công ty, số trang PDF; tài khoản không có templates.manage không tải/xóa được mẫu; hak không lẫn dh. Còn đối chiếu đầy đủ đơn vị và mẫu của các loại chứng từ khác trên cùng bộ fixture (PARTIAL)."
     },
     {
       "id": "XH-07",
