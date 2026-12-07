@@ -1,6 +1,9 @@
 # Nhật ký thay đổi — App "Quản lý xuất hàng" (hak-bienban)
 
 ## Chưa phát hành — 2.28.0, hoàn thiện P0-3 (SHA mã nguồn `7c66954`, chưa tăng phiên bản)
+- **Đăng nhập không còn kẹt khi lỗi truyền tạm thời (ERR_NO_BUFFER_SPACE):** giao dịch chỉ put/del khóa kv được thử lại tối đa 3 lần; "công ty gần nhất" là tùy chọn không chặn việc vào app; nạp lại sau đăng nhập xử lý đúng kết quả `reloadAfterWrites`.
+- **Chứng từ Word/PDF ghi nguyên tử:** HAKDocs ghi tệp tạm → kiểm SHA-256 → thay thế; dừng tiến trình giữa chừng không để lại chứng từ cắt cụt hay mất bản cũ (`--selftest-atomic-save`, 20 kịch bản).
+- **Số bằng chữ:** sửa đọc sai phần thập phân một chữ số (12,05 trước đây đọc như 12,5) và thống nhất cách làm tròn với số bằng số.
 - **Nhật ký từ chối quyền (P0-01):** trên HAKDocs.exe, tài khoản vai trò xem trước đây không ghi được dòng `PERMISSION_DENIED` (403 `scope`); nay server cho phép riêng việc nối dòng `PERMISSION_DENIED`/`auth` vào `audit_log` (tác nhân và công ty do phiên ép, các ghi khác vẫn bị chặn). Mỗi lần từ chối mang số `seq` đối chiếu; đăng xuất chờ ghi xong nhật ký. 9 ca KCS âm mới (tổng 508).
 - **Đợt cân gắn công ty:** đợt Excel mới được đóng dấu công ty đang làm việc (`cid`); sau đăng nhập/đổi công ty app chỉ nạp lại đợt của công ty đang làm việc (đợt cũ chưa có dấu vẫn nạp). Quản trị chính vẫn đọc được mọi công ty qua kho và sao lưu (chính sách phạm vi phiên không đổi); BKLS của công ty hak không còn lẫn phiếu cân của dh.
 - **Máy chủ dữ liệu:** thao tác `/db/tx` thiếu `table`/`op`/`key`/`row` trả 400 thay vì lỗi 500 "The given key was not present in the dictionary" (có ca hồi quy trong bộ KCS đối kháng, nay 499 ca).

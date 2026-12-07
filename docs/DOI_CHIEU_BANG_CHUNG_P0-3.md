@@ -105,3 +105,27 @@ Kết quả `verify-build-artifact` cho Run 47802065761 chạy khi đẩy commit
 | Kiểm chứng artifact | run 47845014781 success: SHA-256 EXE khớp `SHA256SUMS.txt` và `BUILD_INFO.json`, commit khớp head_sha của run |
 
 Hết hiệu lực các ID EXE ở mục 10 (`fdf50ab`): thay bằng mục 11 vì mã sản phẩm (C#) đã đổi. Phiên bản vẫn 2.27.1. Chưa chạy được: SmartScreen/Windows 10, nâng cấp từ production đã kích hoạt, tồn kho sở hữu trên bản sao production (NOT_RUN).
+
+## 12. Vòng chỉ đạo P0 (run 47846721640 đỏ) — mã sản phẩm `beb5d9e63fb4dd164ea4ac39cedf553507cc7325`
+
+**Nguyên nhân gốc lỗi `ERR_NO_BUFFER_SPACE` / `#btnLogout` quá 60 giây** (job 146724330313, tệp `tools/e2e-native-login.cjs:104`): một yêu cầu `POST /db/tx` ghi khóa kv "công ty gần nhất" bị hủy ở tầng truyền (Windows hết bộ đệm socket — lỗi tài nguyên runner, 14 yêu cầu `/db/` trong cả lượt nên không phải quá tải do test). Lỗi ứng dụng thật nằm ở cách xử lý: ghi bị hủy → `writeErrors` → `HAK.reloadAfterWrites` **không ném lỗi** mà chỉ báo toast và trả `false` → cổng đăng nhập không bao giờ nạp lại. Không có thao tác nào ghi lại hoặc thử lại.
+
+| Hạng mục | Sửa | Kiểm thử |
+|---|---|---|
+| Truyền | `app/js/storage.js`: giao dịch chỉ gồm `put`/`del` khóa kv (lặp lại được) thử lại tối đa 3 lần khi lỗi truyền; `append`, bảng nghiệp vụ, giao dịch rỗng, `AbortError` KHÔNG thử lại; bộ đếm `HAK.Storage.netFaults` (không chứa dữ liệu) | `tests/db-sqlite.test.cjs` (ca mới): 2 lần hủy→thành công ở lần 3; 9 lần hủy→bỏ cuộc đúng 4 lần gọi; append/bảng nghiệp vụ/AbortError đúng 1 lần gọi; kết quả đúng 1 dòng |
+| Giao diện | `app/js/config.js` (`set(..., {optional:true})`), `app/js/auth.js` (`rememberCompany` tùy chọn; `reloadResilient` đọc kết quả `reloadAfterWrites`, thử lại rồi nạp lại) | `tools/e2e-native-net-faults.cjs` trên HAKDocs.exe: 12 chu kỳ đăng nhập/đăng xuất (phiên cũ luôn chết), hủy có chủ đích 3 yêu cầu lần đầu, hủy kéo dài, 60 `/db/tx` đồng thời mỗi khóa bị hủy lần đầu (đủ 60, không mất, không trùng), `append` mất kết nối (không thử lại, không ghi trùng, phục hồi), 8 phiên song song, không rò kết nối (netstat ESTABLISHED ≤ trước) và không tăng số tiến trình HAKDocs |
+| Chẩn đoán | `tools/e2e-native-login.cjs` in số kết nối TCP theo trạng thái và số tiến trình khi lỗi (không in token/mật khẩu) | — |
+
+Lượt đỏ trung gian đã sửa đúng nguyên nhân, không nới kiểm thử: `3d25a27` (bộ đếm bị mất khi nạp lại trang → lưu vào sessionStorage), `6b75280` (`reloadAfterWrites` trả `false` chứ không ném → sửa vòng thử lại). CI xanh trên `beb5d9e`: HAK quality push 47858353640 + 47858358620, pull_request 47858372322 (accept-windows, smoke, test 18/20/22).
+
+**Chứng từ (XH-13/14/15 theo mô tả chỉ đạo — lưu ý: ID XH-13/14/15 trong ma trận là tiêu chí nâng cấp/đối chiếu production/bộ cài chính thức, vẫn PARTIAL/NOT_RUN vì cần điều kiện ngoài; phần "đơn vị tính – mẫu chứng từ" được kiểm bằng các ca dưới)**
+- Lỗi thật tìm thấy: `soThanhChu` đọc phần thập phân 1 chữ số thiếu "không" (12,05 thành "năm" = 12,5) và dùng phép làm tròn khác `formatSoVN`. Sửa `app/js/bkls.js` (đọc đúng chuỗi `toFixed(2)`). `tests/bkls-units-templates.test.cjs`: 2.200 cặp chữ/số với bộ đọc ngược độc lập; làm tròn sát .005; tổng 250 xe; quét 9 mẫu Word + mẫu BKLS + Mẫu 01: không có ghi chú kỹ thuật, AI, phiên bản phần mềm, trạng thái kiểm thử, bình luận Word; ca kiểm chứng ngược chứng minh máy quét bắt được vi phạm.
+
+**Dừng tiến trình khi xuất (P0-04 cũ)**
+- Lỗi thật tìm thấy: `SaveDownload` dùng `File.WriteAllBytes` ghi thẳng đè tệp đích (dừng giữa chừng để lại tệp cắt cụt mang tên chứng từ, hoặc mất bản trước). Sửa `installer/native/HAKDocs.cs`: `AtomicWriteFile` (tệp tạm cùng thư mục → Flush → kiểm kích thước + SHA-256 → `File.Replace`/`Move`; dọn `.part` mồ côi).
+- `HAKDocs.exe --selftest-atomic-save` (chạy trong job accept-windows): tiến trình con tự `Kill` ở 5 điểm (trước tạo tệp, vừa tạo tệp tạm, giữa lúc ghi, trước thay thế, sau ghi trước khi báo thành công) × docx/pdf × (ghi đè bản cũ | tệp mới) = 20 kịch bản, mỗi kịch bản mở lại và xuất lại; kiểm mã thoát ≠ 0, tệp đích hoặc không có hoặc là bản cũ nguyên vẹn (SHA-256), `.part` không phải chứng từ, xuất lại đúng bản mới, SHA-256 đầu vào không đổi, `.part` được dọn, và tệp không được ghi vào lịch sử "đã lưu" khi dừng trước thông báo.
+- Chưa kiểm: hộp thoại Lưu thật (cần phiên Windows tương tác); không thể dừng bằng mất điện; xuất nhầm công ty được chặn ở e2e BKLS đa công ty hiện có (`tools/e2e-native-bkls.cjs`, `tools/e2e-native-multicompany.cjs`), không thuộc lớp ghi tệp.
+
+**EXE dựng lại cho `beb5d9e`** (C# đổi): Setup run 47865985265 / job 146792327258 / artifact 16081271524 (zip sha256 `a3884e47…a622b`); `HAK_QuanLyXuatHang_Setup_v2.27.1.exe` 5 160 971 byte, **SHA-256 `9067ca9b9830615ba276feb3cd8be8964175672d73a4f0e3c71f8d1793c2dd9c`**; HAKDocs.exe `49b295f32f56ea50b280a853871586eabe4a064a5376d1dd56f182e711aa3f72`; BUILD_INFO.commit = `beb5d9e…`. Nâng cấp FIXTURE: run 47865990201 / job 146792343388 / artifact 16079852946. Kiểm chứng artifact: run 47866475744 success (SHA-256 khớp `SHA256SUMS.txt` và `BUILD_INFO.json`). Các ID mục 11 (`31738d8`) hết hiệu lực. Attestation chuỗi cung ứng: workflow hiện KHÔNG tạo attestation (không có `attest-build-provenance`) → không thể xác minh, ghi NOT_RUN/chưa triển khai; bằng chứng hiện có là BUILD_INFO + SHA256SUMS + verify run.
+
+Vẫn NOT_RUN (cần chủ sở hữu): SmartScreen Windows 10; nâng cấp từ production 2.27.1 đã kích hoạt → EXE cuối + rollback; inventory trên bản sao production; KCS độc lập ký.
