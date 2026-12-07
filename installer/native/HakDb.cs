@@ -465,14 +465,26 @@ class HakDb : IDisposable {
   check("contracts",oo.Contract,no.Contract);check("customs",oo.Decl,no.Decl);
   /* Chủ sở hữu suy ra từ customers[].companyId: không được đổi/xóa/trùng id để chuyển chủ của hợp đồng/tờ khai ngoài phạm vi */
   var fo=CatalogOwners(nb,oo.Contract);
-  Action<Dictionary<string,HashSet<string>>,Dictionary<string,HashSet<string>>> fin=(oMap,fMap)=>{
+  /* Gắn khách hàng với công ty trong luồng TẠO MỚI: hợp đồng dùng chung hiện có được phép thành của công ty chỉ khi chính hợp đồng được sửa trong lần ghi này VÀ mọi khách có công ty mà hợp đồng trỏ tới là khách MỚI (chưa có trong khối cũ). Đổi companyId của khách đã có, hoặc đổi hợp đồng không liên quan, vẫn bị chặn. */
+  var oldCustIds=new HashSet<string>(StringComparer.Ordinal);var newCustCo=new Dictionary<string,string>(StringComparer.Ordinal);
+  {object oc;if(ob.TryGetValue("customers",out oc)){var oca=A(oc);if(oca!=null)foreach(var x in oca){var d=D(x);object id;if(d!=null&&d.TryGetValue("id",out id)&&id is string)oldCustIds.Add((string)id);}}
+   object nc;if(nb.TryGetValue("customers",out nc)){var nca=A(nc);if(nca!=null)foreach(var x in nca){var d=D(x);object id,cid;if(d!=null&&d.TryGetValue("id",out id)&&id is string&&d.TryGetValue("companyId",out cid)&&cid is string&&((string)cid).Length>0)newCustCo[(string)id]=(string)cid;}}}
+  var allowedClaim=new HashSet<string>(StringComparer.Ordinal);
+  {object oct,nct;ob.TryGetValue("contracts",out oct);nb.TryGetValue("contracts",out nct);var oldC=new Dictionary<string,string>(StringComparer.Ordinal);foreach(var x in A(oct)??new object[0]){var d=D(x);object id;if(d!=null&&d.TryGetValue("id",out id)&&id is string)oldC[(string)id]=Canon(x);}
+   foreach(var x in A(nct)??new object[0]){var d=D(x);object id;if(d==null||!d.TryGetValue("id",out id)||!(id is string))continue;string oc2;if(!oldC.TryGetValue((string)id,out oc2)||oc2==Canon(x))continue;
+    var refs=new List<string>();foreach(var f in PartyFields){object v;if(d.TryGetValue(f,out v)&&v is string)refs.Add((string)v);}
+    object dl;if(d.TryGetValue("details",out dl))foreach(var y in A(dl)??new object[0]){var dd=D(y);object dv;if(dd!=null&&dd.TryGetValue("deliverId",out dv)&&dv is string)refs.Add((string)dv);}
+    if(refs.Where(r=>newCustCo.ContainsKey(r)).All(r=>!oldCustIds.Contains(r)))allowedClaim.Add((string)id);}}
+  var declContract=new Dictionary<string,string>(StringComparer.Ordinal);
+  {object ncu;if(nb.TryGetValue("customs",out ncu))foreach(var x in A(ncu)??new object[0]){var d=D(x);object id,cid;if(d!=null&&d.TryGetValue("id",out id)&&id is string&&d.TryGetValue("contractId",out cid)&&cid is string)declContract[(string)id]=(string)cid;}}
+  Action<Dictionary<string,HashSet<string>>,Dictionary<string,HashSet<string>>,bool> fin=(oMap,fMap,isDecl)=>{
    foreach(var kv in oMap){HashSet<string> fs;fMap.TryGetValue(kv.Key,out fs);
     if(!CatVisible(kv.Value,scope)){if(fs==null||!kv.Value.SetEquals(fs))throw new HakDbException("scope","Không được đổi quan hệ công ty làm thay đổi chủ sở hữu dữ liệu ngoài phạm vi").With("table","kv");}
     else if(fs!=null&&!CatVisible(fs,scope))throw new HakDbException("scope","Không được chuyển dữ liệu sang công ty ngoài phạm vi").With("table","kv");
-    else if(fs!=null&&kv.Value.Count==0&&fs.Count>0)throw new HakDbException("scope","Không được gán khách dùng chung cho một công ty (làm hợp đồng/tờ khai dùng chung thành riêng); dùng chức năng gán chủ sở hữu có xác thực.").With("table","kv");
+    else if(fs!=null&&kv.Value.Count==0&&fs.Count>0&&!(isDecl?(declContract.ContainsKey(kv.Key)&&allowedClaim.Contains(declContract[kv.Key])):allowedClaim.Contains(kv.Key)))throw new HakDbException("scope","Không được gán khách dùng chung cho một công ty (làm hợp đồng/tờ khai dùng chung thành riêng); dùng chức năng gán chủ sở hữu có xác thực.").With("table","kv");
     else if(fs!=null&&kv.Value.Count>0&&fs.Count==0)throw new HakDbException("scope","Không được xóa hoặc bỏ liên kết khách hàng làm hợp đồng/tờ khai của công ty thành dữ liệu dùng chung").With("table","kv");}
   };
-  fin(oo.Contract,fo.Contract);fin(oo.Decl,fo.Decl);
+  fin(oo.Contract,fo.Contract,false);fin(oo.Decl,fo.Decl,true);
   return readd?CatJson.Serialize(nb):newVal;
  }
  /* Xóa khóa Danh mục chỉ khi không còn mục nào ngoài phạm vi ghi. */

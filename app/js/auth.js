@@ -694,7 +694,7 @@
       return stop('Bản cài này chưa có khóa công khai của HAK nên chưa dùng được cách này. Hãy dùng mã khôi phục, hoặc liên hệ HAK.');
     let request;
     try {
-      // Mỗi lần mở màn hình tạo một yêu cầu mới (kèm khóa riêng giữ trên máy để giải mã thông tin công ty); yêu cầu cũ không còn dùng được.
+      // Yêu cầu đang chờ còn hợp lệ (đúng máy, đúng khóa riêng, trong hạn, chưa hoàn thành) được giữ khi mở lại màn hình; chỉ tạo mới khi không còn hợp lệ.
       request = await HAK.License.beginRequest();
     } catch (e) {
       return stop(e.message);

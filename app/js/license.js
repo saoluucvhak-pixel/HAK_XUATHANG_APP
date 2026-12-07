@@ -208,10 +208,28 @@
     '). Nếu đây là máy mới của công ty này, hãy cài lại bằng lựa chọn "Cài mới"; nếu không, nhờ HAK cấp phép lại cho đúng công ty.';
 
   /* ---------------- Yêu cầu và giấy phép ---------------- */
-  /** Tạo yêu cầu HAK4 mới (thay yêu cầu đang chờ) và giữ khóa riêng để giải mã thông tin công ty. */
+  /**
+   * Yêu cầu HAK4 đang chờ còn dùng lại được: có đủ khóa riêng, khớp mã máy của máy này, khóa công khai trong yêu cầu khớp khóa riêng đã giữ,
+   * còn trong hạn chờ (PENDING_MS) và chưa bị tiêu thụ (consume xóa `pending`). Trả mã yêu cầu hoặc null. Mở lại hộp thoại không được tự tạo yêu cầu mới.
+   */
+  function reusablePending(st, now) {
+    const p = st && st.pending;
+    if (!p || typeof p.wire !== 'string' || !p.x || !p.d || !st.machine || !Number.isFinite(p.at)) return null;
+    try {
+      const r = A().parseRequest(p.wire);
+      if (r.machine !== st.machine || r.key !== p.x) return null;
+    } catch (e) {
+      return null;
+    }
+    const age = now - p.at;
+    return age >= 0 && age <= A().PENDING_MS ? p.wire : null;
+  }
+  /** Lấy yêu cầu HAK4 đang chờ nếu còn hợp lệ; nếu không có / hết hạn / sai máy thì tạo yêu cầu mới (thay yêu cầu cũ) và giữ khóa riêng để giải mã thông tin công ty. */
   async function beginRequest() {
     const L = A();
     const st = state();
+    const keep = reusablePending(st, Date.now());
+    if (keep) return keep;
     const machine = st.machine || L.newMachine();
     const kp = await L.newKeyPair();
     const wire = L.createRequest(machine, kp.x);
@@ -925,6 +943,7 @@
     grantCompanyProblem,
     recoverJournal,
     beginRequest,
+    reusablePending,
     openGrant,
     consume,
     recoveryTaxReason,

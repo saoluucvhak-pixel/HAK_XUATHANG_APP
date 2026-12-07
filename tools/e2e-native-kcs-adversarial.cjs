@@ -1013,6 +1013,33 @@ async function main() {
     403
   );
   await L6('quản trị phụ đổi chế độ xác thực sang single', () => mutAuth((o) => (o.mode = 'single')), 403);
+  // Hồ sơ cũ có tài khoản không đạt định dạng (do quản trị chính ghi): quản trị phụ sửa một tài khoản KHÁC hợp lệ vẫn lưu được; tài khoản cũ không bị kiểm lại.
+  await T(
+    'L6 hợp lệ: hồ sơ có tài khoản cũ sai định dạng, quản trị phụ sửa tên hiển thị của chính mình',
+    async () => {
+      const withLegacy = mutAuth((o) => o.users.push({ ...clone(o.users[1]), id: 'fx-qk-legacy', username: 'X', stamp: 's-legacy' }));
+      const w = await tx([kvput(AUTH, JSON.stringify(withLegacy))], P);
+      if (w.status !== 200) return { status: 409, text: 'quản trị chính không dựng được hồ sơ cũ: ' + w.status + ' ' + short(w.text) };
+      ADM = await login('qa_admin', 'hak');
+      const cur = JSON.parse(await currentVal(AUTH));
+      cur.users.find((u) => u.username === 'qa_admin').name = 'Tên mới KCS';
+      return authPut(JSON.stringify(cur), ADM);
+    },
+    200,
+    {
+      cleanup: async () => {
+        P = await login('qa_install');
+        await restoreAuth();
+        P = await login('qa_install');
+        A = await login('qa_a');
+        B = await login('qa_b');
+        C = await login('qa_c');
+        V = await login('qa_viewer');
+        E = await login('qa_entry');
+        ADM = await login('qa_admin', 'hak');
+      },
+    }
+  );
   // leo thang công ty qua station.cos (Sync dùng danh sách này cho tài khoản MỚI)
   const bigCos = [...new Set([...(ST.auth.station && ST.auth.station.cos ? ST.auth.station.cos : []), 'hak', 'dh', 'qn', 'qkzz'])];
   let escalated = false;
@@ -1736,6 +1763,53 @@ async function main() {
     {
       cleanup: async () => {
         await tx([del('bkls_templates', 'qk-tpl-adm')], P);
+      },
+    }
+  );
+  // Luồng tạo mới (hợp lệ): hợp đồng dùng chung được sửa để trỏ tới khách MỚI của công ty; khách cũ đổi companyId thì vẫn chặn (ca GAP bên dưới).
+  await T(
+    'Hợp lệ: sửa hợp đồng dùng chung sang khách MỚI có companyId của công ty đang làm việc',
+    async () => {
+      const w = await putCat(
+        mutA((b) => {
+          b.customers.push({ id: 'qk-cu-sh2', name: 'dùng chung 2' });
+          b.contracts.push(newC('qk-ct-sh2', { exporterId: 'qk-cu-sh2' }));
+        }),
+        A
+      );
+      if (w.status !== 200) return { status: 409, text: 'không dựng được mục thử: ' + w.status + ' ' + short(w.text) };
+      const s2 = await getBlob(A);
+      s2.customers.push({ id: 'qk-cu-own', name: 'riêng hak', companyId: 'hak' });
+      s2.contracts.find((c) => c.id === 'qk-ct-sh2').exporterId = 'qk-cu-own';
+      return putCat(s2, A);
+    },
+    200,
+    {
+      cleanup: async () => {
+        await restoreCatalog();
+      },
+    }
+  );
+  await T(
+    'Âm: đổi companyId của khách ĐÃ CÓ rồi sửa vặt hợp đồng liên quan vẫn bị chặn',
+    async () => {
+      const w = await putCat(
+        mutA((b) => {
+          b.customers.push({ id: 'qk-cu-sh3', name: 'dùng chung 3' });
+          b.contracts.push(newC('qk-ct-sh3', { exporterId: 'qk-cu-sh3' }));
+        }),
+        A
+      );
+      if (w.status !== 200) return { status: 409, text: 'không dựng được mục thử: ' + w.status + ' ' + short(w.text) };
+      const s3 = await getBlob(A);
+      s3.customers.find((c) => c.id === 'qk-cu-sh3').companyId = 'hak';
+      s3.contracts.find((c) => c.id === 'qk-ct-sh3').no = 'sửa vặt';
+      return putCat(s3, A);
+    },
+    403,
+    {
+      cleanup: async () => {
+        await restoreCatalog();
       },
     }
   );
