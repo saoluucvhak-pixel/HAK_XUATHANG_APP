@@ -46,3 +46,26 @@ test('tờ khai: kế thừa, xung đột khi cha–con khác owner, mồ côi l
 test('chạy lại cho kết quả giống hệt (idempotent) và nhận gói sao lưu JSON', () => {
   assert.deepEqual(inventory(cat), inventory({ keys: { 'hak.catalog.v1': cat } }));
 });
+
+test('đầu ra mặc định chỉ có số lượng (không mã, không băm); --hash mới thêm băm; lỗi đọc không lộ dữ liệu', () => {
+  const { execFileSync, spawnSync } = require('node:child_process');
+  const os = require('node:os'),
+    path = require('node:path'),
+    fs2 = require('node:fs');
+  const dir = fs2.mkdtempSync(path.join(os.tmpdir(), 'inv-'));
+  const good = path.join(dir, 'c.json');
+  fs2.writeFileSync(
+    good,
+    JSON.stringify({ customers: [{ id: 'k1', companyId: 'hak' }], contracts: [{ id: 'SECRET-HD-1', exporterId: 'k1' }], customs: [] })
+  );
+  const tool = path.join(__dirname, '../tools/ownership-inventory.cjs');
+  const plain = execFileSync(process.execPath, [tool, good], { encoding: 'utf8' });
+  assert.ok(!plain.includes('idsSha256') && !plain.includes('SECRET-HD-1'));
+  assert.ok(execFileSync(process.execPath, [tool, good, '--hash'], { encoding: 'utf8' }).includes('idsSha256'));
+  const bad = path.join(dir, 'b.json');
+  fs2.writeFileSync(bad, '{"contracts": [ {"id":"SECRET-HD-2"} xx');
+  const r = spawnSync(process.execPath, [tool, bad], { encoding: 'utf8' });
+  assert.equal(r.status, 1);
+  assert.ok(!(r.stdout + r.stderr).includes('SECRET-HD-2'));
+  fs2.rmSync(dir, { recursive: true, force: true });
+});

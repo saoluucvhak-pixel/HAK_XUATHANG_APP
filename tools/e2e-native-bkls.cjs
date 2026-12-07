@@ -143,7 +143,11 @@ async function exportBkls(page, { scope = 'total', format = 'docx', template = n
   await page.selectOption('.modal.show .scope', scope);
   await page.selectOption('.modal.show .format', format);
   const files = [];
-  const onDownload = async (d) => {
+  const saves = [];
+  const onDownload = (d) => {
+    saves.push(save(d));
+  };
+  const save = async (d) => {
     try {
       const f = path.join(tmp, 'd' + files.length + '-' + d.suggestedFilename());
       await d.saveAs(f);
@@ -156,8 +160,10 @@ async function exportBkls(page, { scope = 'total', format = 'docx', template = n
   await page.click('.modal.show .create');
   if (format === 'docx') await page.waitForEvent('download', { timeout: 60000 });
   else await page.waitForFunction(() => window.__printed > 0, null, { timeout: 60000 });
-  await page.waitForTimeout(500); // cho phép lưu tệp hoàn tất
+  // Chờ ĐÚNG lúc mọi tệp đã lưu xong (không chờ giờ cố định 500 ms: trên runner chậm, tệp lưu muộn làm mất tệp hoặc lời hứa bị bỏ lửng khi đóng trình duyệt).
+  await Promise.all(saves);
   page.off('download', onDownload);
+  if (format === 'docx') assert.ok(files.length >= 1, 'Không lưu được tệp Word đã tải xuống');
   return files;
 }
 
