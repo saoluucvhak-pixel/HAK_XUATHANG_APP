@@ -121,7 +121,8 @@ async function exportBkls(page, { scope = 'total', format = 'docx', template = n
       window.__printed++;
     };
   });
-  if (giao) {
+  if (giao && (await page.locator('#f-' + T + '-giaoId').isVisible().catch(() => false))) {
+    // Ô chỉ hiện khi người dùng được chọn công ty giao; phiên một công ty thì công ty đã cố định theo phiên.
     await page.selectOption('#f-' + T + '-giaoId', giao);
   }
   await page.click('#bkls-' + T);
