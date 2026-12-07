@@ -205,7 +205,9 @@ async function main() {
     const pf = path.join(tmp, 'bkls-hak.pdf');
     await page.pdf({ path: pf, printBackground: true, preferCSSPageSize: true });
     const pdf = await pdfText(pf);
-    check(/60,00/.test(pdf.text) && A_PLATES.every((p) => pdf.text.includes(p)), 'PDF hak: 60,00 tấn và đủ 3 xe');
+    const pdfOk = /60,00/.test(pdf.text) && A_PLATES.every((p) => pdf.text.includes(p));
+    if (!pdfOk) console.log('   [chẩn đoán PDF] ' + pdf.pages + ' trang: ' + pdf.text.slice(0, 1200));
+    check(pdfOk, 'PDF hak: 60,00 tấn và đủ 3 xe');
     check(!pdf.text.includes('51C-33333') && !B_PLATES.some((p) => pdf.text.includes(p)), 'PDF hak: không có phiếu 0 và không có xe dh');
     check(pdf.pages >= 1 && pdf.pages <= 3, 'PDF hak: số trang hợp lý (' + pdf.pages + ')');
 
@@ -263,7 +265,8 @@ async function main() {
     await page.locator('#btnLogout').click();
     await loginUi(page, 'qa_admin');
     await page.evaluate(() => (location.hash = '#/' + 'uythac'));
-    await page.locator('#bkls-' + T).waitFor({ timeout: 60000 });
+    // Đăng xuất làm mất dữ liệu cân đang nạp (đúng thiết kế): nạp lại file cân của hak trước khi xuất.
+    await importFile(page, fileA, '3 xe · 60,00 tấn');
     await page.click('#bkls-' + T);
     await page.waitForSelector('.modal.show .template-select', { timeout: 15000 });
     await page.selectOption('.modal.show .template-select', ids1[0]);
