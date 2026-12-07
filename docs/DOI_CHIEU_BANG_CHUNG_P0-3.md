@@ -77,3 +77,15 @@ Phạm vi delta: `installer/native/HakDb.cs`, `app/js/records.js`, `app/js/main.
 **Máy Windows 10 QA và kích hoạt production.** Chủ sở hữu xác nhận sẽ cấp mã phản hồi HAKA4 sau khi nhận mã yêu cầu HAK4 thật. Môi trường của agent là cloud Linux, không có máy tính nào được gắn (danh sách thư mục máy tính trống) và runner CI là tạm thời nên không thể giữ yêu cầu chờ phản hồi; do đó agent **không tự tạo được** mã yêu cầu thật. Cần chủ sở hữu/QA: cài đúng EXE cuối (kiểm SHA-256 theo Run 47767931286) trên máy QA, lấy mã yêu cầu từ cửa sổ kích hoạt, gửi qua kênh riêng cùng Product ID, tên pháp nhân thử và định danh cài đặt; không đưa lên GitHub. Ba điều kiện bên ngoài vẫn NOT_RUN.
 
 **Nguyên nhân gốc BKLS bước 6 — ĐÃ CHỨNG MINH (log job 146544768121, commit `65e02e8`):** sau khi bấm Đăng xuất, `loginUi` chờ `#auPw` quá 30 giây; log cho thấy 401 `native-auth`/`no-session` trên `/db/tx` ("Không ghi được nhật ký thao tác") ngay sau khi phiên bị thu hồi. `logout()` thu hồi phiên rồi gọi `reloadAfterWrites`, hàm này chờ các lần ghi còn dở (bị 401 vĩnh viễn) tới hết hạn rồi báo "Chưa tải lại app" mà không tải lại → màn hình kẹt ở "Đang đăng xuất…". Đây là **lỗi sản phẩm**, không phải harness. Sửa `app/js/auth.js`: ghi nốt dữ liệu chờ khi phiên còn hợp lệ (≤ 8 s), sau đó thu hồi phiên và `location.reload()` thẳng. Hồi quy: bước 6 của `tools/e2e-native-account-switch.cjs` (thu hồi phiên ở nơi khác + còn ghi dở → vẫn về màn hình đăng nhập < 60 s). Vì mã sản phẩm đổi (`app/js/auth.js`), cần dựng lại Setup/nâng cấp/verify trên SHA mới trước khi nghiệm thu.
+
+## 10. EXE dựng lại cho mã sản phẩm `fdf50ab269d1a9d972a56b24cb7af8375c770e91`
+
+Mã sản phẩm cuối của P0-3 là `fdf50ab` (thêm `app/js/auth.js` so với `7c66954`). Các ID ở mục 1 cho Setup/nâng cấp (Run 47767931286, 47767988417) chỉ áp dụng cho `7c66954`; **EXE cuối phải dùng bộ dưới đây**:
+
+| Hạng mục | Run | Job | Artifact |
+|---|---|---|---|
+| Build Windows Setup | 47802065761 | 146570386692 | 16051003046 (`HAK_QuanLyXuatHang_Setup`) |
+| Nâng cấp từ 2.27.1 trên FIXTURE (không phải production) | 47802069834 | 146570400126 | 16051197846 (`upgrade-evidence`) |
+| CI đầy đủ trên `fdf50ab` | PR 47798436083; push 47798422079, 47798415757 | — | cả 3 success (gồm hồi quy đăng xuất treo ở `tools/e2e-native-account-switch.cjs`) |
+
+Kết quả `verify-build-artifact` cho Run 47802065761 chạy khi đẩy commit chứa tệp workflow đã cập nhật lên nhánh PR #95; kết quả ghi trên PR #95. Phiên bản vẫn 2.27.1.
