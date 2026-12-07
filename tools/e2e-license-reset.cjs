@@ -97,15 +97,18 @@ async function main() {
     const otherTax = issue({ privateKey: issuer.privateKey, wire: request, company: { ...company, MST: '3300123456' } });
     await fillReset(page, otherTax.code, otherTax.setup, newPassword);
     await page.getByText('không khớp dữ liệu công ty lưu trên máy').waitFor();
-    // Mở lại màn hình khôi phục (như người dùng thật): bộ đếm nhập sai về 0, yêu cầu mới thay yêu cầu cũ.
+    // Mở lại màn hình khôi phục (như người dùng thật): bộ đếm nhập sai về 0; yêu cầu HAK4 đang chờ còn hợp lệ được GIỮ (không tự tạo yêu cầu mới).
     const oldRequest = request;
     await toLogin(page);
     request = await openLicense(page);
-    assert.notEqual(request, oldRequest, 'mỗi lần mở màn hình tạo yêu cầu mới');
+    assert.equal(request, oldRequest, 'mở lại màn hình phải giữ yêu cầu đang chờ còn hợp lệ');
     good = issue({ privateKey: issuer.privateKey, wire: request, company });
     await fillReset(page, good.code, null, newPassword);
     await page.getByText('Chọn file .haksetup').waitFor();
-    const stale = issue({ privateKey: issuer.privateKey, wire: oldRequest, company }); // giấy phép của yêu cầu cũ
+    // Giấy phép của MỘT YÊU CẦU KHÁC (cùng máy, khác nonce) vẫn bị từ chối.
+    const otherWire =
+      'HAK4.' + Buffer.from(JSON.stringify({ ...parsed, nonce: Buffer.alloc(16, 7).toString('base64url') })).toString('base64url');
+    const stale = issue({ privateKey: issuer.privateKey, wire: otherWire, company });
     await fillReset(page, stale.code, stale.setup, newPassword);
     await page.getByText('Mã cấp phép không khớp').waitFor();
     const noCompany = issue({ privateKey: issuer.privateKey, wire: request });
