@@ -107,9 +107,14 @@ const tryCall = (page, src) =>
   ])
     assert.equal(await tryCall(page, src), 'PERMISSION_DENIED', src);
   assert.equal(await page.evaluate(() => HAK.Auth.can('report.read')), true);
-  const denied = await page.evaluate(
-    async () => (await HAK.Audit.list({ entity: 'auth' })).filter((r) => r.action === 'PERMISSION_DENIED').length
-  );
+  // Nhật ký được ghi bất đồng bộ (không chặn thao tác): chờ trạng thái thật (tối đa 15 giây) thay vì đọc ngay; vẫn đòi hỏi đủ ≥ 5 bản ghi.
+  let denied = 0;
+  for (let i = 0; i < 30 && denied < 5; i++) {
+    denied = await page.evaluate(
+      async () => (await HAK.Audit.list({ entity: 'auth' })).filter((r) => r.action === 'PERMISSION_DENIED').length
+    );
+    if (denied < 5) await page.waitForTimeout(500);
+  }
   assert.ok(denied >= 5, 'ghi nhật ký PERMISSION_DENIED: ' + denied);
 
   // Entry: nhập liệu được; khôi phục / chốt kỳ / quản lý tài khoản / đổi thư mục bị chặn
