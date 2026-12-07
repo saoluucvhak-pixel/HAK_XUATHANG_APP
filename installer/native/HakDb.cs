@@ -539,7 +539,10 @@ class HakDb : IDisposable {
  bool InScope(Tbl t,Dictionary<string,object> row,List<string> scope){if(!t.Company||scope==null)return true;object c;if(!row.TryGetValue("company_id",out c)||c==null)return true;return scope.Contains(Convert.ToString(c));}
  Dictionary<string,object> KeyOf(Tbl t,string table,object key){
   var k=D(key);if(k==null){if(t.Pk.Count!=1)throw new HakDbException("bad-request","Thiếu khóa chính của "+table);k=new Dictionary<string,object>{{t.Pk[0],key}};}
-  if(k.Count!=t.Pk.Count||!t.Pk.All(c=>k.ContainsKey(c)&&k[c]!=null))throw new HakDbException("bad-request","Thiếu khóa chính của "+table+" ("+String.Join(", ",t.Pk)+")");return k;}
+  if(k.Count!=t.Pk.Count||!t.Pk.All(c=>k.ContainsKey(c)&&k[c]!=null))throw new HakDbException("bad-request","Thiếu khóa chính của "+table+" ("+String.Join(", ",t.Pk)+")");
+  foreach(var kvp in k){var ks=kvp.Value as string;if(ks!=null&&ks.IndexOf('\0')>=0)throw new HakDbException("bad-request","Khóa chứa ký tự NUL không hợp lệ ("+table+")");}
+  return k;}
+ static long RevNum(object v){try{if(v is string||v is bool||v is System.Collections.IEnumerable&&!(v is string)||v is Dictionary<string,object>)throw new FormatException();var d=Convert.ToDecimal(v);if(d!=Math.Floor(d))throw new FormatException();return (long)d;}catch(Exception){throw new HakDbException("bad-request","ifRev phải là số nguyên.");}}
  string KeySql(Tbl t){return String.Join(" AND ",t.Pk.Select(c=>c+"=?"));}
  List<object> KeyArgs(Tbl t,Dictionary<string,object> k){return t.Pk.Select(c=>k[c]).ToList();}
  long? CurRev(Tbl t,string table,Dictionary<string,object> k){var r=Rows("SELECT "+(t.Rev?"rev":"1 AS rev")+" FROM "+table+" WHERE "+KeySql(t),KeyArgs(t,k));return r.Count>0?(long?)Convert.ToInt64(r[0]["rev"]):null;}
@@ -550,6 +553,7 @@ class HakDb : IDisposable {
   bool hasIf=op.ContainsKey("ifRev");object ifRev=hasIf?op["ifRev"]:null;
   if(kind=="put"){
    var row=D(op["row"])??new Dictionary<string,object>();foreach(var c in row.Keys)ChkCol(t,c,table);
+   if(table=="kv"){object nulv;var nuls=row.TryGetValue("val",out nulv)?nulv as string:null;if(nuls!=null&&nuls.IndexOf('\0')>=0)throw new HakDbException("bad-request","Giá trị kv chứa ký tự NUL không hợp lệ.");}
    foreach(var pk in t.Pk)if(!row.ContainsKey(pk)||row[pk]==null)throw new HakDbException("bad-request","Thiếu khóa chính "+pk+" của "+table);
    if(!InScope(t,row,scope))throw new HakDbException("scope","Ngoài phạm vi công ty được phép ("+table+")").With("table",table);
    var k=KeyOf(t,table,t.Pk.ToDictionary(c=>c,c=>row[c]));var cur=CurRev(t,table,k);
@@ -581,7 +585,7 @@ class HakDb : IDisposable {
    }
    if(hasIf&&t.Rev){
     if(ifRev==null&&cur!=null)throw new HakDbException("conflict","Bản ghi đã tồn tại ("+table+")").With("table",table).With("key",row[t.Pk[0]]).With("expected",null).With("actual",cur);
-    if(ifRev!=null&&(cur==null||cur.Value!=Convert.ToInt64(ifRev)))throw new HakDbException("conflict","Bản ghi đã đổi bởi nơi khác ("+table+")").With("table",table).With("key",row[t.Pk[0]]).With("expected",Convert.ToInt64(ifRev)).With("actual",cur);
+    if(ifRev!=null&&(cur==null||cur.Value!=RevNum(ifRev)))throw new HakDbException("conflict","Bản ghi đã đổi bởi nơi khác ("+table+")").With("table",table).With("key",row[t.Pk[0]]).With("expected",RevNum(ifRev)).With("actual",cur);
    }
    var cols=row.Keys.Where(c=>c!="rev").ToList();
    if(cur==null){var ic=new List<string>(cols);var iv=cols.Select(c=>row[c]).ToList();if(t.Rev){ic.Add("rev");iv.Add(1L);}
@@ -597,7 +601,7 @@ class HakDb : IDisposable {
   if(kind=="del"){
    string wsql;List<object> wargs;
    if(op.ContainsKey("key")){var k=KeyOf(t,table,op["key"]);wsql=KeySql(t);wargs=KeyArgs(t,k);
-    if(hasIf&&t.Rev){var cur=CurRev(t,table,k);if(ifRev==null?cur!=null:(cur==null||cur.Value!=Convert.ToInt64(ifRev)))throw new HakDbException("conflict","Bản ghi đã đổi bởi nơi khác ("+table+")").With("table",table).With("actual",cur);}}
+    if(hasIf&&t.Rev){var cur=CurRev(t,table,k);if(ifRev==null?cur!=null:(cur==null||cur.Value!=RevNum(ifRev)))throw new HakDbException("conflict","Bản ghi đã đổi bởi nơi khác ("+table+")").With("table",table).With("actual",cur);}}
    else{var w=Where(t,table,D(op.ContainsKey("where")?op["where"]:null)??new Dictionary<string,object>());if(w.Item1.Length==0)throw new HakDbException("bad-request","Xóa theo điều kiện cần where không rỗng");wsql=w.Item1;wargs=w.Item2;}
    bool catTouch=false;
    if(table=="kv"&&OwnEnforced()){
@@ -664,7 +668,7 @@ class HakDb : IDisposable {
    return new Dictionary<string,object>{{"table",table},{"deleted",Run("DELETE FROM "+table,new List<object>())}};
   }
   if(kind=="guard"){var k=KeyOf(t,table,op["key"]);var cur=CurRev(t,table,k);
-   if(ifRev==null?cur!=null:(cur==null||cur.Value!=Convert.ToInt64(ifRev)))throw new HakDbException("conflict","Bản ghi đã đổi bởi nơi khác ("+table+")").With("table",table).With("key",op["key"]).With("expected",ifRev).With("actual",cur);
+   if(ifRev==null?cur!=null:(cur==null||cur.Value!=RevNum(ifRev)))throw new HakDbException("conflict","Bản ghi đã đổi bởi nơi khác ("+table+")").With("table",table).With("key",op["key"]).With("expected",ifRev).With("actual",cur);
    return new Dictionary<string,object>{{"table",table},{"rev",cur}};}
   throw new HakDbException("bad-request","Thao tác không hỗ trợ: "+kind);
  }

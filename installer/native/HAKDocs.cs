@@ -175,6 +175,9 @@ class HAKDocs {
    var pid=Get(old,"profileId",null) as string;
    Func<Dictionary<string,object>,Dictionary<string,object>> primaryOf=a=>{var us=Get(a,"users",null) as System.Collections.IList;if(us==null||pid==null)return null;foreach(var u in us){var ud=u as Dictionary<string,object>;if(ud!=null&&String.Equals(Get(ud,"id",null) as string,pid,StringComparison.Ordinal))return ud;}return null;};
    var po=primaryOf(old);var pn=primaryOf(neu);
+   /* L6b: danh sách công ty của trạm (station.cos) quyết định phạm vi mọi tài khoản khi đồng bộ; chỉ quản trị chính được đổi. */
+   Func<Dictionary<string,object>,string> cosOf=a=>{var st=Get(a,"station",null) as Dictionary<string,object>;return st==null?"":CanonJson(Get(st,"cos",null));};
+   if(cosOf(old)!=cosOf(neu))throw new HakDbException("scope","Chỉ quản trị chính được đổi danh sách công ty của trạm.");
    if(!String.Equals(Get(neu,"profileId",null) as string,pid,StringComparison.Ordinal)||(po!=null&&(pn==null||CanonJson(po)!=CanonJson(pn))))
     throw new HakDbException("scope","Chỉ quản trị chính được đổi hồ sơ của quản trị chính.");
   }
