@@ -265,6 +265,15 @@ async function main() {
     await page.locator('#btnLogout').click();
     await loginUi(page, 'qa_admin');
     await page.evaluate(() => (location.hash = '#/' + 'uythac'));
+    {
+      const snap = await page.evaluate(async () => ({
+        company: HAK.NativeSession.company,
+        scope: HAK.NativeSession.companies || null,
+        batches: (await HAK.DB.getAll('batches')).map((x) => ({ id: x.id, file: x.fileName, type: x.type, cid: x.cid || x.company || null, keys: Object.keys(x).slice(0, 14) })),
+        slots: Object.keys(HAK.App && HAK.App.slots ? HAK.App.slots : {}).map((k) => k + ':' + HAK.App.slots[k].batches.map((b) => b.fileName).join(',')),
+      }));
+      console.log('   [chẩn đoán bước 6 sau đăng nhập lại] ' + JSON.stringify(snap));
+    }
     // Đăng xuất làm mất dữ liệu cân đang nạp (đúng thiết kế): nạp lại file cân của hak trước khi xuất.
     await importFile(page, fileA, '3 xe · 60,00 tấn');
     await page.click('#bkls-' + T);
