@@ -112,9 +112,10 @@ class HAKDocs {
     check("vai trò lạ bị chuẩn hóa",DenialAudit.Record(db,"viewer2","hak","superuser","biz.write","")&&last().Contains("role=unknown"));
     DenialAudit.Reset();
     long before=count();
-    for(int i=0;i<300;i++){t+=61000;DenialAudit.Record(db,"flood","hak","view","biz.write","");if(i%3==0)t+=0;}
+    var fp=new[]{"report.read","biz.write","backup.run","config.paths","data.restore","period.close","license.update","templates.manage","users.manage","auth.mode","company.add"};
+    for(int i=0;i<250;i++){t+=13000;DenialAudit.Record(db,"flood","hak","view",fp[i%fp.Length],"");} // 250 × 13 giây ≈ 54 phút: vẫn trong 1 giờ, mỗi quyền lặp sau >60 giây
     long added=count()-before;
-    check("tối đa 120 dòng/giờ/người dùng (thêm "+added+")",added<=120+1);
+    check("tối đa 120 dòng/giờ/người dùng (thêm "+added+" trong 250 lần báo)",added==120);
     check("người dùng khác không bị ảnh hưởng bởi giới hạn",DenialAudit.Record(db,"other","hak","view","biz.write","")&&last().Contains("role=view"));
     check("seq không phải số bị bỏ",DenialAudit.SeqOf("seq=abc; x")==""&&DenialAudit.SeqOf("seq=1234567890123")=="123456789");
    }
