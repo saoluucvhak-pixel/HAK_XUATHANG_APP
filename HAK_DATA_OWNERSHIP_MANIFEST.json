@@ -162,10 +162,10 @@
       "object": "bkls_templates",
       "classification": "SHARED_REFERENCE",
       "pkFkOwnerKey": "—",
-      "ownerResolver": "Mẫu cấu trúc dùng chung (phiên bản + hiệu lực), không chứa dữ liệu riêng của công ty",
-      "testIds": "(không đổi hành vi)",
-      "status": "ACCEPTED_SHARED",
-      "gapOrNote": "Theo chỉ đạo chủ sở hữu: giữ dùng chung. Quyền ghi theo quyền nghiệp vụ hiện hành"
+      "ownerResolver": "Mẫu cấu trúc dùng chung (phiên bản + hiệu lực), không chứa dữ liệu riêng của công ty; mọi vai trò xem/chọn; tải lên, thay thế, xóa cần quyền templates.manage (quản trị), kiểm tại lớp tin cậy (HAKDocs SystemTablesForbidden), giao diện ẩn nút",
+      "testIds": "tools/e2e-native-kcs-adversarial.cjs (GAP: bkls_templates; Hợp lệ: quản trị tải lên rồi xóa mẫu); tests/permissions.test.cjs",
+      "status": "ENFORCED_SHARED_REFERENCE",
+      "gapOrNote": "Theo quyết định chủ sở hữu 2026-12-07. Không chứa dữ liệu hồ sơ/bảng kê phát sinh"
     },
     {
       "object": "record_versions",
@@ -180,10 +180,10 @@
       "object": "quarantine",
       "classification": "SYSTEM_INTERNAL",
       "pkFkOwnerKey": "—",
-      "ownerResolver": "không xóa toàn bảng; dùng cho di trú",
-      "testIds": "—",
-      "status": "PARTIAL",
-      "gapOrNote": "chưa giới hạn endpoint hẹp"
+      "ownerResolver": "Phiên không phải quản trị chính: không đọc; chỉ ghi dòng dẫn xuất source=catalog (id 'catalog|...', xóa theo where {source:'catalog'}) cùng giao dịch lưu hak.catalog.v1; không xóa toàn bảng; dùng cho di trú (quản trị chính)",
+      "testIds": "tools/e2e-native-kcs-adversarial.cjs (GAP: quarantine; Hợp lệ: nhập liệu lưu Danh mục kèm quarantine)",
+      "status": "ENFORCED",
+      "gapOrNote": "Theo quyết định chủ sở hữu 2026-12-07; dữ liệu cách ly giữ nguồn gốc (source, record_id) để xử lý đúng công ty bằng thao tác có xác thực"
     }
   ]
 }

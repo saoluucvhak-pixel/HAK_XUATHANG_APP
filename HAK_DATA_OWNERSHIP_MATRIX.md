@@ -21,8 +21,8 @@ Theo `HAK_DATA_OWNERSHIP_STANDARD V1.0`. Kiến trúc B1: một kho dùng chung;
 | batches | OWNER_UNKNOWN | — | như contracts | — | GAP | cần xác minh owner lô nhập |
 | batch_files | OWNER_UNKNOWN (kế thừa batches) | batch_id → batches | như contracts | — | GAP | như batches |
 | attachments | OWNER_UNKNOWN | — | như contracts | — | GAP | cần xác minh owner tệp đính kèm |
-| bkls_templates | SHARED_REFERENCE (đề xuất) | — | mẫu bảng kê dùng chung; chưa có phê duyệt và quyền đọc/sửa riêng | — | GAP | cần phê duyệt SHARED_REFERENCE + tách quyền đọc/sửa |
+| bkls_templates | SHARED_REFERENCE (đã phê duyệt) | — | mẫu dùng chung; xem/chọn: mọi vai trò; tải lên/thay/xóa: quyền templates.manage (kiểm ở HAKDocs) | tools/e2e-native-kcs-adversarial.cjs; tests/permissions.test.cjs | ENFORCED | — |
 | record_versions | OWNER_UNKNOWN (từ chối mặc định) | record_id (không có FK) | Giao diện không dùng ở thời điểm chạy; /db/query và /db/tx từ chối mọi phiên giới hạn công ty (kể cả quản trị công ty và quản trị chính) | tools/e2e-native-security.cjs (Ownership) | ENFORCED | Cần xác minh loại bản ghi trước khi thiết lập quan hệ với bản ghi gốc |
-| quarantine | SYSTEM_INTERNAL | — | không xóa toàn bảng; dùng cho di trú | — | PARTIAL | chưa giới hạn endpoint hẹp |
+| quarantine | SYSTEM_INTERNAL | — | phiên thường không đọc; chỉ ghi dòng dẫn xuất source=catalog cùng lần lưu Danh mục; không xóa toàn bảng | tools/e2e-native-kcs-adversarial.cjs | ENFORCED | — |
 
 **11 đối tượng ở trạng thái GAP (OWNER_UNKNOWN / SHARED_REFERENCE chưa duyệt).** Theo tiêu chuẩn, OWNER_UNKNOWN mặc định từ chối kể cả admin công ty. Đường `/db/native/query|tx` đã từ chối các bảng này; đường `/db/query|tx` mà giao diện hiện dùng vẫn cho phép theo ngoại lệ B1. Chuyển giao diện sang đường nghiêm ngặt, hoặc phê duyệt phân loại SHARED_REFERENCE/xác minh owner, là quyết định của chủ sở hữu (vượt thẩm quyền kỹ thuật).
