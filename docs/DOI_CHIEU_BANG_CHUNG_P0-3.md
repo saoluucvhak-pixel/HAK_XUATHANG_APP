@@ -129,3 +129,28 @@ Lượt đỏ trung gian đã sửa đúng nguyên nhân, không nới kiểm th
 **EXE dựng lại cho `beb5d9e`** (C# đổi): Setup run 47865985265 / job 146792327258 / artifact 16081271524 (zip sha256 `a3884e47…a622b`); `HAK_QuanLyXuatHang_Setup_v2.27.1.exe` 5 160 971 byte, **SHA-256 `9067ca9b9830615ba276feb3cd8be8964175672d73a4f0e3c71f8d1793c2dd9c`**; HAKDocs.exe `49b295f32f56ea50b280a853871586eabe4a064a5376d1dd56f182e711aa3f72`; BUILD_INFO.commit = `beb5d9e…`. Nâng cấp FIXTURE: run 47865990201 / job 146792343388 / artifact 16079852946. Kiểm chứng artifact: run 47866475744 success (SHA-256 khớp `SHA256SUMS.txt` và `BUILD_INFO.json`). Các ID mục 11 (`31738d8`) hết hiệu lực. Attestation chuỗi cung ứng: workflow hiện KHÔNG tạo attestation (không có `attest-build-provenance`) → không thể xác minh, ghi NOT_RUN/chưa triển khai; bằng chứng hiện có là BUILD_INFO + SHA256SUMS + verify run.
 
 Vẫn NOT_RUN (cần chủ sở hữu): SmartScreen Windows 10; nâng cấp từ production 2.27.1 đã kích hoạt → EXE cuối + rollback; inventory trên bản sao production; KCS độc lập ký.
+
+## 13. Chốt P0: nhật ký từ chối quyền do HAKDocs tự tạo — mã sản phẩm `82c42746074df42868853840ed2091a08e68618f`
+
+Bốn nhóm bằng chứng tách riêng (không gộp, không chuyển PASS giữa các nhóm):
+
+| Nhóm | Nội dung | Trạng thái |
+|---|---|---|
+| A. CI tự động | push 47875359132, 47875366277; PR 47875381878 — accept-windows, smoke, test 18/20/22 xanh ×3 trên `82c4274` | ĐẠT |
+| B. Windows QA tương tác có kích hoạt | SmartScreen, hộp thoại Lưu thật, nâng cấp từ 2.27.1 đã kích hoạt, phục hồi, cài lùi, inventory thật | NOT_RUN |
+| C. Duyệt mẫu kế toán/pháp chế | nội dung số bằng chữ, mẫu in ký, ảnh nhúng (3 ảnh đã ghim SHA-256, chưa ai xem trực quan) | CHƯA DUYỆT |
+| D. Phê duyệt ký số/phát hành | Authenticode `NotSigned`; chưa xin ký; chưa phát hành | CHƯA |
+
+**Thay đổi (installer/native/HAKDocs.cs, class `DenialAudit`)**: HAKDocs tự dựng dòng `PERMISSION_DENIED` — thời điểm (đồng hồ máy chủ), người dùng, công ty, vai trò lấy từ phiên native; mã quyền chỉ nhận trong danh sách đóng (ngoài danh sách → `unknown`); mọi trường khác từ giao diện bị bỏ (`entity_id`, `before`, `reason`, `at`, `actor`, `company_id`). Giới hạn: 1 dòng / 60 giây / (người dùng, công ty, quyền), các lần lặp được đếm vào dòng kế tiếp (`repeats=N`); tối đa 120 dòng/giờ/người dùng; tối đa 10 sự kiện/yêu cầu. Từ chối phía máy chủ (`NativeCan`) tự ghi; giao diện chỉ *báo* từ chối UI. Lỗi ghi nhật ký không đổi kết quả từ chối. Giấy phép hết hạn/đồng hồ lùi: vẫn ghi sự kiện tối thiểu này, không cấp thêm quyền (mọi ghi khác vẫn bị chặn; công ty chưa có giấy phép vẫn bị từ chối).
+
+**Kiểm thử**: `HAKDocs.exe --selftest-denial-audit` (đồng hồ giả lập: ghi hợp lệ, trường do máy chủ đặt, gộp, `repeats`, chuẩn hóa mã quyền/vai trò, giới hạn đúng 120/giờ, người dùng khác không ảnh hưởng, không cơ sở dữ liệu → không ném); `tools/e2e-native-kcs-adversarial.cjs` (ca P0-01 viết lại: 1 dòng do máy chủ dựng, trường tùy ý bị bỏ, `unknown`, gộp 30×10 sự kiện còn 1 dòng, 11 sự kiện bị từ chối, tổng ≤120, trộn/khác action/entity/del/clear/put đều 403, gửi lại put/del KV khi lần đầu đã áp dụng: 1 dòng, không phát sinh nhật ký thêm); `tests/db-sqlite.test.cjs` (put/del KV thử lại, append/bảng nghiệp vụ không); `e2e-native-account-switch.cjs` (đúng 1 dòng của B). Lỗi gặp và đã sửa trong lúc làm: `HakDb.Tx` chỉ nhận `object[]` (không nhận `List<object>`) và bài selftest giới hạn giờ tự sai (đồng hồ giả lập nhảy quá 1 giờ) — sửa kiểm thử đúng ý nghĩa, không nới.
+
+**Chứng từ**: `soThanhChu` hỗ trợ tới `triệu tỷ` (trước đó từ 1 nghìn tỷ trở lên mất đơn vị); test số âm, trên một tỷ/nghìn tỷ, làm tròn. Bộ quét mẫu nay quét `w:t`/`w:instrText`/`w:delText`, đầu/chân trang, chú thích, `docProps`, `customXml`, tên liên kết `.rels`, cấm đối tượng nhúng/macro và ghim SHA-256 ảnh nhúng (BKLS `image1.jpeg` = `1156bdf2…`; Mẫu 01 `image1.jpeg` = `f34e9588…`, `hak-current-qr.jpeg` = `1156bdf2…`). Máy không đọc được nội dung ảnh ⇒ **cần KCS/kế toán xem trực quan 3 ảnh** (phạm vi: logo/QR); đổi ảnh làm test đỏ.
+
+**Ghi nguyên tử**: `--selftest-atomic-save` thêm ca lỗi IO giữa chừng và trước thay thế (MÔ PHỎNG lỗi IO bằng ngoại lệ — **chưa phải đĩa đầy thật**), và ca tệp đích đang bị khóa (khóa thật bằng `FileShare.None`): bản cũ còn nguyên SHA-256, không còn `.part`, xuất lại thành công. Đã bỏ ca tự đúng (tautology) về "lịch sử đã lưu".
+
+**A→B→C→A qua giao diện: CHƯA CHẠY** (fixture đăng nhập UI chỉ có 2 công ty); bằng chứng hiện có là mức API (`e2e-native-multicompany.cjs` mục 6).
+
+**EXE ứng viên (nhãn 2.27.1, chỉ dùng đối chiếu QA)**: Setup run 47879797723 / job 146841132023 / artifact 16087865151 (zip `cfc80494…1c6b`); `HAK_QuanLyXuatHang_Setup_v2.27.1.exe` **SHA-256 `cfa725c5377a73392101a10af0b99d9e4506159e5a3d232bcce6b301fbe3aca1`**; HAKDocs.exe `46fdb7826207d01663124383b1b04c88702cf4f255cf33b5906bf08a7aee9455`; `BUILD_INFO.commit` = `82c4274…`. Fixture nâng cấp: run 47879803513 / job 146841148733 / artifact 16088030364. **Verify run 47880376238 (commit `7ba1d88`) thành công**: SHA-256 khớp `SHA256SUMS.txt` + `BUILD_INFO.json`; **attestation nguồn gốc xác minh ĐẠT** (`gh attestation verify`, attestation đăng tại `…/attestations/77638931`); Authenticode = `NotSigned`. Attestation và ký số là hai lớp riêng. Các ID mục 12 (`beb5d9e`) hết hiệu lực.
+
+Khi chốt ứng viên 2.28.0: ghim SHA nguồn mới, dựng lại `publish=false`, chạy lại attestation + verify + các ca nhóm B trên đúng EXE đó; không chuyển PASS từ EXE này.

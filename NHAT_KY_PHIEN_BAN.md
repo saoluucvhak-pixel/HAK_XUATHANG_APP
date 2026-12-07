@@ -1,6 +1,7 @@
 # Nhật ký thay đổi — App "Quản lý xuất hàng" (hak-bienban)
 
 ## Chưa phát hành — 2.28.0, hoàn thiện P0-3 (SHA mã nguồn `7c66954`, chưa tăng phiên bản)
+- **Nhật ký từ chối quyền do HAKDocs tự tạo:** thời điểm/người dùng/công ty/vai trò từ phiên, mã quyền trong danh sách đóng, gộp lặp có số đếm, giới hạn 120 dòng/giờ; giao diện không còn quyết định nội dung nhật ký. Chứng từ: số bằng chữ đọc đúng tới nghìn tỷ và số âm; quét mẫu in ký mở rộng; ghi nguyên tử kiểm thêm lỗi IO mô phỏng và tệp đích bị khóa; xác minh attestation nguồn gốc bộ cài (tách khỏi ký số).
 - **Đăng nhập không còn kẹt khi lỗi truyền tạm thời (ERR_NO_BUFFER_SPACE):** giao dịch chỉ put/del khóa kv được thử lại tối đa 3 lần; "công ty gần nhất" là tùy chọn không chặn việc vào app; nạp lại sau đăng nhập xử lý đúng kết quả `reloadAfterWrites`.
 - **Chứng từ Word/PDF ghi nguyên tử:** HAKDocs ghi tệp tạm → kiểm SHA-256 → thay thế; dừng tiến trình giữa chừng không để lại chứng từ cắt cụt hay mất bản cũ (`--selftest-atomic-save`, 20 kịch bản).
 - **Số bằng chữ:** sửa đọc sai phần thập phân một chữ số (12,05 trước đây đọc như 12,5) và thống nhất cách làm tròn với số bằng số.
