@@ -53,3 +53,9 @@ jobs:
           if ($info.installer.bytes -ne $exe.Length) { throw 'BUILD_INFO.installer.bytes không khớp' }
           if ($info.commit -and $info.commit -ne $run.head_sha) { throw 'BUILD_INFO.commit khác head_sha của run' }
           "KẾT QUẢ: ĐẠT — SHA-256 EXE khớp SHA256SUMS.txt và BUILD_INFO.json"
+          # Xác thực NGUỒN GỐC (provenance) bằng attestation đã đăng của workflow dựng — khác với chữ ký số Windows (Authenticode).
+          $att = gh attestation verify $exe.FullName -R $env:GITHUB_REPOSITORY --format json 2>&1
+          if ($LASTEXITCODE -ne 0) { $att | Select-Object -First 20; throw 'Không xác minh được attestation nguồn gốc của EXE (không có hoặc không khớp).' }
+          "KẾT QUẢ: ĐẠT — attestation nguồn gốc khớp EXE $($exe.Name) ($actual)"
+          $sig = (Get-AuthenticodeSignature $exe.FullName).Status
+          "Chữ ký số Windows (Authenticode): $sig — tách biệt với attestation; 'NotSigned' là trạng thái dự kiến cho đến khi có quyết định ký số."
