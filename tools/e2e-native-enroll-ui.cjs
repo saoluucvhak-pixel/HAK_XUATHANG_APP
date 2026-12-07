@@ -41,13 +41,15 @@ async function diagnose(page) {
 /** Chờ trạng thái UI THẬT sự sẵn sàng (phiên native hoạt động + nút đăng xuất), không chỉ chờ thời gian cố định. Quá hạn thì báo trạng thái chi tiết. */
 async function pickCompanyAndWait(page) {
   const label = 'chờ giao diện sẵn sàng sau đăng nhập';
-  const ready = () => HAK.NativeSession && HAK.NativeSession.state === 'active' && !!document.querySelector('#btnLogout');
+  // Trang đang tải lại sau khi chọn công ty: biến HAK chưa tồn tại là trạng thái chuyển tiếp hợp lệ, không phải lỗi (nguyên nhân của ca chập chờn).
+  const ready = () =>
+    typeof HAK !== 'undefined' && HAK.NativeSession && HAK.NativeSession.state === 'active' && !!document.querySelector('#btnLogout');
   const stage = await page
     .waitForFunction(
       () =>
         document.querySelector('#auCos button')
           ? 'choose'
-          : HAK.NativeSession && HAK.NativeSession.state === 'active' && document.querySelector('#btnLogout')
+          : typeof HAK !== 'undefined' && HAK.NativeSession && HAK.NativeSession.state === 'active' && document.querySelector('#btnLogout')
             ? 'ready'
             : false,
       null,
@@ -65,6 +67,7 @@ async function pickCompanyAndWait(page) {
     throw new Error(label + ' quá hạn: ' + JSON.stringify(await diagnose(page)));
   }
   mark('nút đăng xuất đã hiện, phiên native hoạt động');
+  await page.waitForFunction(() => typeof HAK !== 'undefined' && !!HAK.Storage, null, { timeout: 60000 });
   await page.evaluate(() => HAK.Storage.whenReady());
   mark('kho dữ liệu sẵn sàng');
 }
