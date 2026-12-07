@@ -1699,7 +1699,20 @@ async function main() {
       },
     }
   );
-  await T('P0-01: người xem không giả mạo công ty khi ghi từ chối', () => tx([den({ company_id: 'dh' })], V), 403);
+  await T(
+    'P0-01: người xem không giả mạo công ty khi ghi từ chối (server ép công ty của phiên)',
+    () => tx([den({ entity_id: 'qk-deny3', company_id: 'dh' })], V),
+    200,
+    {
+      post: async () => {
+        const r = await q('audit_log', P, { where: { entity_id: 'qk-deny3' }, cols: ['actor', 'company_id'], limit: 50 });
+        const rows = (r.json && r.json.rows) || [];
+        return rows.length === 1 && rows[0].company_id === 'hak' && rows[0].actor === 'qa_viewer'
+          ? ''
+          : 'công ty bị giả mạo: ' + short(r.text);
+      },
+    }
+  );
   await T('P0-01: người xem trộn dòng từ chối với ghi dữ liệu khác', () => tx([den(), kvput('hak.qk.denmix', '1')], V), 403);
   await T('P0-01: người xem ghi dòng nhật ký khác action', () => tx([den({ action: 'LOGIN' })], V), 403);
   await T('P0-01: người xem ghi dòng nhật ký khác entity', () => tx([den({ entity: 'customers' })], V), 403);
