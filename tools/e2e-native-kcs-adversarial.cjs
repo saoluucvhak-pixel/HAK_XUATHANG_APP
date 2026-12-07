@@ -1263,7 +1263,9 @@ async function main() {
   await T('clear với confirm là chuỗi "true"', () => tx([{ op: 'clear', table: 'batches', confirm: 'true' }], A), 400);
   await T('clear với confirm là số 1', () => tx([{ op: 'clear', table: 'attachments', confirm: 1 }], A), 400);
   await T('clear không có confirm', () => tx([{ op: 'clear', table: 'customers' }], A), 400);
-  await T('clear quarantine', () => tx([{ op: 'clear', table: 'quarantine', confirm: true }], A), 400);
+  // Nhập liệu: nay bị chặn sớm hơn ở lớp tin cậy (403, bảng hệ thống); quản trị chính vẫn nhận 400 như trước (bảng không được xóa toàn bộ).
+  await T('clear quarantine (nhập liệu)', () => tx([{ op: 'clear', table: 'quarantine', confirm: true }], A), 403);
+  await T('clear quarantine (quản trị chính)', () => tx([{ op: 'clear', table: 'quarantine', confirm: true }], P), 400);
   await T('clear audit_log bởi nhập liệu', () => tx([{ op: 'clear', table: 'audit_log', confirm: true }], A), 403);
   await T('clear issued khi còn dữ liệu công ty khác', () => tx([{ op: 'clear', table: 'issued', confirm: true }], A), 403);
   await T('clear customers khi còn dữ liệu công ty khác', () => tx([{ op: 'clear', table: 'customers', confirm: true }], A), 403);
