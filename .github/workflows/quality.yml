@@ -170,6 +170,9 @@ jobs:
           if ($accounts.ExitCode -ne 0) { throw 'Native account validation self-test failed' }
           $installAdmin = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--selftest-install-admin' -Wait -PassThru
           if ($installAdmin.ExitCode -ne 0) { throw 'Install Admin SID binding self-test failed' }
+          $denial = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--selftest-denial-audit' -Wait -PassThru -RedirectStandardOutput denial-audit.log
+          Get-Content denial-audit.log | Select-Object -Last 14
+          if ($denial.ExitCode -ne 0) { Get-Content denial-audit.log | Where-Object { $_ -like 'FAIL*' } | Select-Object -First 20; throw 'Nhật ký từ chối quyền do HAKDocs tạo (giới hạn, gộp, chuẩn hóa) lỗi' }
           $atomic = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList @('--selftest-atomic-save', ('"' + (Join-Path $env:RUNNER_TEMP 'atomic-save') + '"')) -Wait -PassThru -RedirectStandardOutput atomic-save.log
           Get-Content atomic-save.log | Select-Object -Last 12
           if ($atomic.ExitCode -ne 0) { Get-Content atomic-save.log | Where-Object { $_ -like 'FAIL*' } | Select-Object -First 20; throw 'Ghi chứng từ nguyên tử: dừng tiến trình giữa lúc xuất (Word/PDF) lỗi' }

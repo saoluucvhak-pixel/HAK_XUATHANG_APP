@@ -35,7 +35,7 @@
   const templateBuffer = () => b64ToBuf(HAK.BklsAssets.template);
 
   /* ================= tiện ích số / ngày / chữ ================= */
-  const DON_VI = ['', 'nghìn', 'triệu', 'tỷ'];
+  const DON_VI = ['', 'nghìn', 'triệu', 'tỷ', 'nghìn tỷ', 'triệu tỷ'];
   const SO_CHU = ['không', 'một', 'hai', 'ba', 'bốn', 'năm', 'sáu', 'bảy', 'tám', 'chín'];
   function doc3(n, first) {
     const tram = Math.floor(n / 100),

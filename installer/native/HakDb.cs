@@ -960,5 +960,6 @@ class HakDb : IDisposable {
    finally{try{Directory.Delete(stage,true);}catch{}}
   }
  }
+ internal List<Dictionary<string,object>> SqlRows(string sql,List<object> args){lock(gate){return Rows(sql,args);}} // chỉ cho selftest nội bộ
  public void Dispose(){lock(gate){if(db!=IntPtr.Zero){Sqlite.sqlite3_close_v2(db);db=IntPtr.Zero;}}}
 }

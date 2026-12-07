@@ -605,6 +605,19 @@ test('SQLite: giao dịch chỉ put/del khóa kv (lặp lại được) được
     await S.call('/db/tx', kv('hak.t.retry'));
     assert.equal(seen, 3, 'put kv: hủy 2 lần rồi thành công ở lần 3');
     assert.equal(S.netFaults.retried - f0.retried, 2);
+    fail = 1;
+    seen = 0;
+    await S.call('/db/tx', { ops: [{ op: 'del', table: 'kv', key: 'hak.t.del' }] });
+    assert.equal(seen, 2, 'del kv cũng thử lại 1 lần rồi thành công');
+    // Gửi lại sau khi lần đầu ĐÃ áp dụng (phản hồi mất): trạng thái cuối đúng, không nhân đôi.
+    fail = 0;
+    await S.call('/db/tx', kv('hak.t.twice'));
+    await S.call('/db/tx', kv('hak.t.twice'));
+    const twice = await S.call('/db/query', { table: 'kv', where: { key: 'hak.t.twice' } });
+    assert.equal(twice.rows.length, 1);
+    await S.call('/db/tx', { ops: [{ op: 'del', table: 'kv', key: 'hak.t.twice' }] });
+    await S.call('/db/tx', { ops: [{ op: 'del', table: 'kv', key: 'hak.t.twice' }] });
+    assert.equal((await S.call('/db/query', { table: 'kv', where: { key: 'hak.t.twice' } })).rows.length, 0);
     fail = 9;
     seen = 0;
     await assert.rejects(S.call('/db/tx', kv('hak.t.giveup')), { code: 'unreachable' });

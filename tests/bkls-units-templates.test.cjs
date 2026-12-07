@@ -39,10 +39,15 @@ function group(tokens) {
   return v + cur;
 }
 function wordsToInt(tokens) {
-  const U = { nghìn: 1e3, triệu: 1e6, tỷ: 1e9 };
+  const U = { nghìn: 1e3, triệu: 1e6, tỷ: 1e9, 'nghìn tỷ': 1e12, 'triệu tỷ': 1e15 };
+  const merged = [];
+  for (let i = 0; i < tokens.length; i++) {
+    if ((tokens[i] === 'nghìn' || tokens[i] === 'triệu') && tokens[i + 1] === 'tỷ') (merged.push(tokens[i] + ' tỷ'), i++);
+    else merged.push(tokens[i]);
+  }
   let total = 0,
     buf = [];
-  for (const t of tokens) {
+  for (const t of merged) {
     if (t in U) {
       total += group(buf) * U[t];
       buf = [];
@@ -51,7 +56,13 @@ function wordsToInt(tokens) {
   return total + group(buf);
 }
 function parseWords(s) {
-  const parts = s.toLowerCase().split(' phẩy ');
+  let sign = 1;
+  s = s.toLowerCase();
+  if (s.startsWith('âm ')) {
+    sign = -1;
+    s = s.slice(3);
+  }
+  const parts = s.split(' phẩy ');
   const ng = parts[0].trim() === 'không' ? 0 : wordsToInt(parts[0].trim().split(/\s+/));
   let le = 0;
   if (parts[1]) {
@@ -60,7 +71,7 @@ function parseWords(s) {
     if (tk[0] === 'không') assert.ok(le > 0 && le < 10, 'sau "không" chỉ được một chữ số: ' + s);
     else assert.ok(le >= 10, 'phần thập phân 1 chữ số phải có "không" đứng trước: ' + s);
   }
-  return { ng, le };
+  return { ng, le, sign };
 }
 
 test('số bằng chữ khớp số bằng số: mọi phần thập phân 0–99 × nhiều phần nguyên (kể cả 12,05 ≠ 12,5)', () => {
@@ -111,6 +122,28 @@ test('tổng 250 xe cộng dồn từng xe (làm tròn 2 chữ số từng dòng
   assert.deepEqual([w.ng, w.le], [Number(m[1].replace(/\./g, '')), Number(m[2])]);
 });
 
+test('số âm, số trên một tỷ và trên một nghìn tỷ: chữ khớp số, dấu âm được đọc', () => {
+  for (const ng of [
+    999999999, 1000000000, 1000000001, 1500000000, 123456789012, 999999999999, 1000000000000, 1234567890123, 999999999999999,
+  ]) {
+    for (const le of [0, 5, 10, 99]) {
+      for (const neg of [false, true]) {
+        const x = (neg ? -1 : 1) * Number((ng + le / 100).toFixed(2));
+        if (!Number.isSafeInteger(ng * 100 + le)) continue;
+        const digits = B.formatSoVN(x),
+          m = digits.match(/^(-?)([\d.]+),(\d\d)$/),
+          w = parseWords(B.soThanhChu(x));
+        assert.equal(w.ng, Number(m[2].replace(/\./g, '')), digits + ' → ' + B.soThanhChu(x));
+        assert.equal(w.le, Number(m[3]), digits + ' → ' + B.soThanhChu(x));
+        assert.equal(w.sign === -1, m[1] === '-' && (w.ng > 0 || w.le > 0), 'dấu âm: ' + digits);
+      }
+    }
+  }
+  assert.equal(B.soThanhChu(-12.05), 'Âm mười hai phẩy không năm');
+  assert.equal(B.soThanhChu(1000000000), 'Một tỷ');
+  assert.equal(B.soThanhChu(1000000000000), 'Một nghìn tỷ');
+});
+
 const FORBIDDEN = [
   [/\bAI\b|Claude|ChatGPT|trí tuệ nhân tạo/i, 'nhắc tới AI'],
   [/ghi chú kỹ thuật|technical note/i, 'ghi chú kỹ thuật'],
@@ -118,23 +151,60 @@ const FORBIDDEN = [
   [/kiểm thử|đang thử nghiệm|\bQA\b|TODO|FIXME|lorem ipsum/i, 'trạng thái kiểm thử/nháp'],
   [/HAK_QuanLyXuatHang|hakdocs|candidate|artifact/i, 'tên kỹ thuật của phần mềm'],
 ];
-async function textsOf(buf) {
+// Quét MỌI phần XML của gói (nội dung chính, đầu/chân trang, chú thích, trường lệnh w:instrText, nội dung đã xóa w:delText, docProps, customXml, tên liên kết trong .rels),
+// cấm đối tượng nhúng/macro, và ghim mã băm của ảnh nhúng (ảnh không đọc được bằng máy ở đây → KCS xem trực quan; đổi ảnh sẽ làm test đỏ để buộc duyệt lại).
+const KNOWN_MEDIA = {
+  'word/media/image1.jpeg|BKLS': '1156bdf29c0b39fe0718b5899b1e868a5af7ce2610419031d613e2b52e5fe3c4',
+  'word/media/image1.jpeg|Mẫu 01': 'f34e9588227028d77966dbeeaae52fc0b04885e36f4aa4ac0d94b8515aaf7143',
+  'word/media/hak-current-qr.jpeg|Mẫu 01': '1156bdf29c0b39fe0718b5899b1e868a5af7ce2610419031d613e2b52e5fe3c4',
+};
+const crypto = require('node:crypto');
+const decodeXml = (t) =>
+  t
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, '&');
+async function textsOf(buf, label) {
   const zip = await JSZip.loadAsync(buf);
   const out = [];
-  for (const name of Object.keys(zip.files).filter((n) =>
-    /^word\/(document|header\d*|footer\d*|footnotes|endnotes|comments)\.xml$/.test(n)
-  )) {
+  const names = Object.keys(zip.files).filter((n) => !zip.files[n].dir);
+  for (const name of names) {
+    if (/^word\/embeddings\/|vbaProject|activeX|\.bin$|\.ole$|^word\/vbaData/i.test(name))
+      out.push([name + ' (đối tượng nhúng/macro)', 'EMBED']);
+    if (/^word\/media\//.test(name)) {
+      const hash = crypto
+        .createHash('sha256')
+        .update(await zip.file(name).async('nodebuffer'))
+        .digest('hex');
+      if (KNOWN_MEDIA[name + '|' + label] !== hash) out.push([name + ' (ảnh nhúng chưa được duyệt trực quan)', 'MEDIA ' + hash]);
+      continue;
+    }
+    if (!/\.(xml|rels)$/.test(name) || name === '[Content_Types].xml') continue;
     const xml = await zip.file(name).async('string');
-    out.push([name, (xml.match(/<w:t[^>]*>[^<]*<\/w:t>/g) || []).map((t) => t.replace(/<[^>]+>/g, '')).join('')]);
-    if (/comments/.test(name) && /<w:comment[ >]/.test(xml)) out.push([name + ' (có bình luận)', 'COMMENT']);
+    if (/^word\/(document|header\d*|footer\d*|footnotes|endnotes|comments)\.xml$/.test(name)) {
+      const runs = (xml.match(/<w:(t|instrText|delText)[ >][^<]*<\/w:(t|instrText|delText)>/g) || []).map((t) =>
+        decodeXml(t.replace(/<[^>]+>/g, ''))
+      );
+      out.push([name, runs.join('')]);
+      if (/comments/.test(name) && /<w:comment[ >]/.test(xml)) out.push([name + ' (có bình luận)', 'COMMENT']);
+    } else if (/^(docProps|customXml)\//.test(name) || /\.rels$/.test(name) || /^word\/(glossary|stylesWithEffects)/.test(name)) {
+      // tên liên kết/đích của quan hệ, thuộc tính tài liệu: lấy cả văn bản phần tử lẫn giá trị Target để bắt tên kỹ thuật
+      const text = decodeXml(xml.replace(/<[^>]+>/g, ' ')) + ' ' + (xml.match(/Target="[^"]*"/g) || []).join(' ');
+      out.push([name, text]);
+    }
   }
   return out;
 }
 async function scan(label, buf) {
-  const texts = await textsOf(buf);
+  const texts = await textsOf(buf, label);
   assert.ok(texts.length >= 1, label + ': không đọc được nội dung');
   for (const [name, text] of texts) {
-    assert.ok(!/ \(có bình luận\)$/.test(name), label + ' có bình luận Word (không được có trong chứng từ in ký)');
+    assert.ok(
+      !/ \((có bình luận|đối tượng nhúng\/macro|ảnh nhúng chưa được duyệt trực quan)\)$/.test(name),
+      label + ': ' + name + ' ' + text
+    );
     for (const [re, what] of FORBIDDEN)
       assert.ok(!re.test(text), label + ' / ' + name + ' chứa ' + what + ': ' + (text.match(re) || [''])[0]);
   }
@@ -147,7 +217,7 @@ test('mẫu chứng từ in ký đóng gói (9 mẫu Word + BKLS + Mẫu 01) kh�
   assert.equal(files.length, 9);
   let chars = 0;
   for (const f of files) chars += await scan(f, fs.readFileSync(path.join(dir, f)));
-  chars += await scan('BKLS template', Buffer.from(ctx.HAK.BklsAssets.template, 'base64'));
+  chars += await scan('BKLS', Buffer.from(ctx.HAK.BklsAssets.template, 'base64'));
   chars += await scan('Mẫu 01', Buffer.from(ctx.HAK.BklsForm01, 'base64'));
   assert.ok(chars > 1000, 'phải đọc được nội dung thật');
 });
@@ -160,4 +230,33 @@ test('máy quét mẫu thật sự bắt được vi phạm (kiểm chứng ngư
   );
   const buf = await zip.generateAsync({ type: 'nodebuffer' });
   await assert.rejects(scan('mẫu giả', buf), /chứa/);
+});
+
+test('máy quét bắt cả trường lệnh, nội dung đã xóa, thuộc tính tài liệu, tên liên kết, đối tượng nhúng và ảnh lạ', async () => {
+  const base = (docXml, extra) => {
+    const zip = new JSZip();
+    zip.file('word/document.xml', '<w:document><w:body>' + docXml + '</w:body></w:document>');
+    for (const [k, v] of Object.entries(extra || {})) zip.file(k, v);
+    return zip.generateAsync({ type: 'nodebuffer' });
+  };
+  const cases = [
+    ['instrText', base('<w:p><w:r><w:instrText xml:space="preserve"> HYPERLINK "https://x/HAK_QuanLyXuatHang" </w:instrText></w:r></w:p>')],
+    ['delText', base('<w:p><w:del><w:r><w:delText>ghi chú kỹ thuật cũ</w:delText></w:r></w:del></w:p>')],
+    [
+      'docProps',
+      base('<w:p><w:r><w:t>ok</w:t></w:r></w:p>', {
+        'docProps/core.xml': '<cp:coreProperties><dc:description>Soạn bởi AI v2.28.0</dc:description></cp:coreProperties>',
+      }),
+    ],
+    [
+      'rels',
+      base('<w:p><w:r><w:t>ok</w:t></w:r></w:p>', {
+        'word/_rels/document.xml.rels': '<Relationships><Relationship Target="file:///C:/hakdocs/candidate.docx"/></Relationships>',
+      }),
+    ],
+    ['embed', base('<w:p><w:r><w:t>ok</w:t></w:r></w:p>', { 'word/embeddings/oleObject1.bin': 'x' })],
+    ['media', base('<w:p><w:r><w:t>ok</w:t></w:r></w:p>', { 'word/media/image9.png': 'png' })],
+  ];
+  for (const [name, p] of cases) await assert.rejects(scan('mẫu giả ' + name, await p), /mẫu giả/, 'phải bắt: ' + name);
+  await scan('mẫu sạch', await base('<w:p><w:r><w:t>Bảng kê lâm sản</w:t></w:r></w:p>'));
 });

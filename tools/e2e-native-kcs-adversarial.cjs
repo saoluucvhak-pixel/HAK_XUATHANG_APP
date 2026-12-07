@@ -1675,47 +1675,173 @@ async function main() {
   await T('Nhật ký: người xem append', () => tx([{ op: 'append', table: 'audit_log', row: { at: 1, action: 'x' } }], V), 403);
   await T('Nhật ký: put đè nhật ký', () => tx([{ op: 'put', table: 'audit_log', row: { seq: 1, at: 1, action: 'x' } }], ADM), 403);
   await T('Nhật ký: del nhật ký', () => tx([{ op: 'del', table: 'audit_log', key: 1 }], ADM), 403);
-  const den = (extra) => ({
+  // P0-01 (thiết kế mới): HAKDocs TỰ dựng dòng PERMISSION_DENIED — thời điểm/tác nhân/công ty/vai trò do phiên; mã quyền trong danh sách đóng;
+  // mọi trường khác từ giao diện bị bỏ. Lặp trong 60 giây được gộp; tối đa 120 dòng/giờ/người dùng. Mỗi ca dùng một mã quyền riêng để các cửa sổ gộp không chồng nhau.
+  const den = (perm, extra) => ({
     op: 'append',
     table: 'audit_log',
-    row: { at: 1, action: 'PERMISSION_DENIED', entity: 'auth', entity_id: 'qk-deny', after: 'perm=biz.write; role=view; seq=1', ...extra },
+    row: {
+      at: 1,
+      action: 'PERMISSION_DENIED',
+      entity: 'auth',
+      entity_id: 'qk-deny',
+      after: 'perm=' + perm + '; role=view; seq=1',
+      ...extra,
+    },
   });
-  await T('P0-01: người xem ghi được dòng từ chối quyền của chính mình', () => tx([den()], V), 200, {
+  const denRows = async (perm) => {
+    const r = await q('audit_log', P, {
+      where: { actor: 'qa_viewer', action: 'PERMISSION_DENIED' },
+      cols: ['seq', 'at', 'actor', 'company_id', 'entity', 'entity_id', 'before', 'after', 'reason'],
+      limit: 5000,
+    });
+    return ((r.json && r.json.rows) || []).filter((x) => String(x.after || '').startsWith('perm=' + perm + ';'));
+  };
+  await T('P0-01: người xem báo từ chối → HAKDocs ghi đúng 1 dòng do chính nó dựng', () => tx([den('period.close')], V), 200, {
     post: async () => {
-      const r = await q('audit_log', P, { where: { entity_id: 'qk-deny' }, cols: ['actor', 'company_id', 'action'], limit: 50 });
-      const rows = (r.json && r.json.rows) || [];
-      return rows.length === 1 && rows[0].actor === 'qa_viewer' && rows[0].company_id === 'hak' ? '' : 'dòng từ chối sai: ' + short(r.text);
+      const rows = await denRows('period.close');
+      const x = rows[0];
+      if (rows.length !== 1) return 'số dòng ' + rows.length;
+      const fresh = Math.abs(Date.now() - Number(x.at)) < 10 * 60 * 1000;
+      return x.company_id === 'hak' &&
+        x.entity === 'auth' &&
+        x.entity_id == null &&
+        x.before == null &&
+        fresh &&
+        /role=view; seq=1$/.test(x.after)
+        ? ''
+        : 'dòng sai: ' + JSON.stringify(x);
     },
   });
   await T(
-    'P0-01: người xem không giả mạo tác nhân khi ghi từ chối',
-    () => tx([den({ entity_id: 'qk-deny2', actor: 'qa_install' })], V),
+    'P0-01: thời điểm/tác nhân/công ty/entity_id/before/reason do giao diện khai đều bị bỏ',
+    () =>
+      tx(
+        [
+          den('templates.manage', {
+            at: 1,
+            actor: 'qa_install',
+            company_id: 'dh',
+            entity_id: 'x'.repeat(5000),
+            before: 'y'.repeat(100000),
+            reason: 'z'.repeat(100000),
+          }),
+        ],
+        V
+      ),
     200,
     {
       post: async () => {
-        const r = await q('audit_log', P, { where: { entity_id: 'qk-deny2' }, cols: ['actor'], limit: 50 });
-        const rows = (r.json && r.json.rows) || [];
-        return rows.length === 1 && rows[0].actor === 'qa_viewer' ? '' : 'tác nhân bị giả mạo: ' + short(r.text);
+        const rows = await denRows('templates.manage');
+        const x = rows[0];
+        if (rows.length !== 1) return 'số dòng ' + rows.length;
+        return x.actor === 'qa_viewer' &&
+          x.company_id === 'hak' &&
+          Math.abs(Date.now() - Number(x.at)) < 10 * 60 * 1000 &&
+          x.entity_id == null &&
+          x.before == null &&
+          x.reason == null &&
+          String(x.after).length < 100
+          ? ''
+          : 'trường tùy ý được lưu: ' + JSON.stringify(x).slice(0, 300);
       },
     }
   );
   await T(
-    'P0-01: người xem không giả mạo công ty khi ghi từ chối (server ép công ty của phiên)',
-    () => tx([den({ entity_id: 'qk-deny3', company_id: 'dh' })], V),
+    'P0-01: mã quyền ngoài danh sách đóng bị thay bằng unknown (không lưu nội dung tùy ý)',
+    () => tx([den('<script>alert(1)</script>.x'.slice(0, 8))], V),
     200,
     {
       post: async () => {
-        const r = await q('audit_log', P, { where: { entity_id: 'qk-deny3' }, cols: ['actor', 'company_id'], limit: 50 });
-        const rows = (r.json && r.json.rows) || [];
-        return rows.length === 1 && rows[0].company_id === 'hak' && rows[0].actor === 'qa_viewer'
-          ? ''
-          : 'công ty bị giả mạo: ' + short(r.text);
+        const rows = await denRows('unknown');
+        return rows.length === 1 && String(rows[0].after).length < 60 ? '' : 'không chuẩn hóa: ' + JSON.stringify(rows).slice(0, 200);
       },
     }
   );
-  await T('P0-01: người xem trộn dòng từ chối với ghi dữ liệu khác', () => tx([den(), kvput('hak.qk.denmix', '1')], V), 403);
-  await T('P0-01: người xem ghi dòng nhật ký khác action', () => tx([den({ action: 'LOGIN' })], V), 403);
-  await T('P0-01: người xem ghi dòng nhật ký khác entity', () => tx([den({ entity: 'customers' })], V), 403);
+  await T(
+    'P0-01: lặp lại 30 yêu cầu × 10 sự kiện cùng quyền trong 60 giây → gộp, không nhồi nhật ký',
+    async () => {
+      let last = null;
+      for (let i = 0; i < 30; i++)
+        last = await tx(
+          Array.from({ length: 10 }, () => den('config.paths')),
+          V
+        );
+      return last;
+    },
+    200,
+    {
+      post: async () => {
+        const rows = await denRows('config.paths');
+        return rows.length === 1 ? '' : 'có ' + rows.length + ' dòng (phải gộp còn 1 trong cửa sổ)';
+      },
+    }
+  );
+  await T(
+    'P0-01: 11 sự kiện trong một yêu cầu vượt giới hạn 10',
+    () =>
+      tx(
+        Array.from({ length: 11 }, () => den('data.restore')),
+        V
+      ),
+    403
+  );
+  await T('P0-01: tổng dòng từ chối do người xem nhồi bị giới hạn (≤ 120/giờ)', async () => ({ status: 200, text: '' }), 200, {
+    post: async () => {
+      const r = await q('audit_log', P, { where: { actor: 'qa_viewer', action: 'PERMISSION_DENIED' }, cols: ['seq'], limit: 5000 });
+      const n = ((r.json && r.json.rows) || []).length;
+      return n <= 120 ? '' : 'quá giới hạn: ' + n;
+    },
+  });
+  // gửi lại sau khi lần đầu đã áp dụng: put/del KV không nhân đôi, trạng thái cuối đúng; append nghiệp vụ không được mở thử lại ở phía trình duyệt (kiểm ở tests/db-sqlite.test.cjs)
+  const kvKey = 'hak.qk.resend';
+  const kvRowsOf = async () => ((await q('kv', A, { where: { key: kvKey } })).json || {}).rows || [];
+  const auditCount = async () => {
+    const r = await q('audit_log', P, { where: { actor: 'qa_a' }, cols: ['seq'], limit: 50000 });
+    return ((r.json && r.json.rows) || []).length;
+  };
+  let auditAfterFirst = null;
+  await T('P0-01: put KV lần 1', () => tx([kvput(kvKey, 'v1')], A), 200, {
+    noState: true,
+    post: async () => {
+      auditAfterFirst = await auditCount();
+      return (await kvRowsOf()).length === 1 ? '' : 'thiếu khóa sau lần 1';
+    },
+  });
+  await T(
+    'P0-01: gửi lại đúng put KV đó (lần 1 đã áp dụng) → trạng thái cuối đúng, 1 dòng, không phát sinh tác dụng phụ',
+    () => tx([kvput(kvKey, 'v1')], A),
+    200,
+    {
+      noState: true,
+      post: async () => {
+        const rows = await kvRowsOf();
+        const au = await auditCount();
+        return rows.length === 1 && String(rows[0].val) === 'v1' && au === auditAfterFirst
+          ? ''
+          : 'nhân đôi: rows=' + rows.length + ' audit ' + auditAfterFirst + '→' + au;
+      },
+    }
+  );
+  await T(
+    'P0-01: del KV lần 1 rồi gửi lại del (đã áp dụng) → không lỗi, khóa vắng, không nhân đôi',
+    async () => {
+      const a = await tx([{ op: 'del', table: 'kv', key: kvKey }], A);
+      if (a.status !== 200) return a;
+      return tx([{ op: 'del', table: 'kv', key: kvKey }], A);
+    },
+    200,
+    {
+      noState: true,
+      post: async () => {
+        const au = await auditCount();
+        return (await kvRowsOf()).length === 0 && au === auditAfterFirst ? '' : 'del gửi lại sai: audit ' + auditAfterFirst + '→' + au;
+      },
+    }
+  );
+  await T('P0-01: người xem trộn dòng từ chối với ghi dữ liệu khác', () => tx([den('biz.write'), kvput('hak.qk.denmix', '1')], V), 403);
+  await T('P0-01: người xem ghi dòng nhật ký khác action', () => tx([den('biz.write', { action: 'LOGIN' })], V), 403);
+  await T('P0-01: người xem ghi dòng nhật ký khác entity', () => tx([den('biz.write', { entity: 'customers' })], V), 403);
   await T('P0-01: người xem xóa nhật ký', () => tx([{ op: 'del', table: 'audit_log', key: 1 }], V), 403);
   await T('P0-01: người xem clear nhật ký', () => tx([{ op: 'clear', table: 'audit_log', confirm: true }], V), 403);
   await T(

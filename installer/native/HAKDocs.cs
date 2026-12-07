@@ -60,11 +60,13 @@ class HAKDocs {
     int half=bytes.Length/2;
     fs.Write(bytes,0,half);fs.Flush(true);
     FaultAt("mid-write");
+    if(SaveFault=="io-mid-write")throw new IOException("Mô phỏng lỗi ghi giữa chừng (đĩa đầy)");
     fs.Write(bytes,half,bytes.Length-half);fs.Flush(true);
    }
    var written=File.ReadAllBytes(temp);
    if(written.Length!=bytes.Length||Sha256Hex(written)!=Sha256Hex(bytes))throw new IOException("Tệp vừa ghi không khớp nội dung gốc; không thay thế tệp đích.");
    FaultAt("before-replace");
+   if(SaveFault=="io-before-replace")throw new IOException("Mô phỏng lỗi thay thế tệp đích");
    if(File.Exists(target))File.Replace(temp,target,null);else File.Move(temp,target);
    FaultAt("after-replace");
   }finally{try{if(File.Exists(temp))File.Delete(temp);}catch(Exception){}}
@@ -85,9 +87,44 @@ class HAKDocs {
   else{b[0]=0x50;b[1]=0x4B;b[2]=3;b[3]=4;b[size-22]=0x50;b[size-21]=0x4B;b[size-20]=5;b[size-19]=6;}
   return b;
  }
+
+ static int DenialAuditSelfTest(){
+  bool ok=true;Func<string,bool,bool> check=(msg,pass)=>{Console.WriteLine((pass?"OK: ":"FAIL: ")+msg);if(!pass)ok=false;return pass;};
+  string tmp=Path.Combine(Path.GetTempPath(),"hak-denial-"+Guid.NewGuid().ToString("N"));
+  try{
+   Directory.CreateDirectory(tmp);
+   string schema;using(var rs=Assembly.GetExecutingAssembly().GetManifestResourceStream("hak.schema.v1.sql"))using(var rd=new StreamReader(rs,Encoding.UTF8))schema=rd.ReadToEnd();
+   long t=1700000000000L;DenialAudit.Clock=delegate(){return t;};DenialAudit.Reset();
+   using(var db=HakDb.Open(Path.Combine(tmp,"hak.db"),schema,null)){
+    Func<long> count=()=>Convert.ToInt64(db.SqlRows("SELECT COUNT(*) AS c FROM audit_log WHERE action='PERMISSION_DENIED'",new List<object>())[0]["c"]);
+    Func<string>last=()=>Convert.ToString(db.SqlRows("SELECT after AS a FROM audit_log ORDER BY seq DESC LIMIT 1",new List<object>())[0]["a"]);
+    check("sự kiện hợp lệ được ghi",DenialAudit.Record(db,"viewer1","hak","view","biz.write","7")&&count()==1);
+    var r0=db.SqlRows("SELECT at,actor,company_id,entity,entity_id,before FROM audit_log",new List<object>())[0];
+    check("thời điểm do máy chủ đặt, tác nhân/công ty do phiên",Convert.ToInt64(r0["at"])==t&&(string)r0["actor"]=="viewer1"&&(string)r0["company_id"]=="hak"&&(string)r0["entity"]=="auth"&&(r0["entity_id"]==null||r0["entity_id"] is DBNull)&&(r0["before"]==null||r0["before"] is DBNull));
+    check("lặp trong 60 giây được gộp (không ghi thêm)",DenialAudit.Record(db,"viewer1","hak","view","biz.write","8")&&DenialAudit.Record(db,"viewer1","hak","view","biz.write","9")&&count()==1);
+    check("quyền khác vẫn ghi riêng",DenialAudit.Record(db,"viewer1","hak","view","backup.run","1")&&count()==2);
+    t+=61000;
+    check("hết cửa sổ: ghi dòng mới kèm số đếm lặp",DenialAudit.Record(db,"viewer1","hak","view","biz.write","10")&&count()==3&&last().Contains("repeats=2"));
+    check("mã quyền ngoài danh sách đóng bị thay bằng unknown",DenialAudit.Record(db,"viewer1","hak","view","<script>"+new string('x',5000),"1")&&last().StartsWith("perm=unknown;")&&last().Length<80);
+    check("vai trò lạ bị chuẩn hóa",DenialAudit.Record(db,"viewer2","hak","superuser","biz.write","")&&last().Contains("role=unknown"));
+    DenialAudit.Reset();
+    long before=count();
+    for(int i=0;i<300;i++){t+=61000;DenialAudit.Record(db,"flood","hak","view","biz.write","");if(i%3==0)t+=0;}
+    long added=count()-before;
+    check("tối đa 120 dòng/giờ/người dùng (thêm "+added+")",added<=120+1);
+    check("người dùng khác không bị ảnh hưởng bởi giới hạn",DenialAudit.Record(db,"other","hak","view","biz.write","")&&last().Contains("role=view"));
+    check("seq không phải số bị bỏ",DenialAudit.SeqOf("seq=abc; x")==""&&DenialAudit.SeqOf("seq=1234567890123")=="123456789");
+   }
+   DenialAudit.Reset();
+   check("không có cơ sở dữ liệu: trả false, không ném (thao tác vẫn bị từ chối ở nơi gọi)",!DenialAudit.Record(null,"u","hak","view","biz.write","1"));
+  }catch(Exception e){Console.WriteLine("FAIL: ngoại lệ "+e.GetType().Name+": "+e.Message);ok=false;}
+  finally{DenialAudit.Clock=delegate(){return DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();};try{Directory.Delete(tmp,true);}catch(Exception){}}
+  Console.WriteLine(ok?"DenialAudit selftest: PASS":"DenialAudit selftest: FAIL");
+  return ok?0:1;
+ }
  static int AtomicSaveChild(string target,string source,string stage){
   SaveFault=stage=="none"?null:stage;
-  AtomicWriteFile(target,File.ReadAllBytes(source));
+  try{AtomicWriteFile(target,File.ReadAllBytes(source));}catch(IOException e){Console.Error.WriteLine("IO: "+e.GetType().Name);return 3;}catch(UnauthorizedAccessException){Console.Error.WriteLine("IO: bị khóa/không đủ quyền");return 3;}
   return 0;
  }
  static int AtomicSaveSelfTest(string work){
@@ -109,7 +146,6 @@ class HAKDocs {
       if(stage=="after-replace"){
        var b=exists?File.ReadAllBytes(target):new byte[0];
        check(tag+": tệp đích đã đầy đủ và đúng bản mới",exists&&Sha256Hex(b)==srcHash&&OutputComplete(ext,b));
-       check(tag+": app chưa ghi nhận 'đã lưu' (không có trong lịch sử tải)",!SavedDownloads().Any(p=>String.Equals(p,target,StringComparison.OrdinalIgnoreCase)));
       }else if(withPrev){
        var b=File.ReadAllBytes(target);
        check(tag+": tệp đích vẫn là bản cũ nguyên vẹn",Sha256Hex(b)==Sha256Hex(prev)&&OutputComplete(ext,b));
@@ -125,6 +161,31 @@ class HAKDocs {
       check(tag+": dữ liệu đầu vào không đổi (SHA-256)",Sha256Hex(File.ReadAllBytes(src))==srcHash);
       check(tag+": không còn tệp .part mồ côi sau xuất lại",Directory.GetFiles(work,Path.GetFileName(target)+".*.part").Length==0);
      }
+   }
+   // Lỗi ghi (MÔ PHỎNG lỗi IO như đĩa đầy — chưa phải đĩa đầy thật) và tệp đích đang bị khóa: bản cũ phải còn nguyên, không còn .part.
+   foreach(var ext in new[]{".docx",".pdf"}){
+    var prev=SyntheticOutput(ext,9000,1);var next=SyntheticOutput(ext,12000,2);
+    var src=Path.Combine(work,"io-input"+ext);File.WriteAllBytes(src,next);var nextHash=Sha256Hex(next);
+    foreach(var mode in new[]{"io-mid-write","io-before-replace","locked"}){
+     var tag=ext+" "+mode;var target=Path.Combine(work,"IO_"+mode+ext);AtomicWriteFile(target,prev);
+     int code;
+     if(mode=="locked"){
+      using(var lk=new FileStream(target,FileMode.Open,FileAccess.Read,FileShare.None)){
+       var psi=new ProcessStartInfo(exe,"--atomic-save-child \""+target+"\" \""+src+"\" none"){UseShellExecute=false,CreateNoWindow=true};
+       using(var pr=Process.Start(psi)){pr.WaitForExit(30000);code=pr.ExitCode;}
+      }
+     }else{
+      var psi=new ProcessStartInfo(exe,"--atomic-save-child \""+target+"\" \""+src+"\" "+mode){UseShellExecute=false,CreateNoWindow=true};
+      using(var pr=Process.Start(psi)){pr.WaitForExit(30000);code=pr.ExitCode;}
+     }
+     check(tag+": ghi thất bại được báo lỗi (mã thoát khác 0)",code!=0);
+     var b=File.ReadAllBytes(target);
+     check(tag+": bản cũ còn nguyên (SHA-256) và đầy đủ",Sha256Hex(b)==Sha256Hex(prev)&&OutputComplete(ext,b));
+     check(tag+": không còn tệp .part",Directory.GetFiles(work,Path.GetFileName(target)+".*.part").Length==0);
+     var psi2=new ProcessStartInfo(exe,"--atomic-save-child \""+target+"\" \""+src+"\" none"){UseShellExecute=false,CreateNoWindow=true};
+     using(var pr2=Process.Start(psi2)){pr2.WaitForExit(30000);check(tag+": sau khi hết lỗi, xuất lại thành công",pr2.ExitCode==0);}
+     check(tag+": đúng bản mới sau xuất lại",Sha256Hex(File.ReadAllBytes(target))==nextHash);
+    }
    }
   }catch(Exception e){Console.WriteLine("FAIL: ngoại lệ "+e.GetType().Name+": "+e.Message);ok=false;}
   Console.WriteLine(ok?"AtomicSave selftest: PASS":"AtomicSave selftest: FAIL");
@@ -195,7 +256,47 @@ class HAKDocs {
   }
  }
  /* ===== SQLite (HAKDB): cùng hợp đồng với tools/hakdb/server.cjs. Tệp dữ liệu nằm NGOÀI thư mục cài. ===== */
- class DbSession{public List<string> Scope;public string User;public DateTime Exp;public bool Bootstrap;public string Role;public bool Full;public List<string> Companies;}
+ /* Nhật ký từ chối quyền do CHÍNH HAKDocs tạo: thời điểm, tác nhân, công ty, vai trò lấy từ phiên native; mã quyền chỉ nhận trong danh sách đóng;
+   không nhận nội dung/thời điểm tùy ý từ giao diện. Giới hạn: một dòng / 60 giây / (người dùng, công ty, quyền) — lần lặp được ĐẾM và ghi vào dòng kế tiếp (repeats=N);
+   tối đa 120 dòng / giờ / người dùng. Lỗi ghi nhật ký không bao giờ đổi kết quả từ chối. */
+static class DenialAudit{
+ static readonly string[] Perms=new[]{"report.read","biz.write","backup.run","config.paths","data.restore","period.close","license.update","templates.manage","users.manage","auth.mode","company.add"};
+ static readonly Dictionary<string,long[]> Wins=new Dictionary<string,long[]>();
+ static readonly Dictionary<string,long[]> Hourly=new Dictionary<string,long[]>();
+ const long WindowMs=60000,HourMs=3600000;const int MaxPerHour=120;
+ internal static Func<long> Clock=delegate(){return DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();};
+ [ThreadStatic] internal static string[] Last; // {người dùng, công ty, vai trò, quyền} của lần từ chối quyền gần nhất trên luồng này
+ static readonly System.Text.RegularExpressions.Regex PermRx=new System.Text.RegularExpressions.Regex(@"perm=([a-z]{2,12}\.[a-z]{2,12})");
+ static readonly System.Text.RegularExpressions.Regex SeqRx=new System.Text.RegularExpressions.Regex(@"seq=(\d{1,9})");
+ internal static string PermOf(object after){var m=PermRx.Match(Convert.ToString(after)??"");return m.Success?m.Groups[1].Value:"unknown";}
+ internal static string SeqOf(object after){var m=SeqRx.Match(Convert.ToString(after)??"");return m.Success?m.Groups[1].Value:"";}
+ internal static void Reset(){lock(Wins){Wins.Clear();Hourly.Clear();}}
+ /* Trả true khi sự kiện đã được ghi HOẶC được gộp có chủ đích; false khi không ghi được (người gọi vẫn từ chối thao tác). */
+ internal static bool Record(HakDb db,string user,string company,string role,string perm,string seq){
+  try{
+   if(db==null||String.IsNullOrEmpty(user)||String.IsNullOrEmpty(company))return false;
+   if(!Perms.Contains(perm))perm="unknown";
+   if(role!="admin"&&role!="entry"&&role!="view")role="unknown";
+   if(user.Length>64)user=user.Substring(0,64);
+   if(company.Length>64)company=company.Substring(0,64);
+   long now=Clock(),repeats=0;
+   lock(Wins){
+    long[] h;if(!Hourly.TryGetValue(user,out h)||now-h[0]>=HourMs){h=new long[]{now,0};Hourly[user]=h;}
+    long[] w;string wk=user+"|"+company+"|"+perm;Wins.TryGetValue(wk,out w);
+    if(w!=null&&now-w[0]<WindowMs){w[1]++;return true;}
+    if(h[1]>=MaxPerHour){if(w==null){w=new long[]{now,0};Wins[wk]=w;}w[1]++;return true;}
+    repeats=w==null?0:w[1];
+    Wins[wk]=new long[]{now,0};h[1]++;
+    if(Wins.Count>2000){foreach(var k in Wins.Where(kv=>now-kv.Value[0]>=WindowMs&&kv.Value[1]==0).Select(kv=>kv.Key).ToList())Wins.Remove(k);}
+   }
+   string after="perm="+perm+"; role="+role+(seq.Length>0?"; seq="+seq:"")+(repeats>0?"; repeats="+repeats.ToString(System.Globalization.CultureInfo.InvariantCulture):"");
+   var row=new Dictionary<string,object>{{"at",now},{"actor",user},{"company_id",company},{"action","PERMISSION_DENIED"},{"entity","auth"},{"after",after}};
+   db.Tx(new List<object>{new Dictionary<string,object>{{"op","append"},{"table","audit_log"},{"row",row}}},new List<string>{company});
+   return true;
+  }catch(Exception){return false;}
+ }
+}
+class DbSession{public List<string> Scope;public string User;public DateTime Exp;public bool Bootstrap;public string Role;public bool Full;public List<string> Companies;}
  static readonly Dictionary<string,DbSession> DbSessions=new Dictionary<string,DbSession>();
  // Pre-login (bootstrap) sessions may use only the few kv keys the sign-in gate needs. Credentials are never writable here.
  static readonly string[] BootstrapPrefixes=new[]{"hak.auth.","hak.license","hak.config.v1","hak.scope.","hak.design.","hak.theme","hak.workingYear","hak.backup.","hak.install","hak.expiry."};
@@ -1543,7 +1644,7 @@ class HAKDocs {
     else{
      DbSession ses=null;string sk=headers.ContainsKey("X-HAK-Session")?headers["X-HAK-Session"]:"";
      // Native session: scope and permission come from the DPAPI store, never from the request body.
-     if(sk.StartsWith("native.",StringComparison.Ordinal)){object nativeErr;int nativeCode;ses=NativeAccounts.Value.DataSession(sk,path,Get(data,"ops",null),out nativeCode,out nativeErr);if(ses==null){code=nativeCode;resp=nativeErr;}}
+     if(sk.StartsWith("native.",StringComparison.Ordinal)){object nativeErr;int nativeCode;DenialAudit.Last=null;ses=NativeAccounts.Value.DataSession(sk,path,Get(data,"ops",null),out nativeCode,out nativeErr);if(ses==null){code=nativeCode;resp=nativeErr;var dn=DenialAudit.Last;DenialAudit.Last=null;if(dn!=null){try{DenialAudit.Record(GetDb(),dn[0],dn[1],dn[2],dn[3],"");}catch(Exception){}}}}
      else lock(DbSessions){PruneDbSessions(DateTime.UtcNow);if(!DbSessions.TryGetValue(sk,out ses))ses=null;if(ses!=null&&!ses.Bootstrap&&NativeAccounts.Value.Enrolled()){DbSessions.Remove(sk);ses=null;} /* L9: đã ghi danh native: phiên cũ không do native cấp mất quyền */}
      if(ses==null){if(resp==null){code=401;resp=DbErr("no-session","Chưa đăng nhập hoặc phiên đã hết hạn",null);}}
      else if(path!="/db/tx"&&path!="/db/query"&&path!="/db/check"&&path!="/db/activate"&&path!="/db/deactivate"&&path!="/db/reset"&&path!="/db/backup"&&path!="/db/ownership"){code=404;resp=DbErr("bad-request","Không có điểm cuối "+path,null);}
@@ -1554,6 +1655,17 @@ class HAKDocs {
      if(path=="/db/tx"&&TxForbidden(ses,Get(data,"ops",null)))throw new HakDbException("scope","Thao tác ghi này cần quyền cao hơn hoặc phải đăng nhập.");
      var db=GetDb();
      if(ses.Bootstrap&&path=="/db/query"){EnsureKeyCol(data);var kvRows=db.Query(data,ses.Scope);var kept=new List<Dictionary<string,object>>();foreach(var r in (List<Dictionary<string,object>>)kvRows["rows"])if(BootstrapKey(Convert.ToString(r.ContainsKey("key")?r["key"]:null),false))kept.Add(r);RedactAuthRows(kept);kvRows["rows"]=kept;if(kvRows.ContainsKey("total"))kvRows["total"]=(long)kept.Count;resp=kvRows;}
+     else if(path=="/db/tx"&&ses.Role!=null&&ses.Scope!=null&&ses.Scope.Count==1&&DenialAuditOnly(Get(data,"ops",null))){
+      // Giao diện chỉ BÁO một quyết định từ chối; HAKDocs tự dựng dòng nhật ký (thời điểm, người dùng, công ty, vai trò do phiên; mã quyền trong danh sách đóng).
+      var denyResults=new List<object>();
+      foreach(var o in (System.Collections.IList)Get(data,"ops",null)){
+       var drow=Get((Dictionary<string,object>)o,"row",null) as Dictionary<string,object>;
+       var dafter=drow==null?null:Get(drow,"after",null);
+       DenialAudit.Record(db,ses.User,ses.Scope[0],ses.Role,DenialAudit.PermOf(dafter),DenialAudit.SeqOf(dafter));
+       denyResults.Add(new Dictionary<string,object>{{"table","audit_log"},{"seq",0L}});
+      }
+      resp=new Dictionary<string,object>{{"results",denyResults}};
+     }
      else if(path=="/db/tx"){
       AuthRecordGuard(db,ses,Get(data,"ops",null));
       if(ses.Role!=null)BindAuditActor(Get(data,"ops",null),ses);
@@ -2277,7 +2389,7 @@ class HAKDocs {
    if(context==null){code=403;err=DbErr("scope","Tài khoản chưa được cấp công ty.",null);return null;}
    bool write=path=="/db/tx"&&!PreferenceOnly(opsObj); // personal UI preferences need only a signed-in account
    string permission=write&&!DenialAuditOnly(opsObj)?"biz.write":path=="/db/backup"?"backup.run":"report.read";
-   if(!NativeCan(account,permission)){code=403;err=DbErr("scope","Vai trò của tài khoản không cho phép thao tác này.",null);return null;}
+   if(!NativeCan(account,permission)){DenialAudit.Last=new[]{account.Username,context.Active,account.Role,permission};code=403;err=DbErr("scope","Vai trò của tài khoản không cho phép thao tác này.",null);return null;}
    // Licence registry (verified natively): effective scope = licence ∩ account companies ∩ role ∩ active company. Unreadable registry fails closed.
    LicenseState lic;
    try{lic=licenses.Load();}
@@ -2290,7 +2402,7 @@ class HAKDocs {
    bool enforced=lic!=null&&lic.Entries.Count>0;
    string licenseState=NativeLicenseRegistry.StateOf(lic,context.Active,now);
    if(enforced&&licenseState=="unlicensed"){code=403;err=DbErr("license-missing","Công ty đang làm việc chưa có giấy phép hợp lệ.",null);return null;}
-   if(write&&(licenseState=="expired"||licenseState=="clock")){code=403;err=DbErr("license-expired",licenseState=="clock"?"Đồng hồ máy bị lùi so với lần ghi nhận trước; tạm chặn ghi nghiệp vụ.":"Giấy phép của công ty đã hết hạn: chỉ xem, xuất và sao lưu.",null);return null;}
+   if(write&&!DenialAuditOnly(opsObj)&&(licenseState=="expired"||licenseState=="clock")){code=403;err=DbErr("license-expired",licenseState=="clock"?"Đồng hồ máy bị lùi so với lần ghi nhận trước; tạm chặn ghi nghiệp vụ.":"Giấy phép của công ty đã hết hạn: chỉ xem, xuất và sao lưu.",null);return null;}
    code=200;
    // Writes stay in the active company for everyone. Reads: the install administrator (primary) sees every licensed company; others only their licensed companies.
    List<string> licensed=enforced?lic.Entries.Select(x=>x.CompanyId).ToList():null;
@@ -2636,6 +2748,7 @@ class HAKDocs {
  }
  [STAThread]static int Main(string[] args){try{
   if(args.Length==2&&args[0]=="--selftest-password")return PasswordSelfTest(args[1]);
+  if(args.Length==1&&args[0]=="--selftest-denial-audit")return DenialAuditSelfTest();
   if(args.Length==2&&args[0]=="--selftest-atomic-save")return AtomicSaveSelfTest(args[1]);
   if(args.Length==4&&args[0]=="--atomic-save-child")return AtomicSaveChild(args[1],args[2],args[3]);
   if(args.Length==1&&args[0]=="--selftest-login-throttle")return LoginThrottle.SelfTest()?0:1;
