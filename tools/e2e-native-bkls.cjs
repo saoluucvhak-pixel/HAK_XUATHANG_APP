@@ -144,9 +144,13 @@ async function exportBkls(page, { scope = 'total', format = 'docx', template = n
   await page.selectOption('.modal.show .format', format);
   const files = [];
   const onDownload = async (d) => {
-    const f = path.join(tmp, 'd' + files.length + '-' + d.suggestedFilename());
-    await d.saveAs(f);
-    files.push(f);
+    try {
+      const f = path.join(tmp, 'd' + files.length + '-' + d.suggestedFilename());
+      await d.saveAs(f);
+      files.push(f);
+    } catch (e) {
+      console.log('   [tải xuống không lưu được] ' + e.message); // không để lời hứa bị từ chối làm sập tiến trình và che lỗi thật
+    }
   };
   page.on('download', onDownload);
   await page.click('.modal.show .create');
@@ -307,6 +311,9 @@ async function main() {
       errors.filter((e) => !/403|scope|PERMISSION/i.test(e)).length === 0,
       'không có lỗi script ngoài các từ chối quyền dự kiến' + (errors.length ? ': ' + errors.slice(0, 3).join(' | ') : '')
     );
+  } catch (e) {
+    console.log('   [lỗi kịch bản BKLS] ' + (e && e.stack ? e.stack : e));
+    failures.push('Kịch bản BKLS dừng giữa chừng: ' + (e && e.message ? e.message.split('\n')[0] : e));
   } finally {
     await browser.close();
   }
