@@ -620,7 +620,9 @@ jobs:
             $env:HAK_DB_EXTERNAL_TOKEN = $script:tok
             node tools/e2e-native-multicompany.cjs seed (Join-Path $fx 'state.json')
             if ($LASTEXITCODE -ne 0) { throw 'Nạp dữ liệu đa công ty lỗi' }
+            $env:HAK_FIXTURE_COMPANIES3 = '1'
             node tools/native-fixture.cjs $script:tok
+            Remove-Item Env:HAK_FIXTURE_COMPANIES3
             if ($LASTEXITCODE -ne 0) { throw 'Không ghi được tài khoản giả' }
           } finally { Stop-Process -Id $seed.Id -Force -ErrorAction SilentlyContinue }
           Start-Sleep -Seconds 2
@@ -659,7 +661,9 @@ jobs:
             $env:HAK_DB_EXTERNAL_TOKEN = $script:tok
             node tools/e2e-native-multicompany.cjs seed (Join-Path $fx 'state.json')
             if ($LASTEXITCODE -ne 0) { throw 'Nạp dữ liệu đa công ty lỗi' }
+            $env:HAK_FIXTURE_COMPANIES3 = '1'
             node tools/native-fixture.cjs $script:tok
+            Remove-Item Env:HAK_FIXTURE_COMPANIES3
             if ($LASTEXITCODE -ne 0) { throw 'Không ghi được tài khoản giả' }
           } finally { Stop-Process -Id $seed.Id -Force -ErrorAction SilentlyContinue }
           Start-Sleep -Seconds 2

@@ -4,7 +4,10 @@ const { pbkdf2Sync, createHash } = require('node:crypto');
 
 const PASSWORD = 'synthetic-fixture-secret-1';
 const SALT = 'fixture-salt-hak-1';
-const ROLES = { qa_install: 'admin', qa_admin: 'admin', qa_viewer: 'view', qa_entry: 'entry' };
+const THREE = process.env.HAK_FIXTURE_COMPANIES3 === '1'; // khớp kho native ba công ty do HAKDocs.exe --provision-native-fixture tạo
+const ROLES = THREE
+  ? { qa_install: 'admin', qa_admin: 'admin', qa_a: 'entry', qa_b: 'entry', qa_c: 'entry', qa_viewer: 'view', qa_entry: 'entry' }
+  : { qa_install: 'admin', qa_admin: 'admin', qa_viewer: 'view', qa_entry: 'entry' };
 
 function p2Record(secret = PASSWORD, salt = SALT) {
   return { alg: 'p2', iter: 210000, salt, hash: pbkdf2Sync(secret, salt, 210000, 32, 'sha256').toString('hex') };
@@ -29,7 +32,7 @@ function user(name, role, extra) {
 }
 function authState(users) {
   const list = users || Object.keys(ROLES).map((n) => user(n, ROLES[n]));
-  return { v: 2, mode: 'account', profileId: list[0].id, users: list, station: { cos: ['hak', 'dh'] } };
+  return { v: 2, mode: 'account', profileId: list[0].id, users: list, station: { cos: THREE ? ['hak', 'dh', 'qn'] : ['hak', 'dh'] } };
 }
 async function putAuthState(base, token, state) {
   const h = { 'Content-Type': 'application/json', 'X-HAK-Client': 'documents-v1', 'X-HAK-Token': token };
