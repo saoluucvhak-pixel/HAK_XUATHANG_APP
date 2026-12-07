@@ -180,6 +180,17 @@ async function main() {
       1,
       'Dữ liệu của A còn nguyên'
     );
+    // 6. Đăng xuất khi phiên đã bị thu hồi NƠI KHÁC và còn lần ghi dở (sẽ bị 401): màn hình đăng nhập vẫn phải hiện, không treo ở "Đang đăng xuất…"
+    //    (lỗi thật đã gặp ở e2e BKLS bước 6: reloadAfterWrites chờ ghi không bao giờ thành công).
+    await http('/db/native/logout', {}, after.session);
+    await page.evaluate(() => {
+      HAK.Store.set('hak.e2e.stale.write', { n: 1 });
+    });
+    const ts = Date.now();
+    await page.locator('#btnLogout').click();
+    await page.locator('#auPw').waitFor({ timeout: 60000 });
+    mark('đăng xuất khi phiên đã thu hồi và còn ghi dở → màn hình đăng nhập (không treo)', ts);
+    assert.ok(Date.now() - ts < 60000);
     assert.deepEqual(errors, []);
     console.log(
       'Chuyển tài khoản qua giao diện: A→B→A, đổi công ty hak→dh→hak, đăng xuất khi đang ghi, phiên cũ bị thu hồi, đệm/quyền cách ly đều đạt.'

@@ -885,12 +885,19 @@
   }
   async function logout() {
     Object.keys(stepAt).forEach((k) => delete stepAt[k]);
+    // Ghi nốt dữ liệu đang chờ KHI PHIÊN CÒN HỢP LỆ (tối đa vài giây). Sau khi thu hồi phiên, các lần ghi còn dở sẽ bị 401 mãi mãi
+    // và reloadAfterWrites chờ chúng → màn hình "Đang đăng xuất…" treo, không bao giờ về trang đăng nhập (lỗi đã gặp ở bước 6 e2e BKLS).
+    try {
+      if (HAK.Store && HAK.Store.flush) await HAK.Store.flush(8000);
+    } catch (e) {
+      /* không chờ thêm: vẫn đăng xuất */
+    }
     sessSet(null);
     await HAK.NativeSession?.logout?.();
     cur = null;
     loggedIn = false;
     showGate('<p class="mb-0">Đang đăng xuất…</p>');
-    reload();
+    location.reload(); // phiên đã bị thu hồi: không còn gì có thể ghi, không chờ ghi nữa
   }
 
   async function applyInstallerChoice(expected) {
