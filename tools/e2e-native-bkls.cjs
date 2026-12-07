@@ -201,7 +201,7 @@ async function main() {
     check(!B_PLATES.some((p) => a.includes(p)), 'mẫu mã điền: không có dữ liệu dh');
 
     step('3) PDF (bản in thật) từ mẫu hiện hành: đọc lại số liệu và số trang');
-    await exportBkls(page, { scope: 'total', format: 'pdf', giao: 'hak' });
+    await exportBkls(page, { scope: 'total', format: 'pdf', template: 'legacy', giao: 'hak' });
     const pf = path.join(tmp, 'bkls-hak.pdf');
     await page.pdf({ path: pf, printBackground: true, preferCSSPageSize: true });
     const pdf = await pdfText(pf);

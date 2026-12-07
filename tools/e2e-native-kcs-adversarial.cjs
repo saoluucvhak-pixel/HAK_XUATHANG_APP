@@ -1267,6 +1267,11 @@ async function main() {
   };
   const own6 = { ...obRow };
   // oracle tồn tại / số phiên bản của dữ liệu công ty khác
+  // Thao tác thiếu trường bắt buộc phải bị từ chối 400, không được làm máy chủ ném 500.
+  await T('Thao tác guard thiếu key → 400', async () => tx([{ op: 'guard', table: 'batches', ifRev: 1 }], A), 400);
+  await T('Thao tác put thiếu row → 400', async () => tx([{ op: 'put', table: 'batches' }], A), 400);
+  await T('Thao tác thiếu table → 400', async () => tx([{ op: 'put', row: {} }], A), 400);
+  await T('Thao tác del thiếu key và where → 400', async () => tx([{ op: 'del', table: 'batches' }], A), 400);
   await T(
     'Dò tìm: guard trên đợt công ty khác không phân biệt được với id không tồn tại',
     async () => {

@@ -581,11 +581,11 @@ class HakDb : IDisposable {
  }
  /* ifRev: ABSENT = không kiểm; null = phải chưa có; số = phải đúng phiên bản */
  Dictionary<string,object> OneOp(Dictionary<string,object> op,List<string> scope){
-  var table=(string)op["table"];var t=Tb(table);var kind=(string)op["op"];
+  if(!op.ContainsKey("table")||!op.ContainsKey("op"))throw new HakDbException("bad-request","Thao tác thiếu table/op.");var table=(string)op["table"];var t=Tb(table);var kind=(string)op["op"];
   if(scope!=null&&IsOwnerUnknownUnused(table))throw new HakDbException("scope","Bảng chưa xác minh chủ sở hữu theo công ty: từ chối mặc định ("+table+")").With("table",table);
   bool hasIf=op.ContainsKey("ifRev");object ifRev=hasIf?op["ifRev"]:null;
   if(kind=="put"){
-   var row=D(op["row"])??new Dictionary<string,object>();foreach(var c in row.Keys)ChkCol(t,c,table);
+   var row=D(op.ContainsKey("row")?op["row"]:null)??new Dictionary<string,object>();foreach(var c in row.Keys)ChkCol(t,c,table);
    if(table=="kv"){object nulv;var nuls=row.TryGetValue("val",out nulv)?nulv as string:null;if(nuls!=null&&nuls.IndexOf('\0')>=0)throw new HakDbException("bad-request","Giá trị kv chứa ký tự NUL không hợp lệ.");}
    foreach(var pk in t.Pk)if(!row.ContainsKey(pk)||row[pk]==null)throw new HakDbException("bad-request","Thiếu khóa chính "+pk+" của "+table);
    if(!InScope(t,row,scope))throw new HakDbException("scope","Ngoài phạm vi công ty được phép ("+table+")").With("table",table);
@@ -671,7 +671,7 @@ class HakDb : IDisposable {
   }
   if(kind=="append"){
    if(table!="audit_log")throw new HakDbException("bad-request","append chỉ dùng cho audit_log");
-   var arow=D(op["row"])??new Dictionary<string,object>();foreach(var c in arow.Keys)ChkCol(t,c,table);
+   var arow=D(op.ContainsKey("row")?op["row"]:null)??new Dictionary<string,object>();foreach(var c in arow.Keys)ChkCol(t,c,table);
    if(arow.ContainsKey("seq"))throw new HakDbException("bad-request","Không được tự đặt seq của nhật ký");
    if(!InScope(t,arow,scope))throw new HakDbException("scope","Ngoài phạm vi công ty được phép ("+table+")").With("table",table);
    var acols=arow.Keys.ToList();Run("INSERT INTO "+table+"("+String.Join(",",acols)+") VALUES("+String.Join(",",acols.Select(x=>"?"))+")",acols.Select(x=>arow[x]).ToList());
@@ -700,7 +700,7 @@ class HakDb : IDisposable {
    }
    return new Dictionary<string,object>{{"table",table},{"deleted",Run("DELETE FROM "+table,new List<object>())}};
   }
-  if(kind=="guard"){var k=KeyOf(t,table,op["key"]);bool hid=false;if(scope!=null){try{ScopeProbe(t,table,k,scope);}catch(HakDbException ex){if(ex.Code!="scope")throw;hid=true;}} /* dòng ngoài phạm vi coi như không tồn tại: guard không là oracle */
+  if(kind=="guard"){if(!op.ContainsKey("key"))throw new HakDbException("bad-request","guard cần key.");var k=KeyOf(t,table,op["key"]);bool hid=false;if(scope!=null){try{ScopeProbe(t,table,k,scope);}catch(HakDbException ex){if(ex.Code!="scope")throw;hid=true;}} /* dòng ngoài phạm vi coi như không tồn tại: guard không là oracle */
    var cur=hid?null:CurRev(t,table,k);
    if(ifRev==null?cur!=null:(cur==null||cur.Value!=RevNum(ifRev)))throw new HakDbException("conflict","Bản ghi đã đổi bởi nơi khác ("+table+")").With("table",table).With("key",op["key"]).With("expected",ifRev).With("actual",cur);
    return new Dictionary<string,object>{{"table",table},{"rev",cur}};}
@@ -714,7 +714,7 @@ class HakDb : IDisposable {
   return TxCore(opsObj,new List<string>{active},active);
  }
  void AssertOwnedOp(Dictionary<string,object> op,string active){
-  if(op==null)throw new HakDbException("bad-request","Invalid operation.");
+  if(op==null||!op.ContainsKey("table")||!op.ContainsKey("op"))throw new HakDbException("bad-request","Invalid operation.");
   var table=(string)op["table"];var kind=(string)op["op"];var t=Tb(table);
   bool direct=table=="customers"||table=="archive_records"||table=="issued";
   bool child=table=="archive_data"||table=="archive_tickets";
@@ -723,7 +723,7 @@ class HakDb : IDisposable {
   if(kind!="put"&&kind!="del"&&kind!="guard")throw new HakDbException("scope","Operation not allowed on owned data.");
   Dictionary<string,object> row=null,k;
   if(kind=="put"){
-   row=D(op["row"]);if(row==null)throw new HakDbException("bad-request","Missing row.");
+   row=D(op.ContainsKey("row")?op["row"]:null);if(row==null)throw new HakDbException("bad-request","Missing row.");
    k=KeyOf(t,table,t.Pk.Where(pk=>row.ContainsKey(pk)).ToDictionary(pk=>pk,pk=>row[pk]));
   }else{
    if(!op.ContainsKey("key"))throw new HakDbException("scope","Owned operation requires an explicit key.");
