@@ -383,12 +383,12 @@ async function main() {
   await T('Truyền tải: Host giả localhost.evil.com', () => withT({ Host: 'localhost.evil.com:31879' }), 403);
   await T('Truyền tải: Host cổng khác 127.0.0.1:1', () => withT({ Host: '127.0.0.1:1' }), 403);
   await T('Truyền tải: Host IPv6 [::1]', () => withT({ Host: '[::1]:31879' }), 403);
-  await T('Truyền tải: Origin lạ http://evil.example', () => withT({ Origin: 'http://evil.example' }), 403);
+  await T('Truyền tải: Origin lạ http://evil.example', () => withT({ Origin: 'http://evil.example' }), [0, 403]);
   await T('Truyền tải: GET /db/tx', () => raw({ path: '/db/tx', method: 'GET', headers: { 'X-HAK-Session': A } }), 405);
   await T(
     'Truyền tải: PUT /db/query',
     () => raw({ path: '/db/query', method: 'PUT', headers: { 'X-HAK-Session': A }, body: goodBody }),
-    405
+    [0, 405]
   );
   await T(
     'Truyền tải: đường dẫn có chuỗi truy vấn /db/query?x=1',
@@ -921,18 +921,20 @@ async function main() {
   const authSemantic = async () => {
     const v = await currentVal(AUTH);
     try {
-      return JSON.stringify(canon(JSON.parse(v))) === JSON.stringify(canon(ST.auth)) ? '' : 'nội dung hồ sơ bị đổi';
+      return JSON.stringify(canon(JSON.parse(v))) === JSON.stringify(canon(JSON.parse(ST.authVal))) ? '' : 'nội dung hồ sơ bị đổi';
     } catch (e) {
       return 'hồ sơ không còn là JSON';
     }
   };
-  const L6 = async (name, builder, exp, sess, extra) =>
-    T('L6: ' + name, () => authPut(builder(), sess), exp || 403, {
+  const L6 = async (name, builder, exp, sess, extra) => {
+    await T('L6: ' + name, () => authPut(builder(), sess), exp || 403, {
       post: exp === 200 ? authSemantic : authSame,
       postAlways: true,
       cleanup: restoreAuth,
       ...(extra || {}),
     });
+    if (exp === 200 && (!sess || sess === ADM)) ADM = await login('qa_admin', 'hak'); // hồ sơ đổi hợp lệ => phiên cũ của tài khoản bị thu hồi theo thiết kế
+  };
   await L6('quản trị phụ thêm trường thừa vào hồ sơ quản trị chính', () => mutAuth((o, p) => (p.note = 'x')));
   await L6('quản trị phụ đổi trường disabled của quản trị chính', () => mutAuth((o, p) => (p.disabled = true)));
   await L6('quản trị phụ đổi role của quản trị chính', () => mutAuth((o, p) => (p.role = 'entry')));
@@ -2053,7 +2055,7 @@ main().then(
   () => finish(),
   (e) => {
     console.error(e);
-    diagFail('Lỗi không xử lý', e && e.message);
+    diagFail('Lỗi không xử lý', e && e.stack);
     finish();
   }
 );

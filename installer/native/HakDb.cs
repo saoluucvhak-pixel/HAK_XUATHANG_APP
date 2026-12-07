@@ -443,7 +443,13 @@ class HakDb : IDisposable {
    object oa,na;ob.TryGetValue(arrKey,out oa);nb.TryGetValue(arrKey,out na);var olds=A(oa)??new object[0];var news=A(na)??new object[0];
    var oldById=new Dictionary<string,object>();foreach(var x in olds){var d=D(x);object id;if(d!=null&&d.TryGetValue("id",out id)&&id is string)oldById[(string)id]=x;}
    var seen=new HashSet<string>();
-   foreach(var x in news){var d=D(x);object id;if(d==null||!d.TryGetValue("id",out id)||!(id is string))continue;var sid=(string)id;seen.Add(sid);
+   var oddOld=new HashSet<string>(StringComparer.Ordinal);foreach(var x in olds){var d=D(x);object id;if(d==null||!d.TryGetValue("id",out id)||!(id is string))oddOld.Add(Canon(x));}
+   foreach(var x in news){var d=D(x);object id;
+    if(d==null||!d.TryGetValue("id",out id)||!(id is string)){ /* mục không có id chuỗi không có chủ xác định: chỉ giữ nguyên mục cũ, không nhận mục mới */
+     if(!oddOld.Contains(Canon(x)))throw new HakDbException("scope","Không được thêm "+arrKey+" thiếu mã định danh dạng chuỗi").With("table","kv");
+     continue;}
+    var sid=(string)id;seen.Add(sid);
+    if(arrKey=="customs"){object cv;if(d.TryGetValue("contractId",out cv)&&cv!=null&&!(cv is string)){object oi0;if(!(oldById.TryGetValue(sid,out oi0)&&Canon(oi0)==Canon(x)))throw new HakDbException("scope","contractId của tờ khai phải là chuỗi").With("table","kv");}}
     HashSet<string> ns;nMap.TryGetValue(sid,out ns);
     object oldItem;
     if(oldById.TryGetValue(sid,out oldItem)){
