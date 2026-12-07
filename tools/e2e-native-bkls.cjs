@@ -109,7 +109,13 @@ async function importFile(page, file, expectTickets) {
   try {
     await page.waitForFunction((n) => document.body.innerText.includes(n), expectTickets, { timeout: 60000 });
   } catch (e) {
-    const d = await page.evaluate(() => ({ hash: location.hash, text: document.body.innerText.replace(/\s+/g, ' ').slice(0, 1500), toasts: Array.from(document.querySelectorAll('.toast,.alert')).map((x) => x.innerText).join(' | ') }));
+    const d = await page.evaluate(() => ({
+      hash: location.hash,
+      text: document.body.innerText.replace(/\s+/g, ' ').slice(0, 1500),
+      toasts: Array.from(document.querySelectorAll('.toast,.alert'))
+        .map((x) => x.innerText)
+        .join(' | '),
+    }));
     console.log('   [chẩn đoán importFile] ' + JSON.stringify(d));
     throw e;
   }
@@ -121,7 +127,13 @@ async function exportBkls(page, { scope = 'total', format = 'docx', template = n
       window.__printed++;
     };
   });
-  if (giao && (await page.locator('#f-' + T + '-giaoId').isVisible().catch(() => false))) {
+  if (
+    giao &&
+    (await page
+      .locator('#f-' + T + '-giaoId')
+      .isVisible()
+      .catch(() => false))
+  ) {
     // Ô chỉ hiện khi người dùng được chọn công ty giao; phiên một công ty thì công ty đã cố định theo phiên.
     await page.selectOption('#f-' + T + '-giaoId', giao);
   }
@@ -265,17 +277,8 @@ async function main() {
     await page.locator('#btnLogout').click();
     await loginUi(page, 'qa_admin');
     await page.evaluate(() => (location.hash = '#/' + 'uythac'));
-    {
-      const snap = await page.evaluate(async () => ({
-        company: HAK.NativeSession.company,
-        scope: HAK.NativeSession.companies || null,
-        batches: (await HAK.DB.getAll('batches')).map((x) => ({ id: x.id, file: x.fileName, type: x.type, cid: x.cid || x.company || null, keys: Object.keys(x).slice(0, 14) })),
-        slots: Object.keys(HAK.App && HAK.App.slots ? HAK.App.slots : {}).map((k) => k + ':' + HAK.App.slots[k].batches.map((b) => b.fileName).join(',')),
-      }));
-      console.log('   [chẩn đoán bước 6 sau đăng nhập lại] ' + JSON.stringify(snap));
-    }
-    // Đăng xuất làm mất dữ liệu cân đang nạp (đúng thiết kế): nạp lại file cân của hak trước khi xuất.
-    await importFile(page, fileA, '3 xe · 60,00 tấn');
+    // Sau đăng nhập lại app nạp lại các đợt đã lưu của CÔNG TY ĐANG LÀM VIỆC (hak): chờ trạng thái thật, không chờ giờ cố định.
+    await page.waitForFunction(() => document.body.innerText.includes('3 xe · 60,00 tấn'), null, { timeout: 60000 });
     await page.click('#bkls-' + T);
     await page.waitForSelector('.modal.show .template-select', { timeout: 15000 });
     await page.selectOption('.modal.show .template-select', ids1[0]);

@@ -541,6 +541,8 @@ jobs:
             $env:NODE_OPTIONS = "--require $env:GITHUB_WORKSPACE/tools/pw-channel.cjs"
             node tools/e2e-sqlite.cjs tools/e2e-native-login.cjs
             if ($LASTEXITCODE -ne 0) { throw 'Đăng nhập native qua giao diện lỗi' }
+            node tools/e2e-sqlite.cjs tools/e2e-native-account-switch.cjs
+            if ($LASTEXITCODE -ne 0) { throw 'Chuyển tài khoản A→B, đổi công ty, đăng xuất khi đang ghi qua giao diện lỗi' }
             node tools/e2e-sqlite.cjs tools/e2e-native-flows.cjs
             if ($LASTEXITCODE -ne 0) { throw 'Nghiệp vụ qua phiên native lỗi' }
             node tools/e2e-native-security.cjs

@@ -882,6 +882,9 @@
       for (let i = 0; i < list.length; i++) {
         const m = list[i].meta;
         if (!HAK.Pages.DOCS[m.type]) continue;
+        // Đợt thuộc công ty khác với công ty đang làm việc không đưa vào bộ làm việc (quản trị chính vẫn đọc được qua kho/sao lưu).
+        const wc = HAK.NativeSession && HAK.NativeSession.company;
+        if (wc && m.cid && m.cid !== wc) continue;
         Loading.set((i / list.length) * 100, 'Đang khôi phục "' + m.fileName + '"…');
         try {
           const info = await X.readFile(new File([list[i].bytes], m.fileName));
@@ -899,6 +902,7 @@
           b.templateName = m.templateName || null;
           b.headerNames = m.headerNames || null;
           b.addedAt = m.addedAt;
+          b.cid = m.cid || null;
           b.saved = true;
           b.rev = m.rev || 0;
           b.conv = m.conv || null;

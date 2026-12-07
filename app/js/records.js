@@ -14,8 +14,12 @@
 
   /* ======================= Các đợt Excel ======================= */
   const bid = (type, fileName) => type + '|' + fileName;
+  /** Công ty đang làm việc của phiên native (null khi không dùng phiên native). */
+  const workingCompany = () => (HAK.NativeSession && HAK.NativeSession.company) || null;
   const metaOf = (type, b, rev) => ({
     id: bid(type, b.fileName),
+    // Công ty sở hữu đợt: đợt mới đóng dấu công ty đang làm việc; đợt đã nạp giữ nguyên dấu (null = đợt cũ chưa có dấu).
+    cid: 'cid' in b ? b.cid : workingCompany(),
     type,
     fileName: b.fileName,
     size: b.size,
