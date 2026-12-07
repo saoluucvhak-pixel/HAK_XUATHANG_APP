@@ -201,7 +201,24 @@ async function main() {
     await browser.close();
   }
 }
+// Chẩn đoán an toàn khi lỗi (phân biệt cạn tài nguyên runner với lỗi ứng dụng): chỉ đếm kết nối TCP theo trạng thái và tiến trình, không in dữ liệu.
+function diagnose() {
+  if (process.platform !== 'win32') return;
+  try {
+    const cp = require('node:child_process');
+    const states = {};
+    for (const l of cp.execSync('netstat -ano -p tcp', { encoding: 'utf8' }).split(/\r?\n/)) {
+      const m = l.trim().match(/(LISTENING|ESTABLISHED|TIME_WAIT|CLOSE_WAIT|FIN_WAIT_\d|SYN_SENT)\s+\d+$/);
+      if (m) states[m[1]] = (states[m[1]] || 0) + 1;
+    }
+    const procs = cp.execSync('tasklist /FO CSV /NH', { encoding: 'utf8' }).split(/\r?\n/).filter(Boolean).length;
+    console.error('[chẩn đoán] TCP theo trạng thái: ' + JSON.stringify(states) + '; số tiến trình: ' + procs);
+  } catch (e) {
+    console.error('[chẩn đoán] không lấy được: ' + (e && e.message));
+  }
+}
 main().catch((e) => {
+  diagnose();
   console.error(e);
   process.exitCode = 1;
 });

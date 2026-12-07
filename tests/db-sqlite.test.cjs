@@ -579,6 +579,60 @@ test('SQLite: thử lại trạng thái khi lỗi mạng tạm thời, không th
   }
 });
 
+test('SQLite: giao dịch chỉ put/del khóa kv (lặp lại được) được thử lại khi lỗi truyền; append/bảng nghiệp vụ/rỗng/AbortError thì không', async () => {
+  const b = await boot(true);
+  const fetch = global.fetch;
+  let fail = 0,
+    seen = 0,
+    abortMode = false;
+  global.fetch = async (url, options) => {
+    if (String(url).endsWith('/db/tx')) {
+      seen++;
+      if (fail > 0) {
+        fail--;
+        throw abortMode ? Object.assign(new Error('aborted'), { name: 'AbortError' }) : new TypeError('net::ERR_NO_BUFFER_SPACE');
+      }
+    }
+    return fetch(url, options);
+  };
+  const kv = (k) => ({ ops: [{ op: 'put', table: 'kv', row: { key: k, val: '1', updated_at: 1 } }] });
+  try {
+    S._reset();
+    await S.start();
+    const f0 = { ...S.netFaults };
+    fail = 2;
+    seen = 0;
+    await S.call('/db/tx', kv('hak.t.retry'));
+    assert.equal(seen, 3, 'put kv: hủy 2 lần rồi thành công ở lần 3');
+    assert.equal(S.netFaults.retried - f0.retried, 2);
+    fail = 9;
+    seen = 0;
+    await assert.rejects(S.call('/db/tx', kv('hak.t.giveup')), { code: 'unreachable' });
+    assert.equal(seen, 4, 'tối đa 1 + 3 lần');
+    fail = 1;
+    seen = 0;
+    await assert.rejects(S.call('/db/tx', { ops: [{ op: 'append', table: 'audit_log', row: { at: 1, action: 'X' } }] }), {
+      code: 'unreachable',
+    });
+    assert.equal(seen, 1, 'append không thử lại');
+    fail = 1;
+    seen = 0;
+    await assert.rejects(S.call('/db/tx', { ops: [{ op: 'put', table: 'customers', row: { id: 'c1' } }] }), { code: 'unreachable' });
+    assert.equal(seen, 1, 'bảng nghiệp vụ không thử lại');
+    fail = 9;
+    abortMode = true;
+    seen = 0;
+    await assert.rejects(S.call('/db/tx', kv('hak.t.abort')), { code: 'unreachable' });
+    assert.equal(seen, 1, 'AbortError (quá thời gian) không thử lại');
+    fail = 0;
+    const r = await S.call('/db/query', { table: 'kv', where: { key: 'hak.t.retry' } });
+    assert.equal(r.rows.length, 1, 'đúng một dòng, không trùng');
+  } finally {
+    global.fetch = fetch;
+    await b.close();
+  }
+});
+
 test('SQLite: thăm dò trạng thái quá thời gian (máy chậm lúc mở app) được thử lại, không rơi âm thầm sang chế độ không SQLite', async () => {
   const b = await boot(true);
   const fetch = global.fetch;

@@ -66,6 +66,14 @@
       // Yêu cầu CHỈ ĐỌC (đọc bảng, kiểm tra, thăm dò trạng thái) gặp lỗi mạng tạm thời (vd Windows hết bộ đệm socket: ERR_NO_BUFFER_SPACE) thì thử lại ngắn.
       // Yêu cầu GHI không thử lại: không biết đã tới máy chủ chưa → tránh ghi trùng (khóa lạc quan chỉ chặn ghi đè, không chặn thêm mới).
       const readOnly = path === '/db/query' || path === '/db/check' || path === '/db/status';
+      // Ngoại lệ có chứng minh: giao dịch chỉ gồm put/del khóa kv là LẶP LẠI ĐƯỢC (cùng giá trị) — lỗi truyền (không có phản hồi HTTP) được thử lại tối đa 3 lần.
+      // Không áp dụng cho append (nhật ký), clear, bảng nghiệp vụ hay giao dịch rỗng. Chẩn đoán an toàn: chỉ đếm, không ghi khóa/giá trị/token.
+      const repeatable =
+        path === '/db/tx' &&
+        body &&
+        Array.isArray(body.ops) &&
+        body.ops.length > 0 &&
+        body.ops.every((o) => o && o.table === 'kv' && (o.op === 'put' || o.op === 'del'));
       for (let attempt = 0; ; attempt++) {
         try {
           const payload = body === undefined ? undefined : JSON.stringify(body);
@@ -82,7 +90,11 @@
           });
           break;
         } catch (e) {
-          if (!readOnly || attempt >= 3 || (e && e.name === 'AbortError')) throw e;
+          if (!(readOnly || repeatable) || attempt >= 3 || (e && e.name === 'AbortError')) {
+            S.netFaults.failed++;
+            throw e;
+          }
+          S.netFaults.retried++;
           await new Promise((ok) => setTimeout(ok, 150 * (attempt + 1)));
         }
       }
@@ -253,6 +265,7 @@
 
   S.call = call;
   S.pendingWrites = () => writes.size;
+  S.netFaults = { retried: 0, failed: 0 }; // chẩn đoán: số lỗi truyền đã thử lại / đã bỏ cuộc (không chứa dữ liệu)
   let reloading = null;
   HAK.reloadAfterWrites = (delayMs = 0, maxMs = 15000) => {
     if (reloading) return reloading;

@@ -774,6 +774,21 @@
     const last = HAK.Store.get(LASTCO, {}) || {};
     if (last[cur.id] !== co) HAK.Store.set(LASTCO, { ...last, [cur.id]: co });
   }
+  // Nạp lại sau đăng nhập đầu: nếu ghi tùy chọn "công ty gần nhất" lỗi tạm thời thì ghi lại và thử lại; cuối cùng vẫn nạp lại
+  // (đây chỉ là tùy chọn cá nhân; không để cổng đăng nhập kẹt vô thời hạn khi flush thất bại).
+  async function reloadResilient(co) {
+    for (let i = 0; i < 3; i++) {
+      try {
+        await reload();
+        return;
+      } catch (e) {
+        await new Promise((ok) => setTimeout(ok, 300 * (i + 1)));
+        const last = HAK.Store.get(LASTCO, {}) || {};
+        HAK.Store.set(LASTCO, { ...last, [cur.id]: co });
+      }
+    }
+    location.reload();
+  }
   async function enter(co) {
     curCo = co;
     rememberCompany(co);
@@ -786,7 +801,7 @@
     if (HAK.NativeSession?.needsReload) {
       // Đăng nhập native lần đầu trong cửa sổ này: nạp lại để toàn bộ dữ liệu được đọc bằng phiên native, không bằng phiên khởi động.
       HAK.NativeSession.needsReload = false;
-      reload();
+      reloadResilient(co);
       return new Promise(() => {});
     }
     hideGate();
