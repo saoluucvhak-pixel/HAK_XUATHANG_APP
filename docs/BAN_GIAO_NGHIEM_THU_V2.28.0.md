@@ -186,3 +186,37 @@ Commit sau SHA này chỉ đổi hồ sơ và run id của workflow xác minh (k
 ### Kết luận điều kiện phát hành: CHƯA ĐỦ
 
 Không merge, tag, ký, phát hành. Không đổi version, Product ID, App ID, khóa công khai, HAK V4; HAKR1/HAKRA1 production vẫn TẮT; không thêm vòng niêm phong HAK4.
+
+## CHỐT P0: SHA mã nguồn cuối `fc78d0a23d68e3d809bdc4225c4142b921f300a9` (2026-12-07)
+
+Các commit sau SHA này chỉ đổi workflow kiểm chứng/tài liệu, không đổi mã sản phẩm. Nhánh PR #95 đã được chuyển tiếp (fast-forward) tới `9350c47`.
+
+**Sửa trong vòng P0 (mỗi mục có ca âm và ca dương trên EXE thật):**
+
+- L6: quản trị phụ không đổi được `station.cos`, không ghi được hồ sơ tài khoản sai cấu trúc (chế độ, id/tên trùng hoặc sai, băm không phải hex, vai trò lạ). Khóa/giá trị kv chứa NUL bị từ chối (chặn bí danh `hak.auth.v1\0x`).
+- L3: Danh mục từ chối mục không có id chuỗi và `contractId` sai kiểu; cấm gán khách dùng chung cho một công ty (đổi hợp đồng dùng chung thành riêng) ngoài luồng gán chủ sở hữu có xác thực; `guard` coi dòng ngoài phạm vi như không tồn tại, `del` có `ifRev` trả 403 thay vì 409 lộ số phiên bản.
+- Đầu vào truy vấn sai (`cols`, `order`, `limit`, `ifRev`) trả 400 thay vì 500.
+- Theo quyết định chủ sở hữu: `quarantine` = SYSTEM_INTERNAL (phiên thường không đọc; chỉ ghi dòng dẫn xuất `source=catalog` cùng giao dịch lưu Danh mục); `bkls_templates` = SHARED_REFERENCE (mọi vai trò xem; tải lên/thay/xóa cần quyền mới `templates.manage` = quản trị, kiểm ở lớp tin cậy và ẩn nút ở giao diện).
+- Fixture ba công ty: hồ sơ tài khoản JS khớp kho native (trước đây thiếu qa_a/qa_b/qa_c).
+
+**Bằng chứng (Windows runner, EXE thật):**
+
+| Hạng mục | Kết quả | Bằng chứng |
+|---|---|---|
+| Full CI trên `fc78d0a` (accept-windows, smoke, test Node 18/20/22) | Đạt | check-runs của commit |
+| KCS đối kháng (`tools/e2e-native-kcs-adversarial.cjs`) | Đạt: 489 ca, 0 FAIL | log accept-windows |
+| Đa công ty 231 kiểm tra; kiểm kê owner (chỉ đọc, trên bản sao); UI gán owner | Đạt | log accept-windows |
+| Build Windows Setup | Đạt: Run 47731216788, Job 146340790264, Artifact 16021757457 | workflow Build |
+| Nâng cấp từ production 2.27.1 (fixture) | Đạt: Run 47731219202, Job 146340796683, Artifact 16022215384 | tài khoản, giấy phép, số bản ghi còn nguyên |
+| Kiểm chứng artifact | Đạt: Run 47731500881 | SHA-256 EXE `48d266e054a4956e65890aec9cdd7bd0364dcbf2dbec4b3398b9a00303ef9929` khớp SHA256SUMS.txt và BUILD_INFO.json; commit khớp |
+
+Bản dựng giữ version 2.27.1 trong BUILD_INFO (không tăng version theo chỉ đạo).
+
+**Giới hạn còn lại (không che giấu):**
+
+- Chưa kiểm kê production (cần chủ sở hữu cho phép chạy `--ownership-inventory` trên bản sao cô lập).
+- Nâng cấp mới chứng minh bằng fixture, chưa phải production thật đã kích hoạt trên EXE cuối.
+- Chưa kiểm Windows 10 thật, SmartScreen, hộp thoại tương tác.
+- Còn tồn tại khả năng dò sự tồn tại của id (403 so với 200 khi xóa) vì id không đoán được; mức thấp.
+- Chuyển đổi `OwnershipBackfill` tin chứng cứ `issued.doc`/mảng `*Files` do người dùng ghi (mức thấp, cần khởi động lại); chưa xử lý.
+- Câu hỏi cũ chưa trả lời: giữ yêu cầu HAK4 đang chờ khi mở lại hộp thoại giấy phép (v2.27.2).
