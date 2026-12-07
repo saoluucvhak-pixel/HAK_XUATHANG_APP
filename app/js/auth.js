@@ -772,20 +772,16 @@
   function rememberCompany(co) {
     sessSet({ uid: cur.id, stamp: cur.stamp, co });
     const last = HAK.Store.get(LASTCO, {}) || {};
-    if (last[cur.id] !== co) HAK.Store.set(LASTCO, { ...last, [cur.id]: co });
+    if (last[cur.id] !== co) HAK.Store.set(LASTCO, { ...last, [cur.id]: co }, { optional: true }); // tùy chọn cá nhân: lỗi ghi không được chặn việc vào app
   }
   // Nạp lại sau đăng nhập đầu: nếu ghi tùy chọn "công ty gần nhất" lỗi tạm thời thì ghi lại và thử lại; cuối cùng vẫn nạp lại
   // (đây chỉ là tùy chọn cá nhân; không để cổng đăng nhập kẹt vô thời hạn khi flush thất bại).
   async function reloadResilient(co) {
     for (let i = 0; i < 3; i++) {
-      try {
-        await reload();
-        return;
-      } catch (e) {
-        await new Promise((ok) => setTimeout(ok, 300 * (i + 1)));
-        const last = HAK.Store.get(LASTCO, {}) || {};
-        HAK.Store.set(LASTCO, { ...last, [cur.id]: co });
-      }
+      if ((await reload()) !== false) return; // reloadAfterWrites không ném lỗi: trả false khi chưa nạp lại được
+      await new Promise((ok) => setTimeout(ok, 300 * (i + 1)));
+      const last = HAK.Store.get(LASTCO, {}) || {};
+      HAK.Store.set(LASTCO, { ...last, [cur.id]: co }, { optional: true });
     }
     location.reload();
   }

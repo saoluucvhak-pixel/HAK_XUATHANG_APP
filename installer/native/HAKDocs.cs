@@ -91,7 +91,7 @@ class HAKDocs {
   return 0;
  }
  static int AtomicSaveSelfTest(string work){
-  bool ok=true;Func<string,bool,bool> check=(msg,pass)=>{Console.WriteLine((pass?"ĐẠT: ":"HỎNG: ")+msg);if(!pass)ok=false;return pass;};
+  bool ok=true;Func<string,bool,bool> check=(msg,pass)=>{Console.WriteLine((pass?"OK: ":"FAIL: ")+msg);if(!pass)ok=false;return pass;};
   try{
    if(Directory.Exists(work))Directory.Delete(work,true);Directory.CreateDirectory(work);
    var exe=Assembly.GetExecutingAssembly().Location;
@@ -126,8 +126,8 @@ class HAKDocs {
       check(tag+": không còn tệp .part mồ côi sau xuất lại",Directory.GetFiles(work,Path.GetFileName(target)+".*.part").Length==0);
      }
    }
-  }catch(Exception e){Console.WriteLine("HỎNG: ngoại lệ "+e.GetType().Name+": "+e.Message);ok=false;}
-  Console.WriteLine(ok?"AtomicSave selftest: ĐẠT":"AtomicSave selftest: HỎNG");
+  }catch(Exception e){Console.WriteLine("FAIL: ngoại lệ "+e.GetType().Name+": "+e.Message);ok=false;}
+  Console.WriteLine(ok?"AtomicSave selftest: PASS":"AtomicSave selftest: FAIL");
   return ok?0:1;
  }
  static object SaveDownload(Dictionary<string,object> data){
