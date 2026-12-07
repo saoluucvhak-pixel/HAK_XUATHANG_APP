@@ -25,7 +25,7 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ inputs.run_id || '47737272343' }}
+          RUN_ID: ${{ inputs.run_id || '47741588294' }}
         run: |
           $ErrorActionPreference = 'Stop'
           if ($env:RUN_ID -notmatch '^\d+$') { throw 'run_id không hợp lệ' }

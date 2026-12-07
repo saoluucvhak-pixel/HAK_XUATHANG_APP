@@ -220,3 +220,29 @@ Bản dựng giữ version 2.27.1 trong BUILD_INFO (không tăng version theo ch
 - Còn tồn tại khả năng dò sự tồn tại của id (403 so với 200 khi xóa) vì id không đoán được; mức thấp.
 - Chuyển đổi `OwnershipBackfill` tin chứng cứ `issued.doc`/mảng `*Files` do người dùng ghi (mức thấp, cần khởi động lại); chưa xử lý.
 - Câu hỏi cũ chưa trả lời: giữ yêu cầu HAK4 đang chờ khi mở lại hộp thoại giấy phép (v2.27.2).
+
+## CHỐT CUỐI P0-2: SHA mã nguồn cuối `5d73e39e13bff2b5ca2768a9a7d5b3c56ce2b2bd` (2026-12-07)
+
+Thay thế mục `fc78d0a` ở trên cho mọi kết luận về EXE. Các commit sau SHA này chỉ đổi workflow kiểm chứng và tài liệu.
+
+**Sửa theo quyết định chủ sở hữu ngày 2026-12-07:**
+
+- HAK4: yêu cầu đang chờ được GIỮ khi đóng/mở lại hộp thoại cấp phép nếu còn hợp lệ (đúng sản phẩm, đúng mã máy, khóa công khai khớp khóa riêng đã giữ, trong 7 ngày, chưa hoàn thành). Hết hạn, sai máy/sản phẩm/khóa, hỏng hoặc đã hoàn thành thì tạo mới. Không đổi cơ chế ký/cấp phép. Test: `tests/license-pending-reuse.test.cjs`, `tools/e2e-license-reset.cjs` (cập nhật theo quy tắc mới: giữ yêu cầu; giấy phép của yêu cầu khác nonce vẫn bị từ chối).
+- Hồ sơ tài khoản: chỉ kiểm cấu trúc với tài khoản MỚI hoặc ĐÃ ĐỔI so với hồ sơ đã lưu; tài khoản cũ giữ nguyên không bị kiểm lại; tài khoản mới/đổi không được trùng tên với tài khoản giữ nguyên (KCS độc lập phát hiện lỗi hồi quy này, đã sửa, có 2 ca âm mới).
+- Danh mục: cho gắn khách hàng MỚI với công ty trong luồng tạo mới (sửa hợp đồng dùng chung trỏ tới khách mới); đổi `companyId` của khách đã có vẫn bị chặn. Không suy owner từ tên khách hay tài khoản đối tác; dữ liệu cũ không tự chuyển owner.
+- Ma trận và manifest ownership: `quarantine` = ENFORCED (SYSTEM_INTERNAL), `bkls_templates` = ENFORCED_SHARED_REFERENCE.
+
+**Bằng chứng:**
+
+| Hạng mục | Kết quả |
+|---|---|
+| KCS đối kháng trên EXE thật | 494 ca, 0 FAIL (accept-windows, SHA 5d73e39) |
+| Đa công ty 231 kiểm tra | Đạt |
+| Build Windows Setup | Run 47741588294, Job 146373784986, Artifact 16025768155 |
+| Nâng cấp từ production 2.27.1 (fixture) | Run 47741590483, Job 146373791460, Artifact 16026127031 |
+| Kiểm chứng artifact | Chạy trên Run 47741588294; xem log (SHA-256 EXE khớp SHA256SUMS.txt và BUILD_INFO.json) |
+| KCS độc lập (agent khác tác giả) | Xác nhận trên `c5de598`; lỗi hồi quy trùng tên đã sửa ở `5d73e39` và được CI đối kháng kiểm lại |
+
+**Lưu ý trung thực:** trên SHA `5d73e39`, ở lần chạy sự kiện `pull_request` bước "Chuyển tài khoản qua giao diện" (`tools/e2e-native-enroll-ui.cjs`) quá thời gian 60 giây ở cả hai lần thử, trong khi hai lần chạy `push` cùng SHA đều đạt. Nguyên nhân chưa xác định (log cho thấy các yêu cầu đăng nhập chậm 3–8 giây trên runner đó). Chưa coi là đã giải quyết; xem kết quả các lần chạy sau.
+
+**Còn mở (không đổi):** chưa kiểm kê production; chưa có nâng cấp production thật trên EXE cuối (hồ sơ production hợp lệ chưa được cấp, giữ NOT_RUN/PARTIAL); chưa Windows 10 thật/SmartScreen/hộp thoại tương tác; việc chiếm hợp đồng dùng chung bằng khách mới là hành vi chủ sở hữu đã chấp thuận.
