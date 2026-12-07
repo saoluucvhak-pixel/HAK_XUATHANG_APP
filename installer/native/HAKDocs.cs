@@ -186,6 +186,10 @@ class HAKDocs {
    var olus=Get(old,"users",null) as System.Collections.IList;
    if(olus!=null)foreach(var oi in olus){var od=oi as Dictionary<string,object>;var oid=od==null?null:Get(od,"id",null) as string;if(oid!=null&&!oldCanon.ContainsKey(oid))oldCanon[oid]=CanonJson(od);}
    var ids=new HashSet<string>(StringComparer.Ordinal);var names=new HashSet<string>(StringComparer.Ordinal);
+   foreach(var item in nus){ /* lượt 1: tên của tài khoản GIỮ NGUYÊN vẫn tính để tài khoản mới/đổi không trùng tên với chúng */
+    var u0=item as Dictionary<string,object>;var id0=u0==null?null:Get(u0,"id",null) as string;string pc0;
+    if(id0!=null&&oldCanon.TryGetValue(id0,out pc0)&&pc0==CanonJson(u0))names.Add(((Get(u0,"username",null) as string)??"").Trim().ToLowerInvariant());
+   }
    foreach(var item in nus){
     var ud=item as Dictionary<string,object>;if(ud==null)throw new HakDbException("scope","Hồ sơ tài khoản có người dùng không hợp lệ.");
     var uid=Get(ud,"id",null) as string;

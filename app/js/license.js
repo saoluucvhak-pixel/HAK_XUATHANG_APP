@@ -217,7 +217,7 @@
     if (!p || typeof p.wire !== 'string' || !p.x || !p.d || !st.machine || !Number.isFinite(p.at)) return null;
     try {
       const r = A().parseRequest(p.wire);
-      if (r.machine !== st.machine || r.key !== p.x) return null;
+      if (r.product !== A().PRODUCT || r.machine !== st.machine || r.key !== p.x) return null;
     } catch (e) {
       return null;
     }

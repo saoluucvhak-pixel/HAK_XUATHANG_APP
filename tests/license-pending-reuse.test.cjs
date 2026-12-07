@@ -39,6 +39,9 @@ test('không dùng lại yêu cầu hết hạn, sai máy, sai khóa, thiếu kh
   );
   assert.strictEqual(Lic.reusablePending({ machine, pending: { wire: f.wire, x: f.x, at: now } }, now), null, 'mất khóa riêng');
   assert.strictEqual(Lic.reusablePending({ machine, pending: { ...f, wire: 'HAK4.hong', at: now } }, now), null, 'yêu cầu hỏng');
+  const body = JSON.parse(Buffer.from(f.wire.slice(5), 'base64url').toString('utf8'));
+  const foreign = 'HAK4.' + Buffer.from(JSON.stringify({ ...body, product: 'com.khac.sanpham' })).toString('base64url');
+  assert.strictEqual(Lic.reusablePending({ machine, pending: { ...f, wire: foreign, at: now } }, now), null, 'sai sản phẩm');
   assert.strictEqual(Lic.reusablePending({ machine }, now), null, 'đã hoàn thành (không còn pending)');
   assert.strictEqual(Lic.reusablePending(null, now), null);
   assert.strictEqual(Lic.reusablePending({ pending: ok.pending }, now), null, 'chưa có mã máy');

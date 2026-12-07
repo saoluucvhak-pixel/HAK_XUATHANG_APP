@@ -1040,6 +1040,16 @@ async function main() {
       },
     }
   );
+  await L6(
+    'quản trị phụ thêm tài khoản mới trùng tên đăng nhập với tài khoản cũ giữ nguyên (quản trị chính)',
+    () => mutAuth((o) => o.users.push({ ...clone(o.users[1]), id: 'fx-qk-dupname', username: o.users[0].username, stamp: 's-dup' })),
+    403
+  );
+  await L6(
+    'quản trị phụ đổi tên một tài khoản sang tên của tài khoản cũ khác',
+    () => mutAuth((o) => (o.users.find((u) => u.username === 'qa_viewer').username = 'qa_entry')),
+    403
+  );
   // leo thang công ty qua station.cos (Sync dùng danh sách này cho tài khoản MỚI)
   const bigCos = [...new Set([...(ST.auth.station && ST.auth.station.cos ? ST.auth.station.cos : []), 'hak', 'dh', 'qn', 'qkzz'])];
   let escalated = false;
