@@ -243,6 +243,6 @@ Thay thế mục `fc78d0a` ở trên cho mọi kết luận về EXE. Các commi
 | Kiểm chứng artifact | Chạy trên Run 47741588294; xem log (SHA-256 EXE khớp SHA256SUMS.txt và BUILD_INFO.json) |
 | KCS độc lập (agent khác tác giả) | Xác nhận trên `c5de598`; lỗi hồi quy trùng tên đã sửa ở `5d73e39` và được CI đối kháng kiểm lại |
 
-**Lưu ý trung thực:** trên SHA `5d73e39`, ở lần chạy sự kiện `pull_request` bước "Chuyển tài khoản qua giao diện" (`tools/e2e-native-enroll-ui.cjs`) quá thời gian 60 giây ở cả hai lần thử, trong khi hai lần chạy `push` cùng SHA đều đạt. Nguyên nhân chưa xác định (log cho thấy các yêu cầu đăng nhập chậm 3–8 giây trên runner đó). Chưa coi là đã giải quyết; xem kết quả các lần chạy sau.
+**Lưu ý trung thực:** trên SHA `5d73e39`, ở lần chạy sự kiện `pull_request` bước "Chuyển tài khoản qua giao diện" (`tools/e2e-native-enroll-ui.cjs`) quá thời gian 60 giây ở cả hai lần thử, trong khi hai lần chạy `push` cùng SHA đều đạt. Nguyên nhân chưa xác định (log cho thấy các yêu cầu đăng nhập chậm 3–8 giây trên runner đó). Các lần chạy sau trên SHA tài liệu `98d3ac4` (cùng mã sản phẩm) đều đạt, kể cả `pull_request` (Run 47741845795); nguyên nhân vẫn chưa được xác định, ghi nhận là không ổn định theo thời gian của runner, chưa có bằng chứng lỗi mã.
 
 **Còn mở (không đổi):** chưa kiểm kê production; chưa có nâng cấp production thật trên EXE cuối (hồ sơ production hợp lệ chưa được cấp, giữ NOT_RUN/PARTIAL); chưa Windows 10 thật/SmartScreen/hộp thoại tương tác; việc chiếm hợp đồng dùng chung bằng khách mới là hành vi chủ sở hữu đã chấp thuận.
