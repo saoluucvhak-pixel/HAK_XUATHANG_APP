@@ -1786,13 +1786,45 @@ async function main() {
       ),
     403
   );
-  await T('P0-01: tổng dòng từ chối do người xem nhồi bị giới hạn (≤ 120/giờ)', async () => ({ status: 200, text: '' }), 200, {
-    post: async () => {
-      const r = await q('audit_log', P, { where: { actor: 'qa_viewer', action: 'PERMISSION_DENIED' }, cols: ['seq'], limit: 5000 });
-      const n = ((r.json && r.json.rows) || []).length;
-      return n <= 120 ? '' : 'quá giới hạn: ' + n;
-    },
-  });
+  // Từ chối phía MÁY CHỦ: người xem gọi sao lưu → 403 và HAKDocs tự ghi dòng (không có seq của giao diện).
+  await T(
+    'P0-01: người xem gọi /db/backup bị 403 và HAKDocs tự ghi dòng backup.run',
+    () => http('/db/backup', { name: 'qk-denied' }, V),
+    403,
+    {
+      post: async () => {
+        const rows = await denRows('backup.run');
+        return rows.length === 1 && !/seq=/.test(rows[0].after) && rows[0].company_id === 'hak'
+          ? ''
+          : 'dòng máy chủ tự ghi sai: ' + JSON.stringify(rows).slice(0, 200);
+      },
+    }
+  );
+  await T(
+    'P0-01: quản trị/nhập liệu KHÔNG đi đường nhật ký tối thiểu (dòng của họ do đường ghi thường xử lý)',
+    () => tx([den('biz.write', { entity_id: 'qk-entry-denial' })], A),
+    200,
+    {
+      noState: true,
+      post: async () => {
+        const r = await q('audit_log', P, { where: { actor: 'qa_a', entity_id: 'qk-entry-denial' }, cols: ['seq'] });
+        return ((r.json && r.json.rows) || []).length === 1 ? '' : 'đường thường phải ghi đúng nội dung do giao diện gửi';
+      },
+    }
+  );
+  // Giới hạn 120 dòng/giờ được kiểm đúng bằng HAKDocs.exe --selftest-denial-audit (đồng hồ giả lập); e2e chỉ kiểm không vượt 120.
+  await T(
+    'P0-01: tổng dòng từ chối của người xem không vượt 120 (giới hạn đúng 120 do selftest C# kiểm)',
+    async () => ({ status: 200, text: '' }),
+    200,
+    {
+      post: async () => {
+        const r = await q('audit_log', P, { where: { actor: 'qa_viewer', action: 'PERMISSION_DENIED' }, cols: ['seq'], limit: 5000 });
+        const n = ((r.json && r.json.rows) || []).length;
+        return n <= 120 ? '' : 'quá giới hạn: ' + n;
+      },
+    }
+  );
   // gửi lại sau khi lần đầu đã áp dụng: put/del KV không nhân đôi, trạng thái cuối đúng; append nghiệp vụ không được mở thử lại ở phía trình duyệt (kiểm ở tests/db-sqlite.test.cjs)
   const kvKey = 'hak.qk.resend';
   const kvRowsOf = async () => ((await q('kv', A, { where: { key: kvKey } })).json || {}).rows || [];

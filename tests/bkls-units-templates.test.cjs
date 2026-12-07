@@ -135,11 +135,24 @@ test('số âm, số trên một tỷ và trên một nghìn tỷ: chữ khớp 
           w = parseWords(B.soThanhChu(x));
         assert.equal(w.ng, Number(m[2].replace(/\./g, '')), digits + ' → ' + B.soThanhChu(x));
         assert.equal(w.le, Number(m[3]), digits + ' → ' + B.soThanhChu(x));
-        assert.equal(w.sign === -1, m[1] === '-' && (w.ng > 0 || w.le > 0), 'dấu âm: ' + digits);
+        assert.equal(w.sign === -1, m[1] === '-', 'dấu âm chữ = dấu âm số: ' + digits);
       }
     }
   }
   assert.equal(B.soThanhChu(-12.05), 'Âm mười hai phẩy không năm');
+  // số âm làm tròn về 0: cả số lẫn chữ đều không có dấu âm
+  assert.equal(B.formatSoVN(-0.004), '0,00');
+  assert.equal(B.soThanhChu(-0.004), 'Không');
+  assert.equal(B.formatSoVN(-0.005), '-0,01');
+  assert.equal(B.soThanhChu(-0.005), 'Âm không phẩy không một');
+  // quá lớn: báo lỗi chứ không đọc sai âm thầm
+  for (const big of [1e18, 1e21, Infinity, NaN])
+    assert.throws(
+      () => B.soThanhChu(big),
+      (e) => e && e.name === 'RangeError'
+    );
+  assert.equal(B.soThanhChu(999999999999999), B.soThanhChu(999999999999999));
+  assert.match(B.soThanhChu(1000000000000000), /^Một triệu tỷ$/);
   assert.equal(B.soThanhChu(1000000000), 'Một tỷ');
   assert.equal(B.soThanhChu(1000000000000), 'Một nghìn tỷ');
 });
@@ -181,13 +194,20 @@ async function textsOf(buf, label) {
       if (KNOWN_MEDIA[name + '|' + label] !== hash) out.push([name + ' (ảnh nhúng chưa được duyệt trực quan)', 'MEDIA ' + hash]);
       continue;
     }
-    if (!/\.(xml|rels)$/.test(name) || name === '[Content_Types].xml') continue;
+    if (!/\.(xml|rels)$/.test(name)) {
+      out.push([name + ' (tệp nhị phân lạ)', 'BINARY']);
+      continue;
+    }
+    if (name === '[Content_Types].xml') continue;
     const xml = await zip.file(name).async('string');
     if (/^word\/(document|header\d*|footer\d*|footnotes|endnotes|comments)\.xml$/.test(name)) {
       const runs = (xml.match(/<w:(t|instrText|delText)[ >][^<]*<\/w:(t|instrText|delText)>/g) || []).map((t) =>
         decodeXml(t.replace(/<[^>]+>/g, ''))
       );
-      out.push([name, runs.join('')]);
+      const attrs = (xml.match(/(?:descr|title|w:instr|w:name|w:tag|w:alias)="[^"]*"/g) || []).map((a) =>
+        decodeXml(a.replace(/^[^=]+="|"$/g, ''))
+      );
+      out.push([name, runs.join('') + ' ' + attrs.join(' ')]);
       if (/comments/.test(name) && /<w:comment[ >]/.test(xml)) out.push([name + ' (có bình luận)', 'COMMENT']);
     } else if (/^(docProps|customXml)\//.test(name) || /\.rels$/.test(name) || /^word\/(glossary|stylesWithEffects)/.test(name)) {
       // tên liên kết/đích của quan hệ, thuộc tính tài liệu: lấy cả văn bản phần tử lẫn giá trị Target để bắt tên kỹ thuật
@@ -202,7 +222,7 @@ async function scan(label, buf) {
   assert.ok(texts.length >= 1, label + ': không đọc được nội dung');
   for (const [name, text] of texts) {
     assert.ok(
-      !/ \((có bình luận|đối tượng nhúng\/macro|ảnh nhúng chưa được duyệt trực quan)\)$/.test(name),
+      !/ \((có bình luận|đối tượng nhúng\/macro|ảnh nhúng chưa được duyệt trực quan|tệp nhị phân lạ)\)$/.test(name),
       label + ': ' + name + ' ' + text
     );
     for (const [re, what] of FORBIDDEN)
@@ -255,8 +275,20 @@ test('máy quét bắt cả trường lệnh, nội dung đã xóa, thuộc tín
       }),
     ],
     ['embed', base('<w:p><w:r><w:t>ok</w:t></w:r></w:p>', { 'word/embeddings/oleObject1.bin': 'x' })],
+    ['attr', base('<w:p><w:r><w:drawing><wp:docPr descr="ghi chú kỹ thuật: ảnh minh họa"/></w:drawing></w:r></w:p>')],
+    ['binary', base('<w:p><w:r><w:t>ok</w:t></w:r></w:p>', { 'docProps/thumbnail.jpeg': 'x' })],
     ['media', base('<w:p><w:r><w:t>ok</w:t></w:r></w:p>', { 'word/media/image9.png': 'png' })],
   ];
-  for (const [name, p] of cases) await assert.rejects(scan('mẫu giả ' + name, await p), /mẫu giả/, 'phải bắt: ' + name);
+  const why = {
+    instrText: /tên kỹ thuật/,
+    delText: /ghi chú kỹ thuật/,
+    docProps: /nhắc tới AI/,
+    rels: /tên kỹ thuật/,
+    embed: /đối tượng nhúng\/macro/,
+    media: /ảnh nhúng chưa được duyệt/,
+    attr: /ghi chú kỹ thuật/,
+    binary: /tệp nhị phân lạ/,
+  };
+  for (const [name, p] of cases) await assert.rejects(scan('mẫu giả ' + name, await p), why[name], 'phải bắt đúng lý do: ' + name);
   await scan('mẫu sạch', await base('<w:p><w:r><w:t>Bảng kê lâm sản</w:t></w:r></w:p>'));
 });

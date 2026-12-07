@@ -63,6 +63,7 @@
     return p.join(' ').trim();
   }
   function soThanhChu(x) {
+    if (!(Math.abs(x) < 1e18)) throw new RangeError('Số quá lớn để đọc bằng chữ'); // đơn vị chỉ có tới "triệu tỷ"; không đọc sai âm thầm
     // Đọc đúng chuỗi đã làm tròn 2 chữ số như formatSoVN (số bằng chữ luôn khớp số bằng số, kể cả 12,05 → "không năm", không phải "năm").
     const neg = x < 0,
       parts2 = Math.abs(x).toFixed(2).split('.'),
@@ -90,9 +91,8 @@
     return chu.charAt(0).toUpperCase() + chu.slice(1);
   }
   function formatSoVN(n) {
-    const sign = n < 0 ? '-' : '';
-    n = Math.abs(n);
-    const p = n.toFixed(2).split('.');
+    const p = Math.abs(n).toFixed(2).split('.');
+    const sign = n < 0 && Number(p[0] + '.' + p[1]) !== 0 ? '-' : ''; // -0,004 làm tròn về 0 thì không hiện dấu âm
     return sign + p[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ',' + p[1];
   }
   const isValidDate = (d) => d instanceof Date && !isNaN(d);
