@@ -123,6 +123,20 @@ async function main() {
     assert.equal((await http('/db/query', { table: 'kv' }, sessA)).status, 401, 'Mã cũ vẫn chết khi B đang dùng');
     const who = await http('/db/native/session', undefined, b.session);
     assert.equal(who.json.account.role, 'view');
+    // B (chỉ xem) thực hiện một thao tác không được phép rồi đăng xuất ngay: sự kiện từ chối phải được ghi đủ, đúng một lần, bằng phiên B.
+    const den = await page.evaluate(async () => {
+      let code = null;
+      try {
+        await HAK.Issued.add({ id: 'nv1', type: 'PXKKVCNB', no: '1' });
+      } catch (e) {
+        code = e.code;
+      }
+      return { code, settled: await HAK.Auth.auditSettled(), d: HAK.Auth.denials() };
+    });
+    assert.equal(den.code, 'PERMISSION_DENIED');
+    assert.equal(den.settled, true);
+    assert.equal(den.d.length, 1);
+    assert.equal(den.d[0].logged, true, 'Nhật ký từ chối của B phải ghi được');
     // Quyền của B: không ghi được; quyền của A không thừa hưởng.
     const wr = await http(
       '/db/tx',
@@ -180,6 +194,11 @@ async function main() {
       1,
       'Dữ liệu của A còn nguyên'
     );
+    // Bản ghi nhật ký từ chối của B còn đủ và đúng một sau khi đã đăng xuất / đổi tài khoản / đổi công ty (đọc bằng phiên mới của A).
+    const denRows = (
+      await http('/db/query', { table: 'audit_log', where: { entity: 'auth', action: 'PERMISSION_DENIED' } }, after.session)
+    ).json.rows.filter((r) => r.actor === 'qa_viewer' && /seq=1$/.test(r.after || ''));
+    assert.equal(denRows.length, 1, 'Đúng 1 bản ghi từ chối của qa_viewer, thực tế ' + denRows.length);
     // 6. Đăng xuất khi phiên đã bị thu hồi NƠI KHÁC và còn lần ghi dở (sẽ bị 401): màn hình đăng nhập vẫn phải hiện, không treo ở "Đang đăng xuất…"
     //    (lỗi thật đã gặp ở e2e BKLS bước 6: reloadAfterWrites chờ ghi không bao giờ thành công).
     await http('/db/native/logout', {}, after.session);

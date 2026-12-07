@@ -99,6 +99,13 @@ jobs:
       - run: node tools/e2e-sqlite.cjs tools/e2e-license-expiry.cjs
       - run: node tools/e2e-roles.cjs   # vai trò admin/entry/view, step-up, Quản trị bản cài, phiên mất quyền khi vai trò đổi
       - run: node tools/e2e-sqlite.cjs tools/e2e-roles.cjs
+      - name: Lặp lại e2e vai trò 8 lần (phát hiện chập chờn nhật ký PERMISSION_DENIED; mỗi lần phải đạt, không bỏ qua lần nào)
+        run: |
+          for i in 1 2 3 4 5 6 7 8; do
+            echo "== lần $i =="
+            node tools/e2e-roles.cjs || exit 1
+            node tools/e2e-sqlite.cjs tools/e2e-roles.cjs || exit 1
+          done
       - run: node tools/e2e-switch-guard.cjs   # đổi công ty khi còn tác vụ / biểu mẫu chưa lưu: hỏi, Hủy giữ nguyên, Đợi tiếp rồi chuyển, Bỏ rồi chuyển
       - run: node tools/e2e-license-crash.cjs   # crash giữa giao dịch giấy phép → mở lại tự phục hồi; journal hỏng → chặn mở, giữ dữ liệu
       - run: node tools/e2e-recovery.cjs   # HAKR1: khôi phục mật khẩu quản trị (công ty + bản cài), phát lại, chéo phạm vi, hết hạn, cờ tắt

@@ -888,6 +888,7 @@
     // Ghi nốt dữ liệu đang chờ KHI PHIÊN CÒN HỢP LỆ (tối đa vài giây). Sau khi thu hồi phiên, các lần ghi còn dở sẽ bị 401 mãi mãi
     // và reloadAfterWrites chờ chúng → màn hình "Đang đăng xuất…" treo, không bao giờ về trang đăng nhập (lỗi đã gặp ở bước 6 e2e BKLS).
     try {
+      await auditSettled(5000); // nhật ký từ chối quyền ghi bằng chính phiên này: phải xong TRƯỚC khi thu hồi phiên, kẻo bị 401 và mất sự kiện
       if (HAK.Store && HAK.Store.flush) await HAK.Store.flush(8000);
     } catch (e) {
       /* không chờ thêm: vẫn đăng xuất */
@@ -974,19 +975,54 @@
     if (!(d && d.v === 2 && d.mode === 'account')) return role() === 'single';
     return role() === 'admin' && !!cur && cur.id === d.profileId;
   }
+  /**
+   * Nhật ký các lần bị từ chối quyền trong phiên làm việc này (chỉ số thứ tự + quyền + đã ghi được hay chưa; không chứa dữ liệu nghiệp vụ).
+   * Mỗi lần từ chối ghi ĐÚNG MỘT dòng nhật ký, gắn `seq=N` để đối chiếu từng lần với từng bản ghi (phân biệt ghi muộn với mất sự kiện).
+   */
+  const denials = [];
+  const denialPending = new Set();
+  let denySeq = 0;
+  /** Chờ mọi lần ghi nhật ký từ chối đang chạy xong (thành công hoặc thất bại); tối đa maxMs. Không ném lỗi. */
+  async function auditSettled(maxMs = 8000) {
+    let timer;
+    try {
+      await Promise.race([
+        (async () => {
+          while (denialPending.size) await Promise.allSettled(Array.from(denialPending));
+        })(),
+        new Promise((ok) => (timer = setTimeout(ok, maxMs))),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+    return denialPending.size === 0;
+  }
   /** Ném lỗi PERMISSION_DENIED (và ghi nhật ký) nếu phiên hiện tại không có quyền `perm`. */
   function authorize(perm) {
     if (can(perm)) return true;
     const e = new Error('Tài khoản không có quyền thực hiện thao tác này.');
     e.code = 'PERMISSION_DENIED';
-    if (HAK.Audit && HAK.Audit.log)
-      HAK.Audit.log({
-        action: 'PERMISSION_DENIED',
-        entity: 'auth',
-        id: cur ? cur.id : null,
-        actor: cur ? cur.username || cur.name : null,
-        after: 'perm=' + perm + '; role=' + role(),
-      }).catch(() => {});
+    if (HAK.Audit && HAK.Audit.log) {
+      const rec = { seq: ++denySeq, perm, logged: undefined };
+      denials.push(rec);
+      const pr = Promise.resolve(
+        HAK.Audit.log({
+          action: 'PERMISSION_DENIED',
+          entity: 'auth',
+          id: cur ? cur.id : null,
+          actor: cur ? cur.username || cur.name : null,
+          after: 'perm=' + perm + '; role=' + role() + '; seq=' + rec.seq,
+        })
+      )
+        .then((ok) => {
+          rec.logged = ok === true;
+        })
+        .catch(() => {
+          rec.logged = false;
+        })
+        .finally(() => denialPending.delete(pr));
+      denialPending.add(pr);
+    }
     throw e;
   }
   /* ---------------- Quản trị bản cài và xác thực lại (step-up) ---------------- */
@@ -1682,6 +1718,8 @@
       });
     },
     logout,
+    auditSettled,
+    denials: () => denials.map((d) => ({ seq: d.seq, perm: d.perm, logged: d.logged })),
     current: () => cur,
     usesAccount: () => loggedIn,
     isAdmin: () => !!cur,

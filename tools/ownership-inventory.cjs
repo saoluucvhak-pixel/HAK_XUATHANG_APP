@@ -61,6 +61,14 @@ function inventory(raw, opts) {
     bucket(km, key, t.id);
   }
   out.customs = km;
+  // Đợt cân trong gói sao lưu: chỉ ĐẾM theo dấu công ty đã ghi (cid). Đợt thiếu cid được báo MISSING_CID — KHÔNG đoán, KHÔNG gán owner.
+  const bm = {};
+  const pack = raw && Array.isArray(raw.batches) ? raw.batches : [];
+  for (const it of pack) {
+    const meta = (it && (it.meta || it)) || {};
+    bucket(bm, meta.cid ? 'cid:' + String(meta.cid) : 'MISSING_CID', meta.id || 'x');
+  }
+  if (pack.length) out.batches = bm;
   const summary = {};
   for (const [group, m] of Object.entries(out)) {
     summary[group] = Object.fromEntries(

@@ -69,3 +69,31 @@ test('đầu ra mặc định chỉ có số lượng (không mã, không băm);
   assert.ok(!(r.stdout + r.stderr).includes('SECRET-HD-2'));
   fs2.rmSync(dir, { recursive: true, force: true });
 });
+
+test('đợt cân: đếm theo cid đã ghi, thiếu cid là MISSING_CID (không đoán, không gán owner); nguồn không đổi (SHA-256 trước = sau)', () => {
+  const { execFileSync } = require('node:child_process');
+  const os = require('node:os'),
+    path = require('node:path'),
+    fs2 = require('node:fs'),
+    crypto2 = require('node:crypto');
+  const dir = fs2.mkdtempSync(path.join(os.tmpdir(), 'inv2-'));
+  const f = path.join(dir, 'pack.json');
+  fs2.writeFileSync(
+    f,
+    JSON.stringify({
+      keys: { 'hak.catalog.v1': { customers: [], contracts: [], customs: [] } },
+      batches: [{ meta: { id: 'b1', cid: 'hak' } }, { meta: { id: 'b2', cid: 'dh' } }, { meta: { id: 'b3' } }, { meta: { id: 'b4' } }],
+    })
+  );
+  const sha = () => crypto2.createHash('sha256').update(fs2.readFileSync(f)).digest('hex');
+  const before = sha();
+  const tool = path.join(__dirname, '../tools/ownership-inventory.cjs');
+  const out = JSON.parse(execFileSync(process.execPath, [tool, f], { encoding: 'utf8' }));
+  assert.equal(out.batches['cid:hak'].count, 1);
+  assert.equal(out.batches['cid:dh'].count, 1);
+  assert.equal(out.batches.MISSING_CID.count, 2);
+  assert.ok(!JSON.stringify(out).includes('b3'), 'không in mã bản ghi');
+  assert.equal(sha(), before, 'Công cụ không được ghi/đổi tệp nguồn');
+  assert.deepEqual(fs2.readdirSync(dir), ['pack.json'], 'Không tạo thêm tệp nào cạnh nguồn');
+  fs2.rmSync(dir, { recursive: true, force: true });
+});
