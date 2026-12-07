@@ -1205,10 +1205,17 @@ async function main() {
     200
   );
   await T(
-    'Dò tìm: guard trên tệp công ty khác (ifRev số lạ) bị chặn',
-    () => tx([{ op: 'guard', table: 'attachments', key: ST.fa, ifRev: 99999 }], A),
-    [403],
-    {}
+    'Dò tìm: guard trên tệp công ty khác (ifRev số lạ) không lộ số phiên bản thật',
+    async () => {
+      const f = await tx([{ op: 'guard', table: 'attachments', key: ST.fa, ifRev: 99999 }], A);
+      const n = await tx([{ op: 'guard', table: 'attachments', key: 'qk-khong-ton-tai-att', ifRev: 99999 }], A);
+      const leak = f.json && f.json.error && f.json.error.actual !== undefined && f.json.error.actual !== null;
+      return {
+        status: f.status === n.status && !leak ? 200 : 409,
+        text: 'ngoài=' + f.status + ' / không tồn tại=' + n.status + ' / lộ=' + leak,
+      };
+    },
+    200
   );
   await T(
     'Dò tìm: del có ifRev:null trên đợt công ty khác phải 403, không phải 409 lộ tồn tại',
