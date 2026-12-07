@@ -1,0 +1,69 @@
+# Đối chiếu bằng chứng P0-3 — HAK_XUATHANG_APP 2.28.0 (PR #95)
+
+Mã sản phẩm: `7c66954b18d59d258a7728ea0e5bf65d3bd42b92`. Commit đối chiếu CI: `de02b19a3b96ce9b016f55d884ea6fd744dc342d`. Phiên bản vẫn 2.27.1 theo thiết kế. Tài liệu này không nâng mã nào lên PASS; quyết định nghiệm thu thuộc chủ sở hữu và KCS độc lập.
+
+## 1. Chạy thực tế trên `de02b19` (GitHub Actions)
+
+| Run | Job | Kết quả |
+|---|---|---|
+| PR CI 47769365181 | accept-windows 146461883234, smoke 146461883150, test 18/20/22 | success |
+| Push CI 47769359418 | accept-windows 146461864143, smoke 146461864169, test 18/20/22 | success |
+| Verify artifact 47769359522 | verify | success |
+| Build Setup 47767931286 (SHA 7c66954) | setup 146457333454, artifact 16037735147 | success |
+| Nâng cấp 2.27.1 trên fixture 47767988417 | upgrade 146457517132, artifact 16037216294 | success (fixture, không phải production) |
+
+Các dòng kết quả trong log job accept-windows 146461864143: `Tổng: 499 ca, 0 FAIL.`; `Đa công ty: 231 kiểm tra đạt.`; `Xuất BKLS Word/PDF trên ứng dụng thật qua phiên native: đạt toàn bộ.`; `Chuyển tài khoản qua giao diện: A→B→A, đổi công ty hak→dh→hak, đăng xuất khi đang ghi…`; `Đăng nhập native qua giao diện: … đổi A→B→A, đăng xuất thu hồi phiên …`.
+
+## 2. Danh mục 499 ca KCS và 231 kiểm tra đa công ty
+
+- Mã nguồn: `tools/e2e-native-kcs-adversarial.cjs` (khởi chạy bằng HAKDocs.exe thật, kho DPAPI giả, 3 công ty hak/dh/qn). Tổng 499 là số đếm lúc chạy; tệp có ~370 lệnh `T(...)` tĩnh, phần còn lại do vòng lặp tham số sinh ra (mỗi bảng × toán tử × vai trò). Nhóm tĩnh theo tiền tố tên ca: Dò tìm 32, Phiên 31, Owner 31, Truyền tải 30, L6 30, Native 30, Native tx 28, L3 20, L9 19, Chéo 13, Đọc 10, Nhật ký 9, GAP 6, Hợp lệ 6, Sao lưu 6, Quản trị 5, còn lại là ca đơn lẻ (xóa theo where, clear, ghi cột lạ, thao tác thiếu trường…).
+- Đa công ty 231: `tools/e2e-native-multicompany.cjs` (A→B→C→A, thiếu owner/mâu thuẫn, gán owner, sao lưu, hoàn tác).
+- Hạn chế trung thực: tệp không xuất danh sách 499 ca theo ID riêng; việc đối chiếu từng ca với danh sách chốt ban đầu dựa vào số đếm tổng của chương trình, không phải bản kê từng ca.
+
+## 3. Nhóm kiểm thử → mã nguồn → bằng chứng
+
+| Nhóm | Mã nguồn | Chạy ở |
+|---|---|---|
+| KCS đối kháng, phạm vi/ghi/xóa/clear/backup/quản trị tài khoản (L3/L6/L9, Sao lưu, Quản trị) | `tools/e2e-native-kcs-adversarial.cjs` | accept-windows, 499 ca 0 FAIL |
+| Đa công ty 231 | `tools/e2e-native-multicompany.cjs` | accept-windows |
+| BKLS Word/PDF, mẫu, templates.manage, hai công ty | `tools/e2e-native-bkls.cjs` | accept-windows |
+| Chuyển tài khoản A→B→A, đổi công ty, đăng xuất khi đang ghi, thu hồi phiên | `tools/e2e-native-account-switch.cjs`, `tools/e2e-native-login.cjs` | accept-windows |
+| Chuyển tài khoản từ 2.27.1 qua giao diện | `tools/e2e-native-enroll-ui.cjs` | accept-windows |
+| Biên bản tàu Word/Excel/PDF, mẫu 3, mẫu 4, phân trang 4 trang, 140 dòng | `tools/accept.cjs` (npm run accept:release) | accept-windows; `tools/e2e-export-parity.cjs` (màn hình = Excel = Word = PDF) chạy ở job smoke |
+| Gắn công ty cho đợt cân, đợt cũ không bị tự gán | `tests/batches-cid.test.cjs` (4 ca) | test Node 18/20/22 |
+| Thăm dò trạng thái quá thời gian được thử lại | `tests/db-sqlite.test.cjs` | test Node 18/20/22 |
+
+## 4. Bốn lỗi đã sửa ↔ kiểm thử hồi quy
+
+| Lỗi | Sửa | Hồi quy |
+|---|---|---|
+| `/db/tx` thiếu key/row/table/op trả 500/400 | `installer/native/HakDb.cs` trả 400 | 4 ca "Thao tác … thiếu … → 400" trong KCS đối kháng |
+| BKLS hak lẫn phiếu dh (quản trị chính) | `app/js/records.js` (`cid`), `app/js/main.js` (chỉ nạp đợt của công ty đang làm việc) | `tests/batches-cid.test.cjs`; bước 6 `tools/e2e-native-bkls.cjs` (60,00 tấn, không xe dh) |
+| "Chuyển tài khoản qua giao diện" chập chờn | `app/js/storage.js` (thử lại thăm dò quá thời gian) + harness chịu tải lại trang | ca thăm dò quá thời gian trong `tests/db-sqlite.test.cjs`; `tools/e2e-native-enroll-ui.cjs` |
+| `importFile` timeout | harness chờ "N xe · X tấn" | chính `tools/e2e-native-bkls.cjs` |
+
+## 5. Bản ghi thiếu `cid`
+
+- Không có di trú, không tự gán công ty. Đợt cũ chưa có `cid` giữ `cid = null` khi cập nhật thông số (kiểm bởi `tests/batches-cid.test.cjs`) và vẫn hiện cho mọi công ty của quản trị chính. Đợt đã có `cid` của công ty khác không bị đóng dấu lại.
+- Xác minh nguồn gốc (mỗi đợt thuộc công ty nào) chỉ làm được trên bản sao production được phép bằng `ownership-inventory.cjs` (chỉ số đếm, chỉ đọc) — mục NOT_RUN số 3.
+- `cid` là lọc bộ làm việc phía giao diện; ranh giới quyền do máy chủ thực thi (phạm vi phiên). Chính sách quản trị chính đọc mọi công ty được giữ nguyên.
+
+## 6. Mục PARTIAL / NOT_RUN
+
+- XH-06: thêm bằng chứng ngoài BKLS (mục 3); vẫn PARTIAL — còn đối chiếu đủ đơn vị MT/BDMT và các mẫu chứng từ khác.
+- XH-13 (so sánh production vs candidate): chỉ có fixture; production NOT_RUN.
+- XH-14 (cài đè production có giấy phép hợp lệ): NOT_RUN.
+- XH-15: nâng từ NOT_RUN lên PARTIAL nhờ verify run 47769359522 (SHA-256/BUILD_INFO khớp); chưa có đối chiếu với bộ cài chính thức đã ký và xác nhận QA riêng.
+- Lưu ý: ba mã XH-13/14/15 là mục cài đặt/production, không phải đơn vị tính/mẫu chứng từ; phần đơn vị tính và mẫu chứng từ nằm ở XH-02/XH-06/XH-09, hiện vẫn PARTIAL.
+
+## 7. NOT_RUN — cần chủ sở hữu cung cấp điều kiện
+
+1. Windows 10 QA thật: SmartScreen (ghi nhận trạng thái thật, không tắt bảo vệ), cài mới, đăng nhập/đăng xuất/đổi công ty, hộp thoại xác thực/giấy phép, dữ liệu và giấy phép sau mở lại.
+2. Bản sao production 2.27.1 đã kích hoạt trên máy QA cô lập + kênh riêng cung cấp giấy phép: nâng cấp lên đúng EXE cuối, đối chiếu giấy phép/tài khoản/databaseId/hợp đồng/tờ khai/đợt/tệp, chủ sở hữu, tài liệu đã xuất, sao lưu/khôi phục/quay lui.
+3. Cho phép chạy `ownership-inventory.cjs` (chỉ đọc) trên bản sao đó; chỉ báo số đếm determined/unknown/conflict.
+
+Không dùng fixture thay thế production; không đưa bí mật cấp phép lên GitHub; không đổi Product ID/khóa cấp phép; Recovery/HAKR1/HAKRA1 production vẫn tắt.
+
+## 8. Bàn giao delta P0-3 cho KCS độc lập
+
+Phạm vi delta: `installer/native/HakDb.cs`, `app/js/records.js`, `app/js/main.js`, `app/js/storage.js`, `tools/e2e-native-bkls.cjs`, `tools/e2e-native-account-switch.cjs`, `tools/e2e-native-enroll-ui.cjs`, `tools/e2e-native-kcs-adversarial.cjs`, `tests/batches-cid.test.cjs`, `tests/db-sqlite.test.cjs`, `.github/workflows/quality.yml`. KCS xác nhận hoặc phản đối độc lập; tác giả không ký thay KCS. Tình trạng: **chưa có xác nhận KCS cho delta P0-3**.

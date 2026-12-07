@@ -1182,7 +1182,7 @@
         "tools/e2e-export-parity.cjs",
         "tools/e2e-native-bkls.cjs"
       ],
-      "note": "Nghiệm thu local đọc lại Word, Excel, PDF và kiểm tra bố cục. Thêm trên HAKDocs.exe thật (CI Windows, phiên native, hai công ty): BKLS Word/PDF bằng mẫu hiện hành và mẫu tải lên — đọc lại khối lượng 60,00/22,00 tấn, số xe, phiếu 0 bị loại, tên và MST công ty, số trang PDF; tài khoản không có templates.manage không tải/xóa được mẫu; hak không lẫn dh. Còn đối chiếu đầy đủ đơn vị và mẫu của các loại chứng từ khác trên cùng bộ fixture (PARTIAL)."
+      "note": "Nghiệm thu local đọc lại Word, Excel, PDF và kiểm tra bố cục. Thêm trên HAKDocs.exe thật (CI Windows, phiên native, hai công ty): BKLS Word/PDF bằng mẫu hiện hành và mẫu tải lên — đọc lại khối lượng 60,00/22,00 tấn, số xe, phiếu 0 bị loại, tên và MST công ty, số trang PDF; tài khoản không có templates.manage không tải/xóa được mẫu; hak không lẫn dh. Còn đối chiếu đầy đủ đơn vị và mẫu của các loại chứng từ khác trên cùng bộ fixture (PARTIAL). Ngoài BKLS, accept:release trên Windows CI đọc lại biên bản tàu Word/Excel/PDF (4 phiếu, 82,00 tấn, xe trả về, không lẫn tàu B), báo cáo mẫu 3 và mẫu 4, PDF 4 trang tiêu đề bảng lặp ở mọi trang, 140 dòng không thiếu/lặp (xem docs/DOI_CHIEU_BANG_CHUNG_P0-3.md). Còn đối chiếu đơn vị MT/BDMT đầy đủ và các mẫu chứng từ khác."
     },
     {
       "id": "XH-07",
@@ -1256,7 +1256,7 @@
       "evidence": [
         "installer/test-setup.ps1"
       ],
-      "note": "Windows QA run 46878393403 tại 909a908 đã nâng cấp từ v2.27.1 đã kiểm SHA-256. Còn đối chiếu dữ liệu nghiệp vụ, tài khoản và giấy phép production trên candidate cuối."
+      "note": "Windows QA run 46878393403 tại 909a908 đã nâng cấp từ v2.27.1 đã kiểm SHA-256. Còn đối chiếu dữ liệu nghiệp vụ, tài khoản và giấy phép production trên candidate cuối. Cập nhật de02b19: nâng cấp từ v2.27.1 trên FIXTURE đạt (Run 47767988417, Job 146457517132). Fixture không thay thế bản production đã kích hoạt — đối chiếu production vẫn NOT_RUN."
     },
     {
       "id": "XH-14",
@@ -1270,9 +1270,11 @@
       "id": "XH-15",
       "title": "Đối chiếu bộ cài chính thức và SHA đã nghiệm thu",
       "expected": "BUILD_INFO/version/hash khớp; QA không phát hành; quyền riêng",
-      "status": "NOT_RUN",
-      "evidence": [],
-      "note": "Tiêu chí từ HAK_XUATHANG_APP_ACCEPTANCE_CHECKLIST.md tại e595820. Chưa có bằng chứng đủ phạm vi trên candidate."
+      "status": "PARTIAL",
+      "evidence": [
+        ".github/workflows/verify-build-artifact.yml"
+      ],
+      "note": "Verify run 47769359522 (success) đối chiếu SHA-256 EXE với SHA256SUMS và BUILD_INFO (commit 7c66954, version 2.27.1 theo thiết kế) cho artifact Run 47767931286. Chưa có đối chiếu với bộ cài chính thức đã ký/phát hành và chưa có xác nhận QA riêng (không phát hành) — vì vậy chỉ PARTIAL."
     },
     {
       "id": "RC-01",

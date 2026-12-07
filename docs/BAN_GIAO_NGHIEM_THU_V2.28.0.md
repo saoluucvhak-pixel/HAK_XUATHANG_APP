@@ -287,3 +287,5 @@ Phiên bản vẫn 2.27.1 theo thiết kế (không tăng version, không merge/
 1. SmartScreen và cài đặt/đăng nhập trên Windows 10 QA thật (CI chỉ là Windows 11 runner).
 2. Nâng cấp từ production 2.27.1 **đã kích hoạt** lên EXE cuối (cần bản sao production được cấp phép trên máy QA cô lập; fixture không thay thế).
 3. Kiểm kê chủ sở hữu trên bản sao production được phép (`ownership-inventory.cjs`, chỉ số đếm tổng hợp, không đưa dữ liệu lên GitHub).
+
+**Cập nhật theo commit `de02b19` và đợt đối chiếu tiếp theo:** xem `docs/DOI_CHIEU_BANG_CHUNG_P0-3.md` (đối chiếu 499/231 ca, nhóm kiểm thử↔mã nguồn↔run, bốn lỗi↔hồi quy, bản ghi thiếu `cid`, XH-13/14/15, bàn giao KCS). PR CI 47769365181, push CI 47769359418, verify 47769359522: success.
