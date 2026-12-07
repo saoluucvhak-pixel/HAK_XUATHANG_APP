@@ -294,7 +294,7 @@ static class DenialAudit{
    }
    string after="perm="+perm+"; role="+role+(seq.Length>0?"; seq="+seq:"")+(repeats>0?"; repeats="+repeats.ToString(System.Globalization.CultureInfo.InvariantCulture):"");
    var row=new Dictionary<string,object>{{"at",now},{"actor",user},{"company_id",company},{"action","PERMISSION_DENIED"},{"entity","auth"},{"after",after}};
-   db.Tx(new List<object>{new Dictionary<string,object>{{"op","append"},{"table","audit_log"},{"row",row}}},new List<string>{company});
+   db.Tx(new object[]{new Dictionary<string,object>{{"op","append"},{"table","audit_log"},{"row",row}}},new List<string>{company});
    return true;
   }catch(Exception e){LastErr=e.GetType().Name+": "+e.Message;return false;}
  }
