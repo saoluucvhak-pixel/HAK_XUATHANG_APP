@@ -89,3 +89,19 @@ Mã sản phẩm cuối của P0-3 là `fdf50ab` (thêm `app/js/auth.js` so vớ
 | CI đầy đủ trên `fdf50ab` | PR 47798436083; push 47798422079, 47798415757 | — | cả 3 success (gồm hồi quy đăng xuất treo ở `tools/e2e-native-account-switch.cjs`) |
 
 Kết quả `verify-build-artifact` cho Run 47802065761 chạy khi đẩy commit chứa tệp workflow đã cập nhật lên nhánh PR #95; kết quả ghi trên PR #95. Phiên bản vẫn 2.27.1.
+
+## 11. P0-01 `PERMISSION_DENIED` — nguyên nhân, sửa, bằng chứng (mã sản phẩm `83cca17`, hồ sơ `31738d8`)
+
+| Hạng mục | Nội dung |
+|---|---|
+| Đường mã | `HAK.Auth.authorize(perm)` (`app/js/auth.js`) → `HAK.Audit.log` → `/db/tx {op:'append', table:'audit_log'}` → `DataSession` (`installer/native/HAKDocs.cs`) → `BindAuditActor` ép actor/công ty theo phiên → `HakDb.Tx` |
+| Tương quan | Mỗi lần từ chối có `seq` cục bộ ghi vào `after` (`perm=…; role=…; seq=N`), không chứa dữ liệu nhạy cảm; `HAK.Auth.denials()` trả `{seq,perm,logged}`; `auditSettled()` chờ mọi ghi nhật ký đang bay (dùng trước đăng xuất) |
+| Phân biệt nhất quán cuối cùng với mất sự kiện | Trên đường không-native: mỗi `seq` có đúng 1 dòng, lặp 8 lần trong job smoke, không mất/trùng. Trên đường native: **mất sự kiện thật** — `DataSession` đòi `biz.write` cho mọi `/db/tx`, nên vai trò xem bị 403 `scope` khi ghi dòng từ chối (log CI job 146674474305) |
+| Sửa | `DenialAuditOnly` (`HAKDocs.cs`): `/db/tx` chỉ gồm `append` vào `audit_log` với `action=PERMISSION_DENIED`, `entity=auth` (≤10 thao tác) chỉ cần quyền đọc; actor và `company_id` vẫn do phiên ép; mọi ghi khác của vai trò xem vẫn 403 |
+| Kiểm thử âm/dương | 9 ca mới trong `tools/e2e-native-kcs-adversarial.cjs` (ghi từ chối được; không giả mạo actor; không giả mạo công ty — server ép `hak`; trộn với ghi khác → 403; action/entity khác → 403; del/clear/put nhật ký → 403) + khối từ chối của B trong `tools/e2e-native-account-switch.cjs` (đúng 1 dòng, `logged===true`) + 7 thao tác của `view` trong `tools/e2e-roles.cjs` |
+| CI | Hồi quy: `cb24ac7` đỏ accept-windows ×3 (đúng lỗi trên); `83cca17` đỏ 1 ca KCS do kỳ vọng sai (server ép công ty chứ không từ chối — sửa kỳ vọng sang bất biến thật, KHÔNG nới yêu cầu); `31738d8`: accept-windows, smoke (gồm lặp roles ×8), test 18/20/22 đều success trên cả 3 lần chạy (PR + 2 push) |
+| EXE dựng lại cho `31738d8` | Setup run 47844662219 / job 146717153151 / artifact 16069539265 (zip sha256 `32bee09a…692fd4`); EXE `HAK_QuanLyXuatHang_Setup_v2.27.1.exe` 5 157 656 byte, **SHA-256 `a70c86505c6635d898829e6a4198fb65c6d94ef23dfabcca5e81b36f7af7c613`**; HAKDocs.exe `994458422f78f0dcd29df14e0f9df4b5d0df3e9973684e9ca8a356aed2c86e50`; BUILD_INFO.commit = `31738d8…` |
+| Nâng cấp fixture | run 47844667197 / job 146717167576 / artifact 16071108389 (fixture, không phải production) |
+| Kiểm chứng artifact | run 47845014781 success: SHA-256 EXE khớp `SHA256SUMS.txt` và `BUILD_INFO.json`, commit khớp head_sha của run |
+
+Hết hiệu lực các ID EXE ở mục 10 (`fdf50ab`): thay bằng mục 11 vì mã sản phẩm (C#) đã đổi. Phiên bản vẫn 2.27.1. Chưa chạy được: SmartScreen/Windows 10, nâng cấp từ production đã kích hoạt, tồn kho sở hữu trên bản sao production (NOT_RUN).
