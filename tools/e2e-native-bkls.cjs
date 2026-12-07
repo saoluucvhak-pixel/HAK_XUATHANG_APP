@@ -106,7 +106,13 @@ async function importFile(page, file, expectTickets) {
   // Chờ trạng thái thật: có hồ sơ/phiếu hiển thị ở trang loại hồ sơ, không chờ giờ cố định.
   await page.evaluate((t) => (location.hash = '#/' + t), T);
   await page.locator('#bkls-' + T).waitFor({ timeout: 60000 });
-  await page.waitForFunction((n) => document.body.innerText.includes(n), expectTickets, { timeout: 60000 });
+  try {
+    await page.waitForFunction((n) => document.body.innerText.includes(n), expectTickets, { timeout: 60000 });
+  } catch (e) {
+    const d = await page.evaluate(() => ({ hash: location.hash, text: document.body.innerText.replace(/\s+/g, ' ').slice(0, 1500), toasts: Array.from(document.querySelectorAll('.toast,.alert')).map((x) => x.innerText).join(' | ') }));
+    console.log('   [chẩn đoán importFile] ' + JSON.stringify(d));
+    throw e;
+  }
 }
 async function exportBkls(page, { scope = 'total', format = 'docx', template = null, giao = null }) {
   await page.evaluate(() => {
