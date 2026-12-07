@@ -265,7 +265,28 @@
 
   S.call = call;
   S.pendingWrites = () => writes.size;
-  S.netFaults = { retried: 0, failed: 0 }; // chẩn đoán: số lỗi truyền đã thử lại / đã bỏ cuộc (không chứa dữ liệu)
+  // chẩn đoán: số lỗi truyền đã thử lại / đã bỏ cuộc; giữ qua lần nạp lại trong cùng cửa sổ (sessionStorage), không chứa dữ liệu
+  S.netFaults = (() => {
+    const o = { retried: 0, failed: 0 };
+    try {
+      const j = JSON.parse(root.sessionStorage.getItem('hak.netfaults') || '{}');
+      o.retried = Number(j.retried) || 0;
+      o.failed = Number(j.failed) || 0;
+    } catch (e) {
+      /* bỏ qua */
+    }
+    return new Proxy(o, {
+      set(t, k, v) {
+        t[k] = v;
+        try {
+          root.sessionStorage.setItem('hak.netfaults', JSON.stringify(t));
+        } catch (e) {
+          /* bỏ qua */
+        }
+        return true;
+      },
+    });
+  })();
   let reloading = null;
   HAK.reloadAfterWrites = (delayMs = 0, maxMs = 15000) => {
     if (reloading) return reloading;
