@@ -95,6 +95,14 @@
         if (!select.value) select.value = 'legacy';
       }
       options((params.bklsTemplate && params.bklsTemplate.id) || HAK.Store.get('hak.bkls.lastTemplate', 'legacy'));
+      // Mẫu BKLS là tài liệu dùng chung: chỉ tài khoản có quyền quản lý mẫu mới tải lên / thay thế / xóa (máy chủ cũng kiểm lại).
+      const mayManage = !HAK.Auth || !HAK.Auth.can || HAK.Auth.can('templates.manage');
+      if (!mayManage) {
+        q('.upload-template').disabled = true;
+        q('.upload-template').closest('label').classList.add('disabled');
+        q('.delete-template').disabled = true;
+        q('.error').textContent = 'Chỉ tài khoản có quyền quản lý mẫu mới tải lên hoặc xóa mẫu.';
+      }
       q('.upload-template').onchange = async (e) => {
         q('.create').disabled = true;
         try {

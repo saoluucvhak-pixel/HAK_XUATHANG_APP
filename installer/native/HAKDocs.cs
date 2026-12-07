@@ -235,6 +235,30 @@ class HAKDocs {
  }
  // True when the write must be refused: bootstrap sessions are limited to allow-listed kv keys;
  // changing the account record (hak.auth.v1) needs a native administrator.
+ /* Bảng hệ thống/dùng chung (quyết định chủ sở hữu 2.28.0):
+    - quarantine = SYSTEM_INTERNAL: phiên không phải quản trị chính không đọc được; chỉ ghi dòng dẫn xuất source='catalog' (xóa theo where {source:'catalog'}, đặt id 'catalog|...') đi kèm lần lưu khối Danh mục trong CÙNG giao dịch;
+    - bkls_templates = SHARED_REFERENCE: ai có quyền báo cáo đều xem/chọn được; tải lên, thay thế, xóa chỉ với quyền templates.manage (vai trò quản trị). Kiểm tại lớp tin cậy, không chỉ ẩn nút. */
+ static bool SystemTablesForbidden(DbSession ses,string path,Dictionary<string,object> data){
+  if(ses==null||ses.Role==null||ses.Bootstrap)return false;
+  if(path=="/db/query"){return !ses.Full&&String.Equals(Get(data,"table","") as string,"quarantine",StringComparison.Ordinal);}
+  if(path!="/db/tx")return false;
+  var ops=Get(data,"ops",null) as System.Collections.IList;if(ops==null)return false;
+  bool templateAdmin=NativeCan(new NativePrincipal(new NativeAccount{Role=ses.Role}),"templates.manage");
+  bool catalogPut=false;foreach(var o in ops){var op=o as Dictionary<string,object>;if(op!=null&&String.Equals(Get(op,"table","") as string,"kv",StringComparison.Ordinal)&&String.Equals(Get(op,"op","") as string,"put",StringComparison.Ordinal)&&String.Equals(KvKeyOf(op),"hak.catalog.v1",StringComparison.Ordinal))catalogPut=true;}
+  foreach(var o in ops){
+   var op=o as Dictionary<string,object>;if(op==null)continue;
+   var table=Get(op,"table","") as string;var kind=Get(op,"op","") as string;
+   if(String.Equals(table,"bkls_templates",StringComparison.Ordinal)&&kind!="guard"&&!templateAdmin)return true;
+   if(String.Equals(table,"quarantine",StringComparison.Ordinal)&&!ses.Full){
+    if(kind=="guard")return true;
+    if(!catalogPut)return true;
+    if(kind=="put"){var row=Get(op,"row",null) as Dictionary<string,object>;if(row==null||!String.Equals(Get(row,"source","") as string,"catalog",StringComparison.Ordinal)||!((Get(row,"id","") as string)??"").StartsWith("catalog|",StringComparison.Ordinal))return true;}
+    else if(kind=="del"){var w=Get(op,"where",null) as Dictionary<string,object>;if(op.ContainsKey("key")||w==null||w.Count!=1||!String.Equals(Get(w,"source","") as string,"catalog",StringComparison.Ordinal))return true;}
+    else return true;
+   }
+  }
+  return false;
+ }
  static bool TxForbidden(DbSession ses,object opsObj){
   var ops=opsObj as System.Collections.IList;
   if(ops==null)return false;
@@ -1406,6 +1430,7 @@ class HAKDocs {
      else{
      if(ses.Bootstrap&&path!="/db/check"&&path!="/db/query"&&path!="/db/tx")throw new HakDbException("scope","Cần đăng nhập để dùng dữ liệu nghiệp vụ.");
      if(ses.Bootstrap&&path=="/db/query"&&!String.Equals(Get(data,"table","") as string,"kv",StringComparison.Ordinal))throw new HakDbException("scope","Cần đăng nhập để đọc dữ liệu nghiệp vụ.");
+     if(SystemTablesForbidden(ses,path,data))throw new HakDbException("scope","Bảng hệ thống hoặc mẫu dùng chung: không đủ quyền cho thao tác này.");
      if(path=="/db/tx"&&TxForbidden(ses,Get(data,"ops",null)))throw new HakDbException("scope","Thao tác ghi này cần quyền cao hơn hoặc phải đăng nhập.");
      var db=GetDb();
      if(ses.Bootstrap&&path=="/db/query"){EnsureKeyCol(data);var kvRows=db.Query(data,ses.Scope);var kept=new List<Dictionary<string,object>>();foreach(var r in (List<Dictionary<string,object>>)kvRows["rows"])if(BootstrapKey(Convert.ToString(r.ContainsKey("key")?r["key"]:null),false))kept.Add(r);RedactAuthRows(kept);kvRows["rows"]=kept;if(kvRows.ContainsKey("total"))kvRows["total"]=(long)kept.Count;resp=kvRows;}
@@ -2372,7 +2397,7 @@ class HAKDocs {
   switch(permission){
    case "report.read":return true;
    case "biz.write":case "backup.run":return role=="admin"||role=="entry";
-   case "config.paths":case "data.restore":case "period.close":case "license.update":
+   case "config.paths":case "data.restore":case "period.close":case "license.update":case "templates.manage":
    case "users.manage":case "auth.mode":case "company.add":return role=="admin";
    default:return false;
   }

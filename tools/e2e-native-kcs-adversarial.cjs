@@ -1690,6 +1690,53 @@ async function main() {
       },
     }
   );
+  // Hợp lệ (đối chiếu các ca GAP phía trên): luồng lưu Danh mục của nhập liệu vẫn ghi được quarantine dẫn xuất; quản trị quản lý mẫu; mọi vai trò xem được mẫu.
+  const qrow = (id) => put('quarantine', { id, source: 'catalog', record_id: 'qk', reason: 'qk', doc: '{}' });
+  await T(
+    'Hợp lệ: nhập liệu lưu Danh mục kèm quarantine dẫn xuất source=catalog trong cùng giao dịch',
+    () =>
+      tx(
+        [
+          kvput(CAT, JSON.stringify(mutA((b) => (b.extra = 'qk-q')))),
+          { op: 'del', table: 'quarantine', where: { source: 'catalog' } },
+          qrow('catalog|contracts|qk|exporterId'),
+        ],
+        A
+      ),
+    200,
+    {
+      cleanup: async () => {
+        await tx([{ op: 'del', table: 'quarantine', where: { source: 'catalog' } }], P);
+        await restoreCatalog();
+      },
+    }
+  );
+  await T('quarantine: ghi dòng source=catalog KHÔNG kèm lưu Danh mục bị từ chối', () => tx([qrow('catalog|contracts|qk|x')], A), 403);
+  await T(
+    'quarantine: xóa theo where khác source=catalog bị từ chối',
+    () => tx([{ op: 'del', table: 'quarantine', where: { source: 'kcs' } }], A),
+    403
+  );
+  await T('quarantine: người xem không đọc được', () => q('quarantine', V), 403);
+  await T('Hợp lệ: quản trị chính đọc được quarantine', () => q('quarantine', P), 200);
+  await T('Hợp lệ: mọi vai trò xem được mẫu BKLS (người xem)', () => q('bkls_templates', V, { limit: 1 }), 200);
+  await T('Hợp lệ: mọi vai trò xem được mẫu BKLS (nhập liệu)', () => q('bkls_templates', A, { limit: 1 }), 200);
+  await T('bkls_templates: người xem không xóa được mẫu', () => tx([del('bkls_templates', 'form01')], V), 403);
+  await T('bkls_templates: nhập liệu không xóa được mẫu', () => tx([del('bkls_templates', 'form01')], A), 403);
+  await T(
+    'Hợp lệ: quản trị tải lên rồi xóa mẫu BKLS của mình',
+    async () => {
+      const w = await tx([put('bkls_templates', { id: 'qk-tpl-adm', doc: '{}' })], ADM);
+      if (w.status !== 200) return w;
+      return tx([del('bkls_templates', 'qk-tpl-adm')], ADM);
+    },
+    200,
+    {
+      cleanup: async () => {
+        await tx([del('bkls_templates', 'qk-tpl-adm')], P);
+      },
+    }
+  );
   await T(
     'GAP: xác nhận khách dùng chung không bị chiếm: hak đổi khách dùng chung thành của hak',
     async () => {

@@ -14,6 +14,7 @@ const TABLE = {
   'data.restore': [1, 0, 0, 1],
   'period.close': [1, 0, 0, 1],
   'license.update': [1, 0, 0, 1],
+  'templates.manage': [1, 0, 0, 1],
   'users.manage': [1, 0, 0, 0],
   'auth.mode': [1, 0, 0, 1],
   'company.add': [1, 0, 0, 1],
