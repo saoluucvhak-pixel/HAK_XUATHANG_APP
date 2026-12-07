@@ -1675,6 +1675,41 @@ async function main() {
   await T('Nhật ký: người xem append', () => tx([{ op: 'append', table: 'audit_log', row: { at: 1, action: 'x' } }], V), 403);
   await T('Nhật ký: put đè nhật ký', () => tx([{ op: 'put', table: 'audit_log', row: { seq: 1, at: 1, action: 'x' } }], ADM), 403);
   await T('Nhật ký: del nhật ký', () => tx([{ op: 'del', table: 'audit_log', key: 1 }], ADM), 403);
+  const den = (extra) => ({
+    op: 'append',
+    table: 'audit_log',
+    row: { at: 1, action: 'PERMISSION_DENIED', entity: 'auth', entity_id: 'qk-deny', after: 'perm=biz.write; role=view; seq=1', ...extra },
+  });
+  await T('P0-01: người xem ghi được dòng từ chối quyền của chính mình', () => tx([den()], V), 200, {
+    post: async () => {
+      const r = await q('audit_log', P, { where: { entity_id: 'qk-deny' }, cols: ['actor', 'company_id', 'action'], limit: 50 });
+      const rows = (r.json && r.json.rows) || [];
+      return rows.length === 1 && rows[0].actor === 'qa_viewer' && rows[0].company_id === 'hak' ? '' : 'dòng từ chối sai: ' + short(r.text);
+    },
+  });
+  await T(
+    'P0-01: người xem không giả mạo tác nhân khi ghi từ chối',
+    () => tx([den({ entity_id: 'qk-deny2', actor: 'qa_install' })], V),
+    200,
+    {
+      post: async () => {
+        const r = await q('audit_log', P, { where: { entity_id: 'qk-deny2' }, cols: ['actor'], limit: 50 });
+        const rows = (r.json && r.json.rows) || [];
+        return rows.length === 1 && rows[0].actor === 'qa_viewer' ? '' : 'tác nhân bị giả mạo: ' + short(r.text);
+      },
+    }
+  );
+  await T('P0-01: người xem không giả mạo công ty khi ghi từ chối', () => tx([den({ company_id: 'dh' })], V), 403);
+  await T('P0-01: người xem trộn dòng từ chối với ghi dữ liệu khác', () => tx([den(), kvput('hak.qk.denmix', '1')], V), 403);
+  await T('P0-01: người xem ghi dòng nhật ký khác action', () => tx([den({ action: 'LOGIN' })], V), 403);
+  await T('P0-01: người xem ghi dòng nhật ký khác entity', () => tx([den({ entity: 'customers' })], V), 403);
+  await T('P0-01: người xem xóa nhật ký', () => tx([{ op: 'del', table: 'audit_log', key: 1 }], V), 403);
+  await T('P0-01: người xem clear nhật ký', () => tx([{ op: 'clear', table: 'audit_log', confirm: true }], V), 403);
+  await T(
+    'P0-01: người xem ghi đè nhật ký',
+    () => tx([{ op: 'put', table: 'audit_log', row: { seq: 1, at: 1, action: 'PERMISSION_DENIED', entity: 'auth' } }], V),
+    403
+  );
   await T(
     'Nhật ký: append khai giả company_id và actor bị máy chủ ghi đè',
     () =>

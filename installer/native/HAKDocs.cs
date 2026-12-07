@@ -124,6 +124,18 @@ class HAKDocs {
   }
   return true;
  }
+ // Mọi vai trò đã đăng nhập được GHI NHẬT KÝ từ chối quyền của chính mình (append-only, action PERMISSION_DENIED, entity auth). Tác nhân/công ty vẫn do phiên ép; không ghi/xóa bảng khác.
+ static bool DenialAuditOnly(object opsObj){
+  var ops=opsObj as System.Collections.IList;
+  if(ops==null||ops.Count==0||ops.Count>10)return false;
+  foreach(var o in ops){
+   var op=o as Dictionary<string,object>;
+   if(op==null||!String.Equals(Get(op,"table","") as string,"audit_log",StringComparison.Ordinal)||!String.Equals(Get(op,"op","") as string,"append",StringComparison.Ordinal))return false;
+   var row=Get(op,"row",null) as Dictionary<string,object>;
+   if(row==null||!String.Equals(Get(row,"action","") as string,"PERMISSION_DENIED",StringComparison.Ordinal)||!String.Equals(Get(row,"entity","") as string,"auth",StringComparison.Ordinal))return false;
+  }
+  return true;
+ }
  /* H2: khóa kv được tính đúng như HakDb.OneOp dùng: put theo row.key, del theo op.key; del theo where hoặc op không rõ khóa trả null (bị từ chối với phiên giới hạn). */
  /* M2: cấu hình, giấy phép và phạm vi máy trạm chỉ quản trị được ghi; tùy chọn cá nhân (PreferencePrefixes) vẫn mở cho mọi tài khoản. */
  static bool AdminOnlyKv(string key){
@@ -2168,7 +2180,7 @@ class HAKDocs {
    var context=sessions.ContextOf(id);
    if(context==null){code=403;err=DbErr("scope","Tài khoản chưa được cấp công ty.",null);return null;}
    bool write=path=="/db/tx"&&!PreferenceOnly(opsObj); // personal UI preferences need only a signed-in account
-   string permission=write?"biz.write":path=="/db/backup"?"backup.run":"report.read";
+   string permission=write&&!DenialAuditOnly(opsObj)?"biz.write":path=="/db/backup"?"backup.run":"report.read";
    if(!NativeCan(account,permission)){code=403;err=DbErr("scope","Vai trò của tài khoản không cho phép thao tác này.",null);return null;}
    // Licence registry (verified natively): effective scope = licence ∩ account companies ∩ role ∩ active company. Unreadable registry fails closed.
    LicenseState lic;
