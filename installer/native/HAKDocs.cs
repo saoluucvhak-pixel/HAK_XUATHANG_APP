@@ -98,7 +98,10 @@ class HAKDocs {
    using(var db=HakDb.Open(Path.Combine(tmp,"hak.db"),schema,null)){
     Func<long> count=()=>Convert.ToInt64(db.SqlRows("SELECT COUNT(*) AS c FROM audit_log WHERE action='PERMISSION_DENIED'",new List<object>())[0]["c"]);
     Func<string>last=()=>Convert.ToString(db.SqlRows("SELECT after AS a FROM audit_log ORDER BY seq DESC LIMIT 1",new List<object>())[0]["a"]);
-    check("sự kiện hợp lệ được ghi",DenialAudit.Record(db,"viewer1","hak","view","biz.write","7")&&count()==1);
+    if(db.Meta("active_backend")==null)db.SetMeta("active_backend","sqlite");
+    bool first=DenialAudit.Record(db,"viewer1","hak","view","biz.write","7");
+    if(!first)Console.WriteLine("chẩn đoán: "+DenialAudit.LastErr);
+    check("sự kiện hợp lệ được ghi",first&&count()==1);
     var r0=db.SqlRows("SELECT at,actor,company_id,entity,entity_id,before FROM audit_log",new List<object>())[0];
     check("thời điểm do máy chủ đặt, tác nhân/công ty do phiên",Convert.ToInt64(r0["at"])==t&&(string)r0["actor"]=="viewer1"&&(string)r0["company_id"]=="hak"&&(string)r0["entity"]=="auth"&&(r0["entity_id"]==null||r0["entity_id"] is DBNull)&&(r0["before"]==null||r0["before"] is DBNull));
     check("lặp trong 60 giây được gộp (không ghi thêm)",DenialAudit.Record(db,"viewer1","hak","view","biz.write","8")&&DenialAudit.Record(db,"viewer1","hak","view","biz.write","9")&&count()==1);
@@ -293,8 +296,9 @@ static class DenialAudit{
    var row=new Dictionary<string,object>{{"at",now},{"actor",user},{"company_id",company},{"action","PERMISSION_DENIED"},{"entity","auth"},{"after",after}};
    db.Tx(new List<object>{new Dictionary<string,object>{{"op","append"},{"table","audit_log"},{"row",row}}},new List<string>{company});
    return true;
-  }catch(Exception){return false;}
+  }catch(Exception e){LastErr=e.GetType().Name+": "+e.Message;return false;}
  }
+ internal static string LastErr=""; // chẩn đoán selftest, không chứa dữ liệu người dùng
 }
 class DbSession{public List<string> Scope;public string User;public DateTime Exp;public bool Bootstrap;public string Role;public bool Full;public List<string> Companies;}
  static readonly Dictionary<string,DbSession> DbSessions=new Dictionary<string,DbSession>();
