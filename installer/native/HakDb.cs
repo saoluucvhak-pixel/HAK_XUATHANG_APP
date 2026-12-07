@@ -396,6 +396,7 @@ class HakDb : IDisposable {
     Máy chủ (không tin client): đọc => lọc bỏ mục của công ty ngoài phạm vi đọc; ghi => từ chối thay đổi mục ngoài phạm vi ghi, giữ nguyên mục ẩn.
     Dấu chủ (meta 'ownc|contracts|<id>' + '|<công ty>', 'ownc|decls|...') là chỉ mục dẫn xuất từ khối Danh mục, dựng lại mỗi lần lưu. */
  const string CatalogKey="hak.catalog.v1";
+ [ThreadStatic] public static string AuditActor; /* tên đăng nhập của phiên đang xử lý (do HAKDocs đặt cho mỗi yêu cầu) */
  static readonly string[] PartyFields=new[]{"exporterId","principalId","buyerId","sellerId","customerId","deliverId"};
  static readonly JavaScriptSerializer CatJson=new JavaScriptSerializer{MaxJsonLength=int.MaxValue};
  static Dictionary<string,object> CatParse(string val){try{return D(CatJson.DeserializeObject(val));}catch(Exception){return null;}}
@@ -477,14 +478,17 @@ class HakDb : IDisposable {
     if(refs.Where(r=>newCustCo.ContainsKey(r)).All(r=>!oldCustIds.Contains(r)))allowedClaim.Add((string)id);}}
   var declContract=new Dictionary<string,string>(StringComparer.Ordinal);
   {object ncu;if(nb.TryGetValue("customs",out ncu))foreach(var x in A(ncu)??new object[0]){var d=D(x);object id,cid;if(d!=null&&d.TryGetValue("id",out id)&&id is string&&d.TryGetValue("contractId",out cid)&&cid is string)declContract[(string)id]=(string)cid;}}
+  var claimed=new List<string>();
   Action<Dictionary<string,HashSet<string>>,Dictionary<string,HashSet<string>>,bool> fin=(oMap,fMap,isDecl)=>{
    foreach(var kv in oMap){HashSet<string> fs;fMap.TryGetValue(kv.Key,out fs);
     if(!CatVisible(kv.Value,scope)){if(fs==null||!kv.Value.SetEquals(fs))throw new HakDbException("scope","Không được đổi quan hệ công ty làm thay đổi chủ sở hữu dữ liệu ngoài phạm vi").With("table","kv");}
     else if(fs!=null&&!CatVisible(fs,scope))throw new HakDbException("scope","Không được chuyển dữ liệu sang công ty ngoài phạm vi").With("table","kv");
     else if(fs!=null&&kv.Value.Count==0&&fs.Count>0&&!(isDecl?(declContract.ContainsKey(kv.Key)&&allowedClaim.Contains(declContract[kv.Key])):allowedClaim.Contains(kv.Key)))throw new HakDbException("scope","Không được gán khách dùng chung cho một công ty (làm hợp đồng/tờ khai dùng chung thành riêng); dùng chức năng gán chủ sở hữu có xác thực.").With("table","kv");
+    else if(fs!=null&&kv.Value.Count==0&&fs.Count>0)claimed.Add((isDecl?"customs_decl":"contract")+"|"+kv.Key+"|"+String.Join(",",fs.OrderBy(c=>c,StringComparer.Ordinal))); /* gắn khách MỚI với công ty (đã được phép): ghi nhật ký */
     else if(fs!=null&&kv.Value.Count>0&&fs.Count==0)throw new HakDbException("scope","Không được xóa hoặc bỏ liên kết khách hàng làm hợp đồng/tờ khai của công ty thành dữ liệu dùng chung").With("table","kv");}
   };
   fin(oo.Contract,fo.Contract,false);fin(oo.Decl,fo.Decl,true);
+  foreach(var cl in claimed){var cp=cl.Split('|');Run("INSERT INTO audit_log(at,actor,company_id,action,entity,entity_id,field,before,after,reason) VALUES(?,?,?,?,?,?,?,?,?,?)",new List<object>{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),AuditActor??"native",scope.Count==1?scope[0]:null,"CATALOG_CLAIM_SHARED",cp[0],cp[1],"owner","shared",cp[2],"Gắn khách hàng mới với công ty trong luồng tạo mới (dữ liệu dùng chung trở thành của công ty)"});}
   return readd?CatJson.Serialize(nb):newVal;
  }
  /* Xóa khóa Danh mục chỉ khi không còn mục nào ngoài phạm vi ghi. */

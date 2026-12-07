@@ -1050,6 +1050,41 @@ async function main() {
     () => mutAuth((o) => (o.users.find((u) => u.username === 'qa_viewer').username = 'qa_entry')),
     403
   );
+  await T(
+    'L6: hồ sơ có tài khoản cũ sai định dạng, quản trị phụ KHÔNG sửa được tài khoản cũ đó (nâng quyền/đổi) và không chiếm tên của nó',
+    async () => {
+      const withLegacy = mutAuth((o) =>
+        o.users.push({ ...clone(o.users[1]), id: 'fx-qk-legacy2', username: 'Y', role: 'view', stamp: 's-legacy2' })
+      );
+      const w = await tx([kvput(AUTH, JSON.stringify(withLegacy))], P);
+      if (w.status !== 200) return { status: 409, text: 'quản trị chính không dựng được hồ sơ cũ: ' + w.status + ' ' + short(w.text) };
+      ADM = await login('qa_admin', 'hak');
+      const cur1 = JSON.parse(await currentVal(AUTH));
+      cur1.users.find((u) => u.id === 'fx-qk-legacy2').role = 'admin'; // nâng quyền tài khoản cũ sai định dạng
+      const up = await authPut(JSON.stringify(cur1), ADM);
+      const cur2 = JSON.parse(await currentVal(AUTH));
+      cur2.users.push({ ...clone(cur2.users[1]), id: 'fx-qk-grab', username: 'y', stamp: 's-grab' }); // chiếm tên đã có (không phân biệt hoa thường)
+      const grab = await authPut(JSON.stringify(cur2), ADM);
+      return {
+        status: up.status === 403 && grab.status === 403 ? 403 : 200,
+        text: 'nâng quyền=' + up.status + ' / chiếm tên=' + grab.status,
+      };
+    },
+    403,
+    {
+      cleanup: async () => {
+        P = await login('qa_install');
+        await restoreAuth();
+        P = await login('qa_install');
+        A = await login('qa_a');
+        B = await login('qa_b');
+        C = await login('qa_c');
+        V = await login('qa_viewer');
+        E = await login('qa_entry');
+        ADM = await login('qa_admin', 'hak');
+      },
+    }
+  );
   // leo thang công ty qua station.cos (Sync dùng danh sách này cho tài khoản MỚI)
   const bigCos = [...new Set([...(ST.auth.station && ST.auth.station.cos ? ST.auth.station.cos : []), 'hak', 'dh', 'qn', 'qkzz'])];
   let escalated = false;
@@ -1795,6 +1830,16 @@ async function main() {
     },
     200,
     {
+      // Nhật ký thao tác do máy chủ ghi (người thực hiện lấy từ phiên native, không tin client).
+      post: async () => {
+        const r = await q('audit_log', P, { where: { action: 'CATALOG_CLAIM_SHARED', entity_id: 'qk-ct-sh2' } });
+        const rows = (r.json && r.json.rows) || [];
+        if (rows.length !== 1) return 'nhật ký gắn khách dùng chung: ' + rows.length + ' dòng (cần 1)';
+        const x = rows[0];
+        return x.actor === 'qa_a' && x.company_id === 'hak' && x.before === 'shared' && x.after === 'hak'
+          ? ''
+          : 'nhật ký sai nội dung: ' + short(JSON.stringify(x));
+      },
       cleanup: async () => {
         await restoreCatalog();
       },

@@ -1449,7 +1449,8 @@ class HAKDocs {
      else if(path=="/db/tx"){
       AuthRecordGuard(db,ses,Get(data,"ops",null));
       if(ses.Role!=null)BindAuditActor(Get(data,"ops",null),ses);
-      resp=new Dictionary<string,object>{{"results",db.Tx(Get(data,"ops",null),ses.Scope)}};
+      HakDb.AuditActor=ses.Role!=null?ses.User:null;
+      try{resp=new Dictionary<string,object>{{"results",db.Tx(Get(data,"ops",null),ses.Scope)}};}finally{HakDb.AuditActor=null;}
       // M3: quyền được thu hồi tại native ngay khi quản trị lưu hồ sơ tài khoản, không chờ trình duyệt gọi đồng bộ.
       if(ses.Role!=null&&TouchesAuthRecord(Get(data,"ops",null))){
        try{int sc;NativeAccounts.Value.Sync(sk,GetDb,out sc,true);if(sc!=200)SecLog("autosync",path,sc,"not-applied");}

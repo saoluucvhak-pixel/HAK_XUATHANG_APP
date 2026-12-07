@@ -14,17 +14,59 @@ assert.ok(dataDir, 'Cần HAKDocs.exe thật (HAK_DATA_DIR).');
 const store = path.join(dataDir, 'native-credentials.bin');
 
 async function loginUi(page, username, password) {
+  mark('đăng nhập ' + username);
   await page.locator('#auPw').waitFor();
   await page.fill('#auUser', username);
   await page.fill('#auPw', password);
   await page.locator('#authForm button[type=submit]').click();
 }
+const t0 = Date.now();
+const mark = (m) => console.log('[enroll-ui +' + String(Date.now() - t0).padStart(6) + ' ms] ' + m);
+/** Chẩn đoán khi giao diện không sẵn sàng: trạng thái phiên native, thông báo đang hiện, lỗi console, các yêu cầu /db/ gần nhất. */
+async function diagnose(page) {
+  return page
+    .evaluate(() => ({
+      url: location.href.replace(/[?#].*/, ''),
+      state: HAK.NativeSession && HAK.NativeSession.state,
+      company: HAK.NativeSession && HAK.NativeSession.company,
+      alerts: Array.from(document.querySelectorAll('[role=alert],.alert,.text-danger,.toast')).map((n) =>
+        (n.innerText || '').trim().slice(0, 160)
+      ),
+      cos: Array.from(document.querySelectorAll('#auCos button')).length,
+      logout: !!document.querySelector('#btnLogout'),
+      title: document.title,
+    }))
+    .catch((e) => ({ diagError: e.message }));
+}
+/** Chờ trạng thái UI THẬT sự sẵn sàng (phiên native hoạt động + nút đăng xuất), không chỉ chờ thời gian cố định. Quá hạn thì báo trạng thái chi tiết. */
 async function pickCompanyAndWait(page) {
-  await Promise.race([page.locator('#auCos button').first().waitFor(), page.locator('#btnLogout').waitFor({ timeout: 60000 })]);
-  const choose = page.locator('#auCos button').first();
-  if (await choose.isVisible().catch(() => false)) await choose.click();
-  await page.locator('#btnLogout').waitFor({ timeout: 60000 });
+  const label = 'chờ giao diện sẵn sàng sau đăng nhập';
+  const ready = () => HAK.NativeSession && HAK.NativeSession.state === 'active' && !!document.querySelector('#btnLogout');
+  const stage = await page
+    .waitForFunction(
+      () =>
+        document.querySelector('#auCos button')
+          ? 'choose'
+          : HAK.NativeSession && HAK.NativeSession.state === 'active' && document.querySelector('#btnLogout')
+            ? 'ready'
+            : false,
+      null,
+      { timeout: 120000 }
+    )
+    .then((h) => h.jsonValue());
+  mark(label + ': ' + stage);
+  if (stage === 'choose') {
+    await page.locator('#auCos button').first().click();
+    mark('đã chọn công ty');
+  }
+  try {
+    await page.waitForFunction(ready, null, { timeout: 120000 });
+  } catch (e) {
+    throw new Error(label + ' quá hạn: ' + JSON.stringify(await diagnose(page)));
+  }
+  mark('nút đăng xuất đã hiện, phiên native hoạt động');
   await page.evaluate(() => HAK.Storage.whenReady());
+  mark('kho dữ liệu sẵn sàng');
 }
 const info = (page) =>
   page.evaluate(() => ({
