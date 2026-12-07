@@ -166,7 +166,7 @@ async function main() {
     step('1) Quản trị, công ty hak: nhập file cân, xuất BKLS Word bằng mẫu hiện hành');
     await loginUi(page, 'qa_admin');
     mark('đã đăng nhập, công ty = ' + (await page.evaluate(() => HAK.NativeSession.company)));
-    await importFile(page, fileA, A_PLATES[0]);
+    await importFile(page, fileA, '3 xe · 60,00 tấn');
     mark('đã nhập file cân hak');
     let files = await exportBkls(page, { scope: 'total', format: 'docx', giao: 'hak' });
     let a = await docxText(files[0]);
@@ -214,7 +214,7 @@ async function main() {
     await loginUi(page, 'qa_entry');
     mark('qa_entry: công ty = ' + (await page.evaluate(() => HAK.NativeSession.company)));
     check((await page.evaluate(() => HAK.NativeSession.company)) === 'dh', 'qa_entry vào công ty dh');
-    await importFile(page, fileB, B_PLATES[0]);
+    await importFile(page, fileB, '2 xe · 22,00 tấn');
     await page.click('#bkls-' + T);
     await page.waitForSelector('.modal.show .template-select', { timeout: 15000 });
     const optionIds = await page.evaluate(() =>
