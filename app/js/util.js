@@ -350,6 +350,13 @@
     return true;
   }
 
+  /** Tên mục ZIP an toàn: không thư mục cha ("..") , không đường dẫn tuyệt đối/ổ đĩa/UNC, không "\\" hay ký tự điều khiển. Dùng khi phải CHỌN mục theo mẫu tên (không theo tên cố định). */
+  function isSafeZipEntryName(name) {
+    if (typeof name !== 'string' || !name || name.length > 255) return false;
+    if (/[\u0000-\u001f\\]/.test(name) || name.startsWith('/') || /^[A-Za-z]:/.test(name)) return false;
+    return !name.split('/').some((seg) => seg === '..');
+  }
+
   function checkZipLimits(zip, opts) {
     opts = opts || {};
     const maxFile = opts.maxFile || 150 * 1024 * 1024;
@@ -468,6 +475,7 @@
     isAllowedBackupKey,
     validateBackupKey,
     checkZipLimits,
+    isSafeZipEntryName,
     createLookupMap,
     indexBy,
     groupBy,

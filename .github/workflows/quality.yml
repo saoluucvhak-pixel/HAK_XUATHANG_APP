@@ -36,6 +36,7 @@ jobs:
         with:
           node-version: 22
       - run: npm ci   # gồm pdfjs-dist (devDependency) để đọc lại file PDF xuất ra
+      - run: npm audit --audit-level=high   # không có lỗ hổng High/Critical trong cây phụ thuộc npm (thư viện nhúng app/libs được ghim và rà soát riêng trong tests/zip-hostile.test.cjs)
       - run: npm i --no-save playwright@1.63.0   # chỉ dùng trong CI, không thêm vào dependencies
       - name: Cài Chromium (thử lại khi kho apt/mạng runner chập chờn)
         run: |

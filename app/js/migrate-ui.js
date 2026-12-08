@@ -30,7 +30,12 @@
     const zip = await B.zipParts(f.parts);
     if (!zip) throw Error('Thiếu thư viện nén: không tạo được ZIP sao lưu nên không chuyển dữ liệu.');
     const z = await root.JSZip.loadAsync(zip);
-    const inner = Object.values(z.files).find((x) => !x.dir && /\.json$/i.test(x.name));
+    const inner = Object.values(z.files).find(
+      (x) =>
+        !x.dir &&
+        /\.json$/i.test(x.name) &&
+        (!root.HAK.Util || !root.HAK.Util.isSafeZipEntryName || root.HAK.Util.isSafeZipEntryName(x.name))
+    );
     if (!inner) throw Error('ZIP sao lưu vừa tạo không đọc lại được.');
     const j = JSON.parse(await inner.async('string'));
     const got = {

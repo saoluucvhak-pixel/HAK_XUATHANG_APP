@@ -376,7 +376,12 @@
       } catch (e) {
         throw new Error('File sao lưu ZIP bị hỏng hoặc không đọc được.');
       }
-      const f = z.file(ZIP_INNER) || Object.values(z.files).find((x) => !x.dir && /\.json$/i.test(x.name));
+      const U0 = (root.HAK && root.HAK.Util) || (typeof require === 'function' ? require('./util.js') : null);
+      const f =
+        z.file(ZIP_INNER) ||
+        Object.values(z.files).find(
+          (x) => !x.dir && /\.json$/i.test(x.name) && (!U0 || !U0.isSafeZipEntryName || U0.isSafeZipEntryName(x.name))
+        );
       if (!f) throw new Error('File ZIP không có dữ liệu sao lưu (.json) của app.');
       const U = (root.HAK && root.HAK.Util) || (typeof require === 'function' ? require('./util.js') : null);
       if (U && U.checkZipLimits) U.checkZipLimits(z, { maxFile: 150 * 1024 * 1024, maxTotal: 250 * 1024 * 1024 });

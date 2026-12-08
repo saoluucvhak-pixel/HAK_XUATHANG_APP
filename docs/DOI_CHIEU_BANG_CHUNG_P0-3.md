@@ -214,3 +214,25 @@ Gộp thành MỘT phiên: SmartScreen mặc định; cài 2.27.1 chính thức 
 | Kiểm kê chỉ đọc bản sao | BLOCKED_ENV | Cần bản sao dữ liệu được phép trên máy QA |
 
 Việc duy nhất sẽ nhờ anh Khôi khi phiên đã sẵn sàng: cấp mã phản hồi HAKA4 cho mã yêu cầu HAK4 do máy QA tạo (qua kênh riêng, không qua GitHub). Chưa nhờ vì chưa có máy QA và chưa chốt ứng viên 2.28.0. Không dùng máy vận hành.
+
+## 17. Rà soát lỗ hổng thư viện (`unzipper`, `glob`, `exceljs` và liên quan)
+
+**Kết luận có bằng chứng: trong repo này KHÔNG có `unzipper`, `glob`, `archiver`, `archiver-utils`, `zip-stream`, `rimraf` trong cây phụ thuộc npm, và `exceljs` không phải gói npm.** Hai advisory nêu trong chỉ đạo không áp dụng cho repo này ở HEAD `67a9ca9`; tôi KHÔNG thay đổi phụ thuộc để “chữa” một lỗi không tồn tại. Nếu cảnh báo đến từ nguồn khác (repo/PR khác, công cụ quét ngoài), cần cung cấp advisory ID/đường dẫn tệp để đối chiếu.
+
+| Kiểm tra | Kết quả |
+|---|---|
+| `npm ci` + `npm audit` (lockfile `c9528f71…d9c5`) | 0 lỗ hổng (info/low/moderate/high/critical = 0); cây prod = 1, dev = 127 |
+| `npm ls exceljs unzipper glob archiver archiver-utils zip-stream rimraf` | rỗng (không gói nào) |
+| `package-lock.json` chứa các gói trên | Không (kiểm trong `tests/zip-hostile.test.cjs`) |
+| `exceljs` | Bản dựng trình duyệt NHÚNG `app/libs/exceljs.min.js` (“ExcelJS 19-10-2023”, = 4.4.0), SHA-256 `7e49da68…42c9`; bản dựng này không chứa `unzipper`, `archiver-utils`, `rimraf`, `glob@` (kiểm tự động); `npm audit` không thấy được nhưng không có đường vào của các advisory trên |
+| JSZip | v3.10.2 nhúng (đã vá CVE-2021-23413, CVE-2022-48285), SHA-256 `7f839b2d…2c1` |
+| SheetJS | 0.20.3 nhúng (đã vá CVE-2023-30533, CVE-2024-22363), SHA-256 `cc015130…6f41` |
+| Giải nén ZIP ra đĩa theo tên mục | Không có mã nào (quét tĩnh `ExtractToDirectory`, `extractAllTo`, `unzipper`, `adm-zip`, `Expand-Archive`…); `installer/native/build.ps1` chỉ trích đúng một mục theo tên cố định tới đường dẫn cố định |
+
+**Việc đã làm (commit sau mục này):**
+1. Cổng CI mới: `npm audit --audit-level=high` trong job test (không tắt, không hạ mức).
+2. `tests/zip-hostile.test.cjs` (7 ca): ZIP thô có tên `../`, `../../`, tuyệt đối, `C:\`, `..\`, UNC, Unicode, 300 ký tự, lồng 200 cấp, ký tự NUL; chặn cứng mọi lệnh ghi đĩa trong lúc đọc (0 lần ghi, không tạo tệp ở thư mục tạm, không có `../evil.txt`); ZIP hỏng/cắt cụt → báo lỗi tiếng Việt và vẫn đọc được tệp tốt sau đó; giới hạn kích thước/tổng; trùng tên mục; ghim mã băm các thư viện nhúng để đổi là phải rà soát lại.
+3. **Phát hiện thật từ test đối kháng và đã sửa:** khi không có mục `HAK_SaoLuuToanBo.json`, bộ đọc sao lưu (`backup.js`) và `migrate-ui.js` lấy “mục `.json` đầu tiên” bất kể tên, có thể nhận mục tên `\..\x.json`/`C:\x.json`/`/x/…`. Nay chỉ nhận mục có tên an toàn (`Util.isSafeZipEntryName`: không `..`, không tuyệt đối/ổ đĩa/UNC, không `\`, không ký tự điều khiển, ≤255). Đây vẫn chỉ là đọc trong bộ nhớ (không có đường ghi đĩa), tức là gia cố phòng thủ chiều sâu.
+4. JSZip 3.10.2 tự làm sạch `../` khi đọc; test xác nhận không thành phần `..` nào tới mã ứng dụng.
+
+**Không thay đổi:** `package.json`, `package-lock.json`, `app/libs/*` (SHA-256 như trên) ⇒ kết quả Excel trước/sau nâng cấp phụ thuộc là đồng nhất vì không có nâng cấp; các ca Excel hiện có (`e2e-excel-template`, `e2e-import-*`, export parity, 871 unit test) tiếp tục chạy trong CI. Trạng thái: PASS (npm audit, ZIP đối kháng — unit, Node 18/20/22 chờ CI). Việc kiểm Excel “trước/sau nâng cấp” = NOT_APPLICABLE (không có nâng cấp). Excel tệp lớn đa công ty trên EXE mới: sẽ chạy cùng bộ CI khi dựng ứng viên mới.
