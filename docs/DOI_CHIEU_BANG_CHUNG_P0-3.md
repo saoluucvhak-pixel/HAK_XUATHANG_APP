@@ -180,7 +180,9 @@ Mốc đối chiếu 2.27.1 giữ nguyên: artifact 16118119789, SHA-256 `9b0316
 - Mức bằng chứng: CI Windows, HAKDocs.exe thật, giấy phép thử. KHÔNG phải giấy phép production.
 
 ### 15.2 Chuyển công ty qua giao diện
-- `tools/e2e-native-ui-abca.cjs` (Edge, HAKDocs.exe thật, kho native giả 3 công ty): A→B→C→A (hak→dh→qn→hak) và HAK→ĐẠI HIỆP→HAK. Mỗi bước: mã phiên mới, mọi mã cũ trả 401, công ty phiên khớp, mã cũ không còn trong bộ nhớ trình duyệt, chỉ thấy dữ liệu công ty đó, bản nháp đúng nội dung, ghi chéo công ty không tạo bản ghi ở công ty khác.
+- `tools/e2e-native-ui-abca.cjs` (Edge, HAKDocs.exe thật, kho native giả 3 công ty). Hai lượt, KHÔNG gộp:
+  1. Quản trị `qa_admin` (được cấp cả 3 công ty) chuyển hak→dh→qn→hak rồi hak→dh→hak: mỗi bước mã phiên mới, mọi mã cũ trả 401, công ty phiên khớp, mã cũ không còn trong bộ nhớ trình duyệt, bản nháp đúng nội dung, bản ghi vừa ghi thuộc đúng công ty đang chọn. Thiết kế đã duyệt: ĐỌC theo mọi công ty tài khoản được cấp (lần chạy đầu của ca này đã sai kỳ vọng “chỉ thấy công ty hiện hành” và được sửa theo thiết kế, không phải nới lỏng sản phẩm), GHI chỉ ở công ty đang chọn.
+  2. Tài khoản một công ty `qa_a`→`qa_b`→`qa_c`→`qa_a` (đăng nhập/đăng xuất qua giao diện): mỗi tài khoản chỉ thấy dữ liệu công ty mình, không thấy bản ghi công ty khác, ghi chéo sang công ty khác không tạo bản ghi, phiên trước chết sau đăng xuất.
 - Phạm vi: fixture giả; không thay Windows 10 QA kích hoạt.
 
 ### 15.3 Hai mức bằng chứng ghi riêng (tệp bị khóa ≠ đĩa đầy)

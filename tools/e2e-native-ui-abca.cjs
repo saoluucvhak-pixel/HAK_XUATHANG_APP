@@ -48,8 +48,12 @@ async function loginUi(page, username, company) {
   await page.fill('#auUser', username);
   await page.fill('#auPw', fx.PASSWORD);
   await page.locator('#authForm button[type=submit]').click();
-  await page.locator('#auCos button').first().waitFor({ timeout: 90000 });
-  await page.locator('#auCos button[data-co="' + company + '"]').click();
+  await Promise.race([
+    page.locator('#auCos button').first().waitFor({ timeout: 90000 }),
+    page.locator('#btnLogout').waitFor({ timeout: 90000 }),
+  ]);
+  const pick = page.locator('#auCos button[data-co="' + company + '"]');
+  if (await pick.isVisible().catch(() => false)) await pick.click();
   await page.locator('#btnLogout').waitFor({ timeout: 90000 });
   await page.evaluate(() => HAK.Storage.whenReady());
 }
@@ -103,13 +107,14 @@ async function walk(page, install, seq, tag) {
       assert.equal(w, 'ok', 'ghi bản ghi của ' + co + ' bằng phiên ' + co);
       mine[co] = id;
     }
-    // Phiên công ty này chỉ thấy dữ liệu của công ty này; bản nháp của chính nó còn nguyên khi quay lại.
+    // Thiết kế đã duyệt: ĐỌC theo các công ty tài khoản được cấp, GHI chỉ ở công ty đang chọn. Bản ghi vừa ghi phải thuộc đúng công ty đang chọn.
     const visible = await ids(s.session);
     assert.ok(
-      visible.length > 0 && visible.every((r) => r.company_id === co),
-      'phiên ' + co + ' chỉ thấy dữ liệu công ty ' + co + ': ' + JSON.stringify(visible)
+      visible.every((r) => ['hak', 'dh', 'qn'].includes(r.company_id)),
+      'chỉ thấy công ty được cấp'
     );
-    assert.ok(visible.some((r) => r.id === mine[co]));
+    const own = visible.find((r) => r.id === mine[co]);
+    assert.ok(own && own.company_id === co, 'bản ghi vừa ghi thuộc công ty ' + co);
     const draft = await page.evaluate((c) => HAK.Store.get('hak.e2e.draft.' + c, null), co);
     assert.deepEqual(draft, { note: 'nháp ' + co }, 'bản nháp ' + co + ' đúng nội dung');
     // Giao diện không dùng dữ liệu công ty khác: bản ghi công ty khác không thể ghi bằng phiên này.
@@ -127,6 +132,69 @@ async function walk(page, install, seq, tag) {
     step(tag + ' bước ' + (i + 1) + ': ' + co + ' — phiên mới, phiên cũ chết, dữ liệu/bản nháp đúng công ty');
   }
   return mine;
+}
+
+// A→B→C→A theo TÀI KHOẢN một công ty (qa_a/qa_b/qa_c): ranh giới đọc/ghi của native khớp từng công ty.
+async function walkAccounts(page, install) {
+  const seq = [
+    ['qa_a', 'hak'],
+    ['qa_b', 'dh'],
+    ['qa_c', 'qn'],
+    ['qa_a', 'hak'],
+  ];
+  const ownIds = {};
+  let prev = null;
+  for (let i = 0; i < seq.length; i++) {
+    const [user, co] = seq[i];
+    await loginUi(page, user, co);
+    const s = await state(page);
+    assert.equal(s.company, co);
+    if (prev) assert.equal((await http('/db/native/session', undefined, prev)).status, 401, 'phiên tài khoản trước đã chết');
+    assert.deepEqual(prev ? await leaks(page, prev) : [], []);
+    if (!ownIds[co]) {
+      const id = 'acct-rec-' + co;
+      const w = await page.evaluate(
+        async ([rid, c]) => {
+          try {
+            await HAK.Storage.call('/db/tx', {
+              ops: [{ op: 'put', table: 'archive_records', row: { id: rid, company_id: c, meta: '{}' } }],
+            });
+            return 'ok';
+          } catch (e) {
+            return String(e.code || e.status || e.message);
+          }
+        },
+        [id, co]
+      );
+      assert.equal(w, 'ok');
+      ownIds[co] = id;
+    }
+    const visible = await ids(s.session);
+    assert.ok(
+      visible.length > 0 && visible.every((r) => r.company_id === co),
+      user + ' chỉ thấy dữ liệu công ty ' + co + ': ' + JSON.stringify(visible)
+    );
+    assert.ok(visible.some((r) => r.id === ownIds[co]));
+    for (const [oc, oid] of Object.entries(ownIds))
+      if (oc !== co) assert.ok(!visible.some((r) => r.id === oid), user + ' không thấy dữ liệu ' + oc);
+    const other = ['hak', 'dh', 'qn'].find((c) => c !== co);
+    const cross = await http(
+      '/db/tx',
+      { ops: [{ op: 'put', table: 'archive_records', row: { id: 'acct-cross-' + i, company_id: other, meta: '{}' } }] },
+      s.session
+    );
+    const all = await ids(install);
+    assert.ok(
+      !all.some((r) => r.id === 'acct-cross-' + i && r.company_id === other),
+      'ghi chéo sang ' + other + ' phải bị chặn (trạng thái ' + cross.status + ')'
+    );
+    step('tài khoản ' + user + ' (' + co + ') bước ' + (i + 1) + ': chỉ thấy/ghi công ty mình, phiên trước đã chết');
+    prev = s.session;
+    await page.locator('#btnLogout').click();
+    await page.locator('#auPw').waitFor({ timeout: 60000 });
+    assert.equal((await http('/db/native/session', undefined, prev)).status, 401, 'đăng xuất thu hồi phiên');
+    prev = null;
+  }
 }
 
 async function main() {
@@ -159,6 +227,7 @@ async function main() {
     await page.locator('#auPw').waitFor({ timeout: 60000 });
     const last = (await page.evaluate(() => HAK.Storage.session)) || null;
     assert.ok(!last || (await http('/db/native/session', undefined, last)).status === 401, 'sau đăng xuất phiên chết');
+    await walkAccounts(page, install);
     // HAK → ĐẠI HIỆP → HAK (lượt thứ hai, đăng nhập mới)
     await walk(page, install, ['hak', 'dh', 'hak'], 'hdh');
     await page.locator('#btnLogout').click();
