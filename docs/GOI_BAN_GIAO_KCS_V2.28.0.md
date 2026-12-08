@@ -2,20 +2,23 @@
 
 Tài liệu kỹ thuật, KHÔNG phải biên bản ký. Agent không ký thay KCS; mọi mục “KCS” bên dưới để trống cho người có thẩm quyền. Không có mã giấy phép, khóa, mật khẩu hay dữ liệu production trong tệp này.
 
-## 1. Định danh ứng viên
+## 1. Định danh EXE được kiểm (MỘT EXE — mọi mục khác trong hồ sơ chỉ lấy từ bảng này)
 | Mục | Giá trị |
 |---|---|
-| Nhánh / PR | `claude/intelligent-brahmagupta-utz19c` / #95 (Issue #94) |
-| Source SHA mã sản phẩm | `99631cbe9ef49cb31fc86b3f27495308d529282a` |
-| HEAD hồ sơ | `de6e6f32f4a10bfadf2d6cfea897f15dd08d8175` — khác `4882e44` chỉ ở `docs/DOI_CHIEU_BANG_CHUNG_P0-3.md` và `verify-build-artifact.yml` (RUN_ID); không đụng mã sản phẩm ⇒ EXE vẫn hợp lệ, không dựng lại |
-| EXE | `HAK_QuanLyXuatHang_Setup_v2.27.1.exe` (nhãn 2.27.1 trong BUILD_INFO; số phiên bản KHÔNG đổi theo quyết định) |
-| SHA-256 EXE | `394bcff0d5b80f25afcddaa48c08046d6a76b65b84df28fc6e5a8ee5ea30d364` |
-| Dựng | Setup run 47986192984 / job 147207128173 / artifact 16135221491, `publish=false`, head_sha = `99631cb` |
+| Nhánh / PR / Issue | `claude/intelligent-brahmagupta-utz19c` / #95 / #94 |
+| SHA nguồn mã sản phẩm | `99631cbe9ef49cb31fc86b3f27495308d529282a` (các commit sau chỉ đổi tài liệu, workflow CI và công cụ kiểm thử — không đổi mã trong EXE) |
+| Tên tệp EXE | `HAK_QuanLyXuatHang_Setup_v2.27.1.exe` |
+| **Phiên bản thực trong EXE** | **2.27.1** (số phiên bản chưa đổi; chưa có phê duyệt mốc 2.28.0 — xem mục 8) |
+| Dựng | Setup run 47986192984 / job 147207128173 / artifact **16135221491**, `publish=false` |
+| **SHA-256 EXE** | `394bcff0d5b80f25afcddaa48c08046d6a76b65b84df28fc6e5a8ee5ea30d364` |
+| Chữ ký Authenticode | `NotSigned` (chưa ký; attestation nguồn gốc là việc khác) |
+| Kiểm chứng bản tải | verify run 48001004515: SHA-256 = SHA256SUMS = BUILD_INFO; `BUILD_INFO.commit` = SHA nguồn; attestation khớp |
 | Lockfile SHA-256 | `c9528f71f42ae1a867ef0cffa0b7e51bc9d1535249847733f35def628145d9c5` |
-| Kiểm chứng | verify run 48001004515: SHA-256 = SHA256SUMS = BUILD_INFO; BUILD_INFO.commit = head_sha; attestation nguồn gốc khớp; Authenticode `NotSigned` |
-| CI HEAD `de6e6f3` | push 47971803027, 47971807526; PR 47971813130 — mỗi run 5/5 job success (accept-windows, smoke, test 18/20/22) |
-| CI mã sản phẩm `99631cb` | push 47986194166 5/5 success; nâng cấp fixture 47986196138 success (EXE cũ `0c2813ac…`, `9d97b7ed…` bị thay, không dùng) |
-| Mốc đối chiếu 2.27.1 | artifact 16118119789, SHA-256 `9b03169fdfd3352d81509c2c6dad089b464898d33323d5304bf0da77b34eb51d` (nguồn a2dab30) — chỉ để so sánh, không chuyển PASS |
+| Cổng CI trên mã nguồn (không phải trên EXE này) | HAK quality push 47986194166 5/5 job (accept-windows 147207125646) |
+| **Cổng CI trên ĐÚNG EXE này (tải từ artifact, kiểm SHA, cài im lặng)** | nâng cấp từ production 2.27.1: run 48002529976 / job 147260870957 — xem mục 5; nhóm e2e native trên EXE đã cài: workflow `verify-pinned-exe.yml` — xem mục 5 |
+| Mốc đối chiếu 2.27.1 | production release v2.27.1 SHA-256 `069fd7bb5dd32b1b65d1c73598ceddb0da9ec5f6bd788c1064d93556db4a5c98`; artifact 16118119789 (`9b03169f…eb51d`, nguồn a2dab30) chỉ để so sánh |
+
+**Bằng chứng KHÔNG được chuyển sang EXE này:** run nâng cấp 47986196138 (cùng commit nhưng workflow tự dựng EXE khác, SHA `4151160a6a63419860fcbe39cc14bf9cbe050c1c1104efe8e13531a1725fc845`); các EXE ứng viên trước (`0c2813ac…`, `9d97b7ed…`) đã bị thay. Mỗi lần có EXE mới (kể cả bản 2.28.0 cuối) phải lặp lại các cổng trên đúng EXE đó.
 
 ## 2. Ma trận tiêu chí (mỗi dòng: yêu cầu → test → bằng chứng → trạng thái → KCS)
 | ID | Yêu cầu | Test / mã | Bằng chứng (SHA, CI) | Trạng thái | KCS |
@@ -72,7 +75,7 @@ Việc DUY NHẤT cần anh Khôi khi phiên sẵn sàng: cấp HAKA4/.haksetup 
 | Kiểm kê bản sao production | chỉ số đếm; SHA nguồn trước = sau | — | BLOCKED_ENV |
 
 ## 6. Quy trình Authenticode (chưa phê duyệt ký; không thực hiện)
-Người giữ chứng chỉ có thẩm quyền: (1) lấy EXE ứng viên `0c2813ac…5caa`, chạy `Verify-Release.ps1 -Phase pre` (phải khớp SHA, `NotSigned`); (2) ký bằng chứng chỉ thật, có timestamp RFC 3161; (3) chạy `Verify-Release.ps1 -Phase post -ExpectedPublisher <tên>`: trạng thái `Valid`, đơn vị ký, hạn chứng chỉ, có dấu thời gian; (4) ghi SHA-256 sau ký vào release manifest cùng SHA-256 trước ký; (5) chạy lại nhóm cài/nâng cấp/SmartScreen trên EXE ĐÃ KÝ (SmartScreen có thể vẫn cảnh báo cho tới khi tích lũy danh tiếng — ghi nhận thực tế); (6) rollback nếu bản ký không đạt: giữ EXE ứng viên chưa ký, không phát hành. Việc ký, chứng chỉ, phát hành thuộc chủ sở hữu/người có thẩm quyền.
+Người giữ chứng chỉ có thẩm quyền: (1) lấy đúng EXE ở bảng định danh mục 1 (hoặc EXE cuối đã chốt ở mục 8), chạy `Verify-Release.ps1 -Phase pre` (phải khớp SHA, `NotSigned`); (2) ký bằng chứng chỉ thật, có timestamp RFC 3161; (3) chạy `Verify-Release.ps1 -Phase post -ExpectedPublisher <tên>`: trạng thái `Valid`, đơn vị ký, hạn chứng chỉ, có dấu thời gian; (4) ghi SHA-256 sau ký vào release manifest cùng SHA-256 trước ký; (5) chạy lại nhóm cài/nâng cấp/SmartScreen trên EXE ĐÃ KÝ (SmartScreen có thể vẫn cảnh báo cho tới khi tích lũy danh tiếng — ghi nhận thực tế); (6) rollback nếu bản ký không đạt: giữ EXE ứng viên chưa ký, không phát hành. Việc ký, chứng chỉ, phát hành thuộc chủ sở hữu/người có thẩm quyền.
 
 ## 7. Biên bản nghiệm thu (để KCS có thẩm quyền xác nhận)
 Kết luận KCS: ☐ PASS ☐ PARTIAL ☐ FAIL — Họ tên/chức danh: ______ — Ngày: ______ — Chữ ký: ______ (agent để trống).
