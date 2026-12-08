@@ -136,6 +136,7 @@ async function phaseA() {
   const relog = (await ok('Đăng nhập lại: chỉ công ty có giấy phép', login('qa_admin'), 200)).json;
   assert.deepEqual(relog.companies, ['hak']);
   await ok('Đăng nhập thẳng vào dh chưa có giấy phép', login('qa_admin', 'dh'), 403);
+  await ok('Chưa có giấy phép: người xem cũng không vào được dh', login('qa_viewer', 'dh'), 403);
   admin = relog.session;
 
   // Giấy phép cho phép nhưng tài khoản không có quyền; ràng buộc công ty↔MST.
@@ -150,6 +151,21 @@ async function phaseA() {
   const soon = await grantFor(machine, { company: company('0401447477'), times: { issuedAt: t0 - 10, expiresAt: soonExpires } });
   await ok('Đăng ký giấy phép dh sắp hết hạn', reg(admin, soon, 'dh'), 200);
   const dhSession = await session('qa_admin', 'dh');
+  const viewerDh = await session('qa_viewer', 'dh'); // vai trò xem; phiên mở khi còn hạn
+  const denial = (perm) => ({
+    ops: [
+      {
+        op: 'append',
+        table: 'audit_log',
+        row: { at: 1, action: 'PERMISSION_DENIED', entity: 'auth', entity_id: 'lic-exp', after: 'perm=' + perm + '; role=view; seq=1' },
+      },
+    ],
+  });
+  const viewerRows = async (perm) =>
+    (
+      (await http('/db/query', { table: 'audit_log', where: { actor: 'qa_viewer', action: 'PERMISSION_DENIED' }, limit: 500 }, dhSession))
+        .json.rows || []
+    ).filter((r) => String(r.after || '').startsWith('perm=' + perm + ';'));
   await ok('Còn hạn: ghi được', http('/db/tx', putRecord('rec-dh2', 'dh'), dhSession), 200);
   await new Promise((r) => setTimeout(r, Math.max(0, soonExpires * 1000 - Date.now()) + 1500));
   await ok('Hết hạn: ghi bị chặn', http('/db/tx', putRecord('rec-dh3', 'dh'), dhSession), 403);
@@ -161,6 +177,22 @@ async function phaseA() {
     ).some((r) => r.id === 'rec-dh2')
   );
   assert.ok((await ids(dhSession)).includes('rec-dh2'), 'Hết hạn vẫn xem được dữ liệu');
+  // Hết hạn + nhật ký từ chối: thao tác nghiệp vụ vẫn bị từ chối; chỉ sự kiện từ chối tối thiểu của vai trò xem được ghi, không cấp thêm quyền.
+  const before = (await ids(dhSession)).length;
+  await ok('Hết hạn: người xem vẫn không ghi được nghiệp vụ', http('/db/tx', putRecord('rec-viewer-exp', 'dh'), viewerDh), 403);
+  await ok('Hết hạn: người xem báo từ chối → ghi sự kiện tối thiểu', http('/db/tx', denial('period.close'), viewerDh), 200);
+  const dRows = await viewerRows('period.close');
+  assert.equal(dRows.length, 1, 'đúng một dòng từ chối do HAKDocs dựng');
+  assert.equal(dRows[0].company_id, 'dh');
+  assert.equal(dRows[0].actor, 'qa_viewer');
+  assert.ok(Math.abs(Number(dRows[0].at) - Date.now()) < 120000, 'thời điểm do native đặt, không theo giá trị giao diện (at=1)');
+  await ok(
+    'Hết hạn: không thể trộn nghiệp vụ vào đường sự kiện tối thiểu',
+    http('/db/tx', { ops: [...denial('period.close').ops, ...putRecord('rec-mix', 'dh').ops] }, viewerDh),
+    403
+  );
+  assert.equal((await ids(dhSession)).length, before, 'không có bản ghi nghiệp vụ nào được thêm lúc hết hạn');
+  assert.ok(!(await ids(dhSession)).some((i) => /rec-viewer-exp|rec-mix/.test(i)));
   await ok('Hết hạn vẫn sao lưu được (quản trị chính)', http('/db/backup', { name: 'expired' }, await session('qa_install')), 200);
   const states = (await http('/db/native/license/status', undefined, admin)).json.entries;
   assert.equal(states.find((e) => e.companyId === 'dh').state, 'expired');

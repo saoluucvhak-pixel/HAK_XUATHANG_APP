@@ -1,0 +1,175 @@
+// Chuyển công ty A→B→C→A (và HAK→ĐH→HAK) QUA GIAO DIỆN trên HAKDocs.exe thật (kho native giả ba công ty, dữ liệu giả).
+// Đối chiếu từng bước: phiên (mã mới, mã cũ chết), công ty của phiên, bản nháp cục bộ, dữ liệu từng công ty, rò rỉ bộ nhớ trình duyệt.
+//   node tools/e2e-sqlite.cjs tools/e2e-native-ui-abca.cjs      (HAK_FIXTURE_COMPANIES3=1 khi tạo kho native)
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { chromium } = require('playwright');
+const fx = require('./native-fixture.cjs');
+
+const url = process.env.HAK_APP_URL || pathToFileURL(path.resolve(__dirname, '../app/index.html')).href;
+const base = process.env.HAK_DB_URL || 'http://127.0.0.1:' + Number(process.env.HAK_DB_PORT || 31879);
+const dbToken = process.env.HAK_DB_EXTERNAL_TOKEN;
+assert.ok(dbToken, 'Cần HAKDocs.exe thật (HAK_DB_EXTERNAL_TOKEN).');
+
+async function http(pathname, body, session) {
+  const headers = { 'X-HAK-Client': 'documents-v1', 'X-HAK-Token': dbToken, 'Content-Type': 'application/json' };
+  if (session) headers['X-HAK-Session'] = session;
+  const r = await fetch(base + pathname, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await r.text();
+  let json = null;
+  try {
+    json = JSON.parse(text);
+  } catch (e) {
+    /* không phải JSON */
+  }
+  return { status: r.status, json, text };
+}
+const step = (s) => console.log('ĐẠT: ' + s);
+const state = (page) =>
+  page.evaluate(() => ({ company: HAK.NativeSession.company, session: HAK.Storage.session, state: HAK.NativeSession.state }));
+const leaks = (page, needle) =>
+  page.evaluate((n) => {
+    const out = [];
+    for (const st of [localStorage, sessionStorage])
+      for (let i = 0; i < st.length; i++) {
+        const k = st.key(i);
+        if (String(st.getItem(k)).includes(n) || k.includes(n)) out.push(k);
+      }
+    return out;
+  }, needle);
+
+async function loginUi(page, username, company) {
+  await page.locator('#auPw').waitFor({ timeout: 60000 });
+  await page.fill('#auUser', username);
+  await page.fill('#auPw', fx.PASSWORD);
+  await page.locator('#authForm button[type=submit]').click();
+  await page.locator('#auCos button').first().waitFor({ timeout: 90000 });
+  await page.locator('#auCos button[data-co="' + company + '"]').click();
+  await page.locator('#btnLogout').waitFor({ timeout: 90000 });
+  await page.evaluate(() => HAK.Storage.whenReady());
+}
+async function switchUi(page, co) {
+  await page.locator('#btnCompany').click();
+  await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.locator('#auCos button[data-co="' + co + '"]').click()]);
+  await page.evaluate(() => HAK.Storage.whenReady());
+  await page.locator('#btnLogout').waitFor({ timeout: 90000 });
+}
+const ids = async (session) => (await http('/db/query', { table: 'archive_records', cols: ['id', 'company_id'] }, session)).json.rows;
+
+async function walk(page, install, seq, tag) {
+  const seen = []; // mọi mã phiên đã dùng, theo thứ tự
+  const mine = {}; // công ty → các id ghi trong lần ghé đầu
+  for (let i = 0; i < seq.length; i++) {
+    const co = seq[i];
+    if (i === 0) await loginUi(page, 'qa_admin', co);
+    else await switchUi(page, co);
+    const s = await state(page);
+    assert.equal(s.state, 'active');
+    assert.equal(s.company, co, 'phiên giao diện phải thuộc công ty ' + co);
+    assert.match(String(s.session), /^native\.[0-9a-f]{64}$/);
+    const who = (await http('/db/native/session', undefined, s.session)).json;
+    assert.equal(who.company, co, 'HAKDocs xác nhận công ty của phiên');
+    for (const old of seen) {
+      assert.notEqual(old, s.session, 'mỗi lần đổi công ty phải có mã phiên mới');
+      assert.equal((await http('/db/native/session', undefined, old)).status, 401, 'mã phiên cũ phải chết (' + tag + ' → ' + co + ')');
+      assert.deepEqual(await leaks(page, old), [], 'không còn mã phiên cũ trong bộ nhớ trình duyệt');
+    }
+    seen.push(s.session);
+
+    // Bản nháp cục bộ + bản ghi nghiệp vụ riêng của công ty này (ghi qua giao diện/HAK.Storage bằng phiên hiện hành).
+    const first = !mine[co];
+    if (first) {
+      const id = tag + '-rec-' + co + '-' + i;
+      const w = await page.evaluate(
+        async ([rid, c]) => {
+          HAK.Store.set('hak.e2e.draft.' + c, { note: 'nháp ' + c });
+          await HAK.Store.flush();
+          try {
+            await HAK.Storage.call('/db/tx', {
+              ops: [{ op: 'put', table: 'archive_records', row: { id: rid, company_id: c, meta: '{}' } }],
+            });
+            return 'ok';
+          } catch (e) {
+            return String(e.code || e.status || e.message);
+          }
+        },
+        [id, co]
+      );
+      assert.equal(w, 'ok', 'ghi bản ghi của ' + co + ' bằng phiên ' + co);
+      mine[co] = id;
+    }
+    // Phiên công ty này chỉ thấy dữ liệu của công ty này; bản nháp của chính nó còn nguyên khi quay lại.
+    const visible = await ids(s.session);
+    assert.ok(
+      visible.length > 0 && visible.every((r) => r.company_id === co),
+      'phiên ' + co + ' chỉ thấy dữ liệu công ty ' + co + ': ' + JSON.stringify(visible)
+    );
+    assert.ok(visible.some((r) => r.id === mine[co]));
+    const draft = await page.evaluate((c) => HAK.Store.get('hak.e2e.draft.' + c, null), co);
+    assert.deepEqual(draft, { note: 'nháp ' + co }, 'bản nháp ' + co + ' đúng nội dung');
+    // Giao diện không dùng dữ liệu công ty khác: bản ghi công ty khác không thể ghi bằng phiên này.
+    const other = seq.find((c) => c !== co);
+    const cross = await http(
+      '/db/tx',
+      { ops: [{ op: 'put', table: 'archive_records', row: { id: tag + '-cross-' + i, company_id: other, meta: '{}' } }] },
+      s.session
+    );
+    const afterCross = await ids(install);
+    assert.ok(
+      !afterCross.some((r) => r.id === tag + '-cross-' + i && r.company_id !== co),
+      'ghi chéo sang ' + other + ' không được tạo bản ghi (trạng thái ' + cross.status + ')'
+    );
+    step(tag + ' bước ' + (i + 1) + ': ' + co + ' — phiên mới, phiên cũ chết, dữ liệu/bản nháp đúng công ty');
+  }
+  return mine;
+}
+
+async function main() {
+  const browser = await chromium.launch(
+    process.env.HAK_CHROMIUM ? { executablePath: process.env.HAK_CHROMIUM, args: ['--no-sandbox'] } : {}
+  );
+  const errors = [];
+  try {
+    const install = (await http('/db/native/login', { username: 'qa_install', password: fx.PASSWORD })).json.session;
+    assert.ok(install, 'quản trị chính đăng nhập bằng API để đối chiếu');
+    const page = await (await browser.newContext()).newPage();
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('dialog', (d) => d.accept());
+    await page.goto(url);
+    await page.evaluate(() => HAK.Storage.whenReady());
+
+    // A→B→C→A (hak → dh → qn → hak)
+    const m1 = await walk(page, install, ['hak', 'dh', 'qn', 'hak'], 'abca');
+    // quay lại A: dữ liệu A còn đúng, không thêm bản ghi lạ; B và C không thấy dữ liệu của A
+    const total = await ids(install);
+    for (const co of ['hak', 'dh', 'qn']) {
+      const own = total.filter((r) => r.company_id === co && /^abca-rec-/.test(r.id));
+      assert.deepEqual(
+        own.map((r) => r.id),
+        [m1[co]],
+        'đúng một bản ghi của ' + co + ' từ lượt A→B→C→A'
+      );
+    }
+    await page.locator('#btnLogout').click();
+    await page.locator('#auPw').waitFor({ timeout: 60000 });
+    const last = (await page.evaluate(() => HAK.Storage.session)) || null;
+    assert.ok(!last || (await http('/db/native/session', undefined, last)).status === 401, 'sau đăng xuất phiên chết');
+    // HAK → ĐẠI HIỆP → HAK (lượt thứ hai, đăng nhập mới)
+    await walk(page, install, ['hak', 'dh', 'hak'], 'hdh');
+    await page.locator('#btnLogout').click();
+    await page.locator('#auPw').waitFor({ timeout: 60000 });
+    assert.deepEqual(errors, [], 'không có lỗi trang: ' + errors.join(' | '));
+    console.log('Chuyển công ty qua giao diện A→B→C→A và HAK→ĐH→HAK: đạt');
+  } finally {
+    await browser.close();
+  }
+}
+main().catch((e) => {
+  console.error(e);
+  process.exitCode = 1;
+});

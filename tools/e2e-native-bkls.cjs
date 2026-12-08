@@ -64,6 +64,47 @@ const docxText = async (f) =>
   (await (await JSZip.loadAsync(fs.readFileSync(f))).file('word/document.xml').async('string'))
     .replace(/<[^>]+>/g, ' ')
     .replace(/\s+/g, ' ');
+// Hình mã QR của mẫu hiện hành (đã duyệt bằng mắt, xem hồ sơ): xuất ra phải còn nguyên ảnh (cùng SHA-256), được tham chiếu trong tài liệu.
+const QR_SHA = '1156bdf29c0b39fe0718b5899b1e868a5af7ce2610419031d613e2b52e5fe3c4';
+async function docxQr(f) {
+  const z = await JSZip.loadAsync(fs.readFileSync(f));
+  const media = Object.keys(z.files).filter((n) => /^word\/media\//.test(n));
+  const shas = [];
+  for (const n of media)
+    shas.push(
+      require('node:crypto')
+        .createHash('sha256')
+        .update(await z.file(n).async('nodebuffer'))
+        .digest('hex')
+    );
+  const doc = await z.file('word/document.xml').async('string');
+  const rels = await z.file('word/_rels/document.xml.rels').async('string');
+  const embedded = [...doc.matchAll(/r:embed="([^"]+)"/g)].map((m) => m[1]);
+  const targets = embedded.map(
+    (id) =>
+      (rels.match(new RegExp('Id="' + id + '"[^>]*Target="([^"]+)"')) ||
+        rels.match(new RegExp('Target="([^"]+)"[^>]*Id="' + id + '"')) ||
+        [])[1]
+  );
+  return { media: media.length, hasQr: shas.includes(QR_SHA), referenced: targets.length > 0 && targets.every(Boolean) };
+}
+async function pdfImages(f) {
+  const doc = await pdfjs.getDocument({
+    data: new Uint8Array(fs.readFileSync(f)),
+    useSystemFonts: true,
+    isEvalSupported: false,
+    verbosity: 0,
+  }).promise;
+  const ops = pdfjs.OPS;
+  let n = 0;
+  for (let i = 1; i <= doc.numPages; i++) {
+    const list = await (await doc.getPage(i)).getOperatorList();
+    n += list.fnArray.filter(
+      (x) => x === ops.paintImageXObject || x === ops.paintInlineImageXObject || x === ops.paintImageMaskXObject
+    ).length;
+  }
+  return n;
+}
 let pdfjs = null;
 const pdfText = async (f) => {
   const doc = await pdfjs.getDocument({
@@ -202,6 +243,11 @@ async function main() {
     check(!B_PLATES.some((p) => a.includes(p)), 'hak: không có xe của công ty dh');
     check(/HOÀNG ANH KHÔI/i.test(a) && a.includes('0401447476'), 'hak: đúng tên và mã số thuế công ty bên xuất');
     check(/BKLS/.test(a), 'hak: có số BKLS');
+    const qr1 = await docxQr(files[0]);
+    check(
+      qr1.hasQr && qr1.referenced,
+      'hak: Word xuất ra còn hình mã QR của mẫu (cùng SHA-256) và được tham chiếu (' + qr1.media + ' ảnh)'
+    );
 
     step('2) Quản trị tải mẫu dùng mã điền lên, chọn mẫu đó, xuất lại và đối chiếu');
     const tpl1 = await tagsDocx('MAUMOT');
@@ -232,6 +278,8 @@ async function main() {
     check(pdfOk, 'PDF hak: 60,00 tấn và đủ 3 xe');
     check(!pdf.text.includes('51C-33333') && !B_PLATES.some((p) => pdf.text.includes(p)), 'PDF hak: không có phiếu 0 và không có xe dh');
     check(pdf.pages >= 1 && pdf.pages <= 3, 'PDF hak: số trang hợp lý (' + pdf.pages + ')');
+    const pdfImgs = await pdfImages(pf);
+    check(pdfImgs >= 1, 'PDF hak: có hình (mã QR) trong bản in (' + pdfImgs + ' ảnh)');
 
     // ---------- Công ty dh (nhập liệu chỉ có quyền xem/chọn mẫu) ----------
     step('4) Người nhập liệu công ty dh: thấy mẫu dùng chung, KHÔNG quản lý được mẫu');
