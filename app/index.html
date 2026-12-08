@@ -3,8 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <!-- M5: chính sách nội dung. Chỉ mã của app (kèm một khối script nội tuyến), kết nối tới HAKDocs cục bộ, Google Apps Script (đồng bộ) và GitHub (kiểm tra bản mới); không plugin, không đổi <base>. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self' blob: data:; script-src 'self' 'unsafe-inline' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: data: http://127.0.0.1:31879 https://script.google.com https://script.googleusercontent.com https://api.github.com https://github.com; worker-src 'self' blob:; frame-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'self'">
+  <!-- M5: chính sách nội dung. Chỉ mã của app, kết nối tới HAKDocs cục bộ, Google Apps Script (đồng bộ) và GitHub (kiểm tra bản mới); không plugin, không đổi <base>. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' blob: data:; script-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: data: http://127.0.0.1:31879 https://script.google.com https://script.googleusercontent.com https://api.github.com https://github.com; worker-src 'self' blob:; frame-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'self'">
+  <script src="js/theme-preload.js"></script>
   <title>HAK · QUẢN LÝ XUẤT HÀNG</title>
   <!-- Thư viện chạy offline (thư mục libs/) -->
   <link rel="stylesheet" href="libs/bootstrap.min.css">
@@ -15,18 +16,6 @@
   <link rel="stylesheet" href="css/hak-enterprise-theme.css">
   <link rel="stylesheet" href="css/hak-smart-filter.css">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230e7c86'/%3E%3Ctext x='32' y='42' font-size='28' font-weight='800' text-anchor='middle' fill='white' font-family='Arial'%3EHAK%3C/text%3E%3C/svg%3E">
-  <script>
-    /* Áp dụng giao diện sáng/tối ngay khi tải để tránh nháy màn hình */
-    (function () {
-      try {
-        var design = JSON.parse(localStorage.getItem('hak.design.theme') || '"luxe"');
-        document.documentElement.setAttribute('data-hak-theme', ['luxe','classic','neutral','champagne'].includes(design) ? design : 'luxe');
-        var t = JSON.parse(localStorage.getItem('hak.theme') || 'null');
-        if (!t) t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-        document.documentElement.setAttribute('data-bs-theme', t);
-      } catch (e) { /* mặc định sáng */ }
-    })();
-  </script>
 </head>
 <body class="hak-ui">
 

@@ -21,7 +21,7 @@ test('có CSP và chặn các nguồn nguy hiểm', () => {
   assert.ok(!/unsafe-eval/.test(csp), 'không được cho eval');
   assert.deepEqual(dir('object-src'), ["'none'"]);
   assert.deepEqual(dir('base-uri'), ["'none'"]);
-  assert.ok(!dir('script-src').some((x) => /^https?:/.test(x) || x === '*'), 'script chỉ từ app/blob, không từ xa');
+  assert.deepEqual(dir('script-src'), ["'self'", 'blob:']);
   assert.ok(!dir('default-src').includes('*'));
 });
 test('connect-src chỉ có HAKDocs cục bộ và các dịch vụ app thật sự dùng', () => {
@@ -39,4 +39,11 @@ test('connect-src chỉ có HAKDocs cục bộ và các dịch vụ app thật s
 });
 test('mọi script ngoài của trang nằm trong app (không CDN)', () => {
   for (const m of html.matchAll(/<script[^>]+src="([^"]+)"/g)) assert.ok(!/^(https?:)?\/\//.test(m[1]), 'script từ xa: ' + m[1]);
+});
+test('trang khởi động không dùng script hoặc trình xử lý sự kiện nội tuyến', () => {
+  for (const [, attributes, body] of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+    assert.match(attributes, /\bsrc="[^"]+"/);
+    assert.equal(body.trim(), '');
+  }
+  assert.doesNotMatch(html, /<[a-z][^>]*\son[a-z]+\s*=/i);
 });
