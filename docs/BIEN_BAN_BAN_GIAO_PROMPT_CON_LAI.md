@@ -15,7 +15,7 @@ Ràng buộc giữ nguyên: Group Master V3.3, License Master V1.1, Development 
 | Kịch bản Authenticode (không ký) | `tools/win11-kit/Verify-Release.ps1`, `Collect-SanitizedLogs.ps1` |
 
 ## B. Đang dở lúc dừng (kiểm tra trước tiên)
-1. Workflow mới `verify-pinned-exe.yml` (tải artifact 16135221491, kiểm SHA/commit, cài im lặng, chạy nhóm e2e native + chuyển công ty A→B→C + KCS đối kháng + giấy phép trên **HAKDocs.exe đã cài**). Lượt đầu 48002625677 lỗi do tên thư mục dữ liệu giả sai quy ước (`hak-native-fx-`), đã sửa ở `6c16c38`; lượt chạy lại **48002990083 đang `in_progress`**. Việc: đọc kết quả; nếu đỏ, đọc log từng bước, sửa nguyên nhân thật (không nới/bỏ test); khi xanh ghi run/job vào `GOI_BAN_GIAO_KCS_V2.28.0.md` mục 5.
+1. (ĐÃ XANH) Workflow mới `verify-pinned-exe.yml` (tải artifact 16135221491, kiểm SHA/commit, cài im lặng, chạy nhóm e2e native + chuyển công ty A→B→C + KCS đối kháng + giấy phép trên **HAKDocs.exe đã cài**). Lượt đầu 48002625677 lỗi do tên thư mục dữ liệu giả sai quy ước (`hak-native-fx-`), đã sửa ở `6c16c38`; lượt chạy lại **48002990083 / job 147262362781: SUCCESS** (nhóm e2e native, chuyển công ty A→B→C, KCS đối kháng, giấy phép — trên HAKDocs.exe đã cài từ đúng EXE ghim). Việc còn lại: ghi run/job này vào `GOI_BAN_GIAO_KCS_V2.28.0.md` mục 5.
 2. CI HAK quality cho `6c16c38`/HEAD: push 48002989977, 48002987356, pull_request 48002998324 đang chạy. Các lượt cũ trùng đã bị hủy có chủ ý (chỉ đổi tài liệu/workflow).
 3. Mục 5, 8, 9 của `GOI_BAN_GIAO_KCS_V2.28.0.md` chưa viết (xem mục C).
 
