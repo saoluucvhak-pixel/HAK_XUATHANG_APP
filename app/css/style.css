@@ -192,6 +192,8 @@ code.ph { color: var(--brand); word-break: break-word; }
   #printRoot .print-doc + .print-doc { break-before: page; }
   #printRoot section.docx { width: auto !important; min-height: 0 !important; padding: 0 !important; margin: 0 !important; box-shadow: none !important; background: #fff !important; break-after: page; }
   #printRoot section.docx:last-of-type { break-after: auto; }
+  #printRoot [data-print-template="DieuChuyen"] section.docx:first-of-type > article,
+  #printRoot [data-print-template="GuiKhoThang"] section.docx:first-of-type > article { zoom: .91; }
   #printRoot section.docx > header, #printRoot section.docx > footer { display: none !important; }
   #printRoot thead { display: table-header-group; }
   #printRoot tr { break-inside: avoid; }

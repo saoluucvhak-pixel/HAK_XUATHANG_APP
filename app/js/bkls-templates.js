@@ -334,7 +334,12 @@
       else if (s.startsWith('Hồ sơ kèm theo')) value = '6. Hồ sơ kèm theo (nếu có): Hợp đồng số ' + (ctx.g.contractNo || '……………………') + '.';
       if (value) replaceParagraph(p, (text(p).trim().startsWith('-') ? '- ' : '') + value);
     }
-    zip.file('word/document.xml', new XMLSerializer().serializeToString(doc));
+    let xml = new XMLSerializer().serializeToString(doc);
+    if (rec.id === 'form01') {
+      const number = v.soBklsLine.replace(/^Số\(1\):\s*/, '');
+      xml = await HAK.Bkls.writeSingleQr(zip, xml, number, ctx, 'rIdHAKQR');
+    }
+    zip.file('word/document.xml', xml);
     return zip.generateAsync({ type: 'uint8array' });
   }
   async function generate(rec, ctx, lot, want, base, onProgress) {

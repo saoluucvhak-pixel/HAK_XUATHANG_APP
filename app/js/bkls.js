@@ -418,6 +418,17 @@
       zip.file('[Content_Types].xml', ct.replace(/(<Types\b[^>]*>)/, '$1<Default Extension="png" ContentType="image/png"/>'));
   }
 
+  async function writeSingleQr(zip, xml, soBkls, ctx, oldId = null) {
+    oldId = oldId || (await qrRelIdOf(zip));
+    if (!oldId) throw new Error('Không tìm thấy vị trí mã QR trong mẫu BKLS đi kèm.');
+    const id = 'rIdHAKQR0';
+    const output = qrRewireXml(xml, oldId, id);
+    if (output === xml) throw new Error('Không gắn được mã QR vào mẫu BKLS.');
+    if (!HAK.Qr) await loadScript('js/qr.js');
+    await qrWriteParts(zip, oldId, new Map([[id, qrPng(soBkls, ctx)]]));
+    return output;
+  }
+
   /* ================= đọc dòng tĩnh của file mẫu ================= */
   async function readSnapshot(templateBuf) {
     const zip = await JSZip.loadAsync(templateBuf);
@@ -690,11 +701,7 @@
     let s = new XMLSerializer().serializeToString(xmlDoc);
     const d = splitDoc(s);
     s = d.header + compactBody(d.body) + END_P + d.sectPr + d.footer; // vừa 1 trang (xem compactBody)
-    const qrOld = await qrRelIdOf(zip);
-    if (qrOld) {
-      s = qrRewireXml(s, qrOld, 'rIdHAKQR0');
-      await qrWriteParts(zip, qrOld, new Map([['rIdHAKQR0', qrPng(lot.soBkls, ctx)]]));
-    }
+    s = await writeSingleQr(zip, s, lot.soBkls, ctx);
     if (!s.startsWith('<?xml')) s = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n' + s;
     zip.file('word/document.xml', s);
     return zip.generateAsync({ type: 'blob', mimeType: DOCX_MIME, compression: 'DEFLATE', compressionOptions: { level: 6 } });
@@ -822,23 +829,9 @@
         throw new Error('Đoạn văn "' + k + '" xuất hiện ' + c + ' lần trong file mẫu (cần đúng 1 lần) — không thể ghép an toàn.');
     }
 
-    // Sang trang: gắn "pageBreakBefore" vào đoạn đầu của mỗi xe từ xe thứ 2 (không chèn thêm đoạn ngắt riêng → không phát sinh
-    // dòng trống đầu trang). Đoạn đầu mẫu mà là đoạn được thay chữ / không phải đoạn văn → dùng đoạn ngắt tí hon dự phòng.
-    const first = topBlocks(recordXml)[0],
-      firstXml = first ? recordXml.slice(first.s, first.e) : '';
-    const canPbb = /^<w:p\b/.test(firstXml) && !/\/>$/.test(firstXml) && !allKeys.some((k) => spliceMap[k].originalXml === firstXml);
-    let recordNext = recordXml,
-      sep = '';
-    if (canPbb) {
-      let p2 = firstXml;
-      if (/<w:pPr>/.test(p2)) {
-        const pp = p2.match(/<w:pPr>(?:\s*<w:(?:pStyle|keepNext|keepLines)\b[^>]*\/>)*/)[0]; // đúng thứ tự phần tử trong pPr
-        p2 = p2.replace(pp, pp + '<w:pageBreakBefore/>');
-      } else p2 = p2.replace(/^<w:p\b[^>]*>/, (o) => o + '<w:pPr><w:pageBreakBefore/></w:pPr>');
-      recordNext = recordXml.slice(0, first.s) + p2 + recordXml.slice(first.e);
-    } else
-      sep =
-        '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/></w:rPr></w:pPr><w:r><w:rPr><w:sz w:val="2"/></w:rPr><w:br w:type="page"/></w:r></w:p>';
+    // Dùng ngắt trang Word tường minh để bản Word và trình xem trước PDF chia cùng một xe trên mỗi trang.
+    const separator =
+      '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/></w:rPr></w:pPr><w:r><w:rPr><w:sz w:val="2"/></w:rPr><w:br w:type="page"/></w:r></w:p>';
 
     // Đánh số mục (1. Thông tin chủ lâm sản … 5. Hồ sơ kèm theo) BẮT ĐẦU LẠI TỪ 1 cho từng xe: mỗi xe dùng một danh sách
     // đánh số riêng (w:num mới cùng abstractNum, startOverride = 1) — trước đây xe thứ 2 ra "6. … 10.".
@@ -866,7 +859,7 @@
       total = b - a;
     for (let i = a; i < b; i++) {
       const values = tripValues(ctx, lot, lot.trips[i], soRiengOf(lot, i));
-      let rec = i === a ? recordXml : recordNext;
+      let rec = recordXml;
       for (const k of allKeys) {
         if (values[k] == null) continue;
         const sp = spliceMap[k];
@@ -886,7 +879,7 @@
         });
         rec = rec.replace(/<w:numId w:val="(\d+)"\/>/g, (m, id) => (map[id] ? '<w:numId w:val="' + map[id] + '"/>' : m));
       }
-      if (i > a && sep) parts.push(sep);
+      if (i > a) parts.push(separator);
       parts.push(rec);
       if (onProgress && ((i - a) % 200 === 0 || i === b - 1)) onProgress(i - a + 1, total);
       if ((i - a) % 10 === 0) await tick();
@@ -1217,6 +1210,7 @@
     docxTotal,
     docxPerVehicle,
     qrPayload,
+    writeSingleQr,
     buildPdf,
     /** Số BKLS riêng của xe thứ i (0-based) trong bộ số `soBkls` — đúng số in trên bản từng xe (báo cáo Xuất hàng dùng lại). */
     tripNo: (soBkls, i) => soRiengOf({ soBkls }, i),

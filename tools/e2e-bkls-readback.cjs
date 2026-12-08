@@ -46,7 +46,7 @@ const pdfText = async (f) => {
   }).promise;
   let t = '';
   for (let i = 1; i <= doc.numPages; i++) t += (await (await doc.getPage(i)).getTextContent()).items.map((x) => x.str).join(' ') + '\n';
-  return t.replace(/\s+/g, ' ');
+  return pages;
 };
 (async () => {
   pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
@@ -175,10 +175,26 @@ const pdfText = async (f) => {
   if (printed) {
     const pf = path.join(tmp, 'bkls.pdf');
     await p.pdf({ path: pf, printBackground: true, preferCSSPageSize: true });
-    const txt = await pdfText(pf);
+    const txt = (await pdfText(pf)).join(' ');
     check(/60,00/.test(txt) && /001\/2026\/BKLS/.test(txt), 'PDF BKLS: 60,00 tấn, đúng số BKLS');
     check(!bad.some((x) => txt.includes(x)), 'PDF BKLS: không có xe của phiếu KL = 0');
   } else console.log('  (bỏ qua) PDF: không mở được bản in trong môi trường này — CHƯA XÁC MINH');
+  console.log('4) PDF từng xe: đúng một BKLS và một xe trên mỗi trang');
+  await makeBkls('trip', 'pdf');
+  check((await p.evaluate(() => window.__printed)) > 0, 'Mở được bản in BKLS từng xe');
+  const tripsPdf = path.join(tmp, 'bkls-trips.pdf');
+  await p.pdf({ path: tripsPdf, printBackground: true, preferCSSPageSize: true });
+  const trips = await pdfText(tripsPdf);
+  const vehicles = ['43C-11111', '43C-22222', '51C-44444'];
+  check(trips.length === vehicles.length, 'BKLS từng xe có đúng 3 trang');
+  if (trips.length === vehicles.length)
+    trips.forEach((text, i) => {
+      const serial = '-000' + (i + 1);
+      check(
+        text.includes(vehicles[i]) && text.includes(serial) && vehicles.every((plate, j) => j === i || !text.includes(plate)),
+        'Trang ' + (i + 1) + ' có đúng xe và đúng số BKLS'
+      );
+    });
   check(errs.length === 0, 'không có lỗi script' + (errs.length ? ': ' + errs.slice(0, 2).join(' | ') : ''));
   await browser.close();
   if (failures.length) {
