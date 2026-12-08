@@ -76,21 +76,17 @@ jobs:
         run: |
           $dir = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString())
           New-Item -ItemType Directory -Path $dir | Out-Null
-          Copy-Item app/native/HAKDocs.exe $dir
+          Copy-Item app/native/HAKDocs.exe, app/native/BouncyCastle.Cryptography.dll $dir
           New-Item -ItemType Directory -Path (Join-Path $dir 'hakdocs-token.js') | Out-Null
           $env:HAK_DATA_DIR = Join-Path $dir 'data'
           $p = Start-Process -FilePath (Join-Path $dir 'HAKDocs.exe') -ArgumentList '--serve' -PassThru -WindowStyle Hidden
           try {
-            $up = $false
-            for ($i = 0; $i -lt 20 -and -not $up; $i++) {
-              Start-Sleep -Milliseconds 500
-              try { $up = (Invoke-WebRequest http://127.0.0.1:31879/status -TimeoutSec 2).StatusCode -eq 200 } catch { }
-            }
-            if (-not $up) { throw 'HAKDocs status endpoint did not start' }
-            $headers = @{ 'X-HAK-Client' = 'documents-v1'; 'X-HAK-Token' = ('0' * 32) }
-            $r = Invoke-WebRequest http://127.0.0.1:31879/db/status -Headers $headers -SkipHttpErrorCheck
-            if ($r.StatusCode -ne 403) { throw "Expected protected status to return 403, got $($r.StatusCode)" }
-          } finally { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+            if (-not $p.WaitForExit(15000) -or $p.ExitCode -eq 0) { throw 'HAKDocs phải dừng nếu không ghi được token khởi động' }
+            $listening = $false
+            try { Invoke-WebRequest http://127.0.0.1:31879/status -TimeoutSec 2 | Out-Null; $listening = $true } catch {}
+            if ($listening) { throw 'Không được mở cổng khi không ghi được token' }
+            Write-Host 'PASS HAKDocs dừng an toàn khi không ghi được token'
+          } finally { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; Remove-Item $dir -Recurse -Force }
       - name: Run native self-tests on the production helper
         shell: pwsh
         run: ./installer/native/test.ps1

@@ -116,7 +116,7 @@ async function before(browser) {
     },
     [ids, companyId]
   );
-  const state = { companyId, ids, tax: lic[0], counts: await counts() };
+  const state = { companyId, ids, tax: lic[0], counts: await counts(await page.evaluate(() => HAK.Storage.session)) };
   fs.writeFileSync(path.join(evidenceDir, 'before.json'), JSON.stringify(state, null, 1));
   step('Tài khoản thử, công ty ' + companyId + ', ' + ids.length + ' bản ghi thử; số bản ghi ghi vào before.json');
   await context.close();
@@ -182,7 +182,7 @@ async function after(browser) {
   assert.equal(reg.status, 200, 'Đăng ký giấy phép thật ở native: ' + JSON.stringify(reg.json && reg.json.error));
   assert.equal(reg.json.tax, prior.tax);
   assert.equal(reg.json.installationId, bundle.machine);
-  step('Native xác minh giấy phép HAK thật bằng khóa công khai production và ghi vào sổ DPAPI (MST ' + reg.json.tax + ')');
+  step('Native xác minh giấy phép bằng khóa công khai production và ghi vào sổ DPAPI');
   const bad = await http(
     '/db/native/license/register',
     {

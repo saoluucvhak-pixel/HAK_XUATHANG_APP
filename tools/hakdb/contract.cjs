@@ -214,7 +214,9 @@ async function run(base, token, log) {
       eq((await q({ table: 'kv', where: { key: 'k1' } }, admin)).body.rows.length, 1, 'quay lui không xóa dữ liệu');
       eq((await call('POST', '/db/reset', {}, admin)).status, 200);
       const after = Object.fromEntries(
-        await Promise.all(Object.keys(counts).map(async (table) => [table, (await q({ table, count: true, limit: 0 }, admin)).body.total]))
+        await Promise.all(
+          ['kv', 'issued', 'contracts'].map(async (table) => [table, (await q({ table, count: true, limit: 0 }, admin)).body.total])
+        )
       );
       eq([after.kv, after.issued, after.contracts], [0, 0, 0], 'reset xóa dữ liệu nghiệp vụ');
     }
