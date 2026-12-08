@@ -209,7 +209,7 @@ jobs:
           if ($exists) { Write-Host "Release v$env:VERSION đã có — KHÔNG ghi đè. Muốn phát hành bản mới: nâng số phiên bản (version.js + installer/setup.nsi)." }
           $global:LASTEXITCODE = 0
       - name: Wait for quality acceptance of this commit
-        if: (github.event_name != 'workflow_dispatch' || inputs.publish == true) && steps.rel.outputs.EXISTS != 'true' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        if: steps.rel.outputs.EXISTS != 'true' && (github.event_name != 'workflow_dispatch' || inputs.publish == true) && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -228,7 +228,7 @@ jobs:
             Start-Sleep -Seconds 20
           } while ($true)
       - name: Publish release
-        if: (github.event_name != 'workflow_dispatch' || inputs.publish == true) && steps.rel.outputs.EXISTS != 'true' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        if: steps.rel.outputs.EXISTS != 'true' && (github.event_name != 'workflow_dispatch' || inputs.publish == true) && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ env.VERSION }}

@@ -32,6 +32,12 @@ test('workflow bộ cài không ghi đè Release đã đăng cùng số phiên b
   assert.match(y, /gh release view "v\$env:VERSION"/, 'phải kiểm tra Release đã tồn tại');
   const publish = y.slice(y.indexOf('- name: Publish release'));
   assert.match(publish, /if: steps\.rel\.outputs\.EXISTS != 'true'/, 'bước đăng Release chỉ chạy khi chưa có Release cùng phiên bản');
+  assert.match(y, /publish:[\s\S]+?default: false\s+type: boolean/, 'bản dựng thủ công mặc định là QA');
+  assert.match(
+    publish,
+    /github\.event_name != 'workflow_dispatch' \|\| inputs\.publish == true/,
+    'publish=false phải chặn bước đăng Release'
+  );
 });
 
 test('bộ cài chỉ dừng HAKDocs của thư mục cài (không dừng theo tên tiến trình làm ảnh hưởng bản cài / portable khác)', () => {
