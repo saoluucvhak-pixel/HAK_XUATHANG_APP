@@ -308,13 +308,17 @@
       const r = await fetch('http://127.0.0.1:31879/' + path, {
         method: data ? 'POST' : 'GET',
         headers: data
-          ? { 'Content-Type': 'application/json', 'X-HAK-Client': 'documents-v1', 'X-HAK-Token': window.HAK_DOCS_TOKEN || '' }
+          ? window.HAK?.Storage?.nativeHeaders?.(true) || {
+              'Content-Type': 'application/json',
+              'X-HAK-Client': 'documents-v1',
+              'X-HAK-Token': window.HAK_DOCS_TOKEN || '',
+            }
           : {},
         body: data ? JSON.stringify(data) : undefined,
         signal: ctl.signal,
       });
       const j = await r.json();
-      if (!r.ok) throw Error(j.error || 'OCR không thành công');
+      if (!r.ok) throw Error(j.error?.message || j.error || 'OCR không thành công');
       return j;
     } finally {
       clearTimeout(t);

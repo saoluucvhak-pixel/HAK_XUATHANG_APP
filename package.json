@@ -55,7 +55,8 @@
     "snapshot:customs": "node tools/customs-snapshot.cjs",
     "audit:data": "node tools/data-audit.cjs",
     "accept": "node tools/accept.cjs",
-    "accept:release": "node tools/accept.cjs --release"
+    "accept:release": "node tools/accept.cjs --release",
+    "e2e:issuer": "node tools/e2e-issuer.cjs"
   },
   "devDependencies": {
     "acorn": "^8.15.0",

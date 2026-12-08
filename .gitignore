@@ -9,3 +9,6 @@ qa-fixture.js
 _evidence*/
 
 .claude-flow/
+
+/app/native/HAKDocs.exe
+/app/native/BouncyCastle.Cryptography.dll

@@ -191,6 +191,6 @@ test('các nơi gọi HAKDocs đều gửi mã bảo vệ X-HAK-Token (HAKDocs t
     html.indexOf('native/hakdocs-token.js') >= 0 && html.indexOf('native/hakdocs-token.js') < html.indexOf('js/version.js'),
     'index.html phải nạp mã bảo vệ trước các script app'
   );
-  const cs = fs.readFileSync(require('node:path').join(__dirname, '../installer/native/HAKDocs.cs'), 'utf8');
+  const cs = fs.readFileSync(require('node:path').join(__dirname, '../installer/native/HAKDocs.Http.cs'), 'utf8');
   assert.ok(/Allow-Headers: Content-Type, X-HAK-Client, X-HAK-Token/.test(cs) && /TokenOk\(headers\["X-HAK-Token"\]\)/.test(cs));
 });

@@ -54,11 +54,15 @@
       writes.delete(p);
     }
   }
+  function nativeHeaders(json, noSession) {
+    const headers = { 'X-HAK-Client': 'documents-v1', 'X-HAK-Token': token() };
+    if (json) headers['Content-Type'] = 'application/json';
+    if (S.session && !noSession) headers['X-HAK-Session'] = S.session;
+    return headers;
+  }
   async function callInner(path, body, opt) {
     opt = opt || {};
-    const headers = { 'X-HAK-Client': 'documents-v1', 'X-HAK-Token': token() };
-    if (body !== undefined) headers['Content-Type'] = 'application/json';
-    if (S.session && !opt.noSession) headers['X-HAK-Session'] = S.session;
+    const headers = nativeHeaders(body !== undefined, opt.noSession);
     let r;
     const ctl = typeof AbortController === 'function' ? new AbortController() : null,
       timer = ctl ? setTimeout(() => ctl.abort(), opt.timeout || 120000) : null;
@@ -237,6 +241,11 @@
             S.bootstrapOnly = false;
             S.nativeBoot = true;
             resumed = true;
+            try {
+              S.status = await call('/db/status', undefined, { timeout: 4000 });
+            } catch (e) {
+              // Metadata bổ sung không cần để đọc cơ sở dữ liệu.
+            }
           }
         } catch (e) {
           S.session = null;
@@ -264,6 +273,7 @@
   }
 
   S.call = call;
+  S.nativeHeaders = nativeHeaders;
   S.pendingWrites = () => writes.size;
   // chẩn đoán: số lỗi truyền đã thử lại / đã bỏ cuộc; giữ qua lần nạp lại trong cùng cửa sổ (sessionStorage), không chứa dữ liệu
   S.netFaults = (() => {

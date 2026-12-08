@@ -47,9 +47,8 @@ async function http(pathname, body, session) {
   return { status: r.status, json };
 }
 const step = (text) => console.log('ĐẠT: ' + text);
-async function counts() {
-  // /db/status không cần phiên: bằng chứng số bản ghi từng bảng.
-  const r = await http('/db/status');
+async function counts(session) {
+  const r = await http('/db/status', undefined, session);
   assert.equal(r.status, 200);
   return r.json.counts;
 }
@@ -155,7 +154,7 @@ async function after(browser) {
   assert.equal(await page.evaluate(() => (HAK.Store.get('hak.e2e.upgrade', null) || {}).marker), 'truoc-nang-cap');
   const licAfter = await page.evaluate(() => Object.keys((HAK.Store.get('hak.license.v1', {}) || {}).licenses || {}));
   assert.deepEqual(licAfter, [prior.tax], 'Giấy phép còn nguyên sau nâng cấp');
-  const nowCounts = await counts();
+  const nowCounts = await counts(info.session);
   for (const [table, n] of Object.entries(prior.counts)) assert.ok(nowCounts[table] >= n, 'Số bản ghi bảng ' + table + ' không giảm');
   step('Dữ liệu, giấy phép và số bản ghi từng bảng còn nguyên sau nâng cấp');
 
@@ -240,7 +239,11 @@ async function after(browser) {
   assert.deepEqual(errors, []);
   fs.writeFileSync(
     path.join(evidenceDir, 'after.json'),
-    JSON.stringify({ companyId: prior.companyId, tax: prior.tax, ids: rows2, counts: await counts() }, null, 1)
+    JSON.stringify(
+      { companyId: prior.companyId, tax: prior.tax, ids: rows2, counts: await counts(await page.evaluate(() => HAK.Storage.session)) },
+      null,
+      1
+    )
   );
 }
 

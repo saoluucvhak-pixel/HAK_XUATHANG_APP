@@ -1,16 +1,16 @@
 {
   "schemaVersion": 1,
-  "standardVersion": "3.3",
+  "standardVersion": "4.0",
   "status": "PARTIAL",
   "repository": {
-    "url": "https://github.com/saoluucvhak-pixel/hak_xuathang_app",
+    "url": "https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP",
     "baseBranch": "main",
-    "baseSha": "98edcdb12ca1746ff1cb80660e93bec54a1598f9",
-    "workBranch": "hak/v2.28.0-integration-candidate",
-    "headSha": "Xem SHA nhánh candidate và bằng chứng tại HAK_PROGRESS.md",
-    "pullRequest": "#91–#93 là chuỗi nguồn; nhánh candidate chưa mở PR thay Staff/KCS",
+    "baseSha": "5c8a569a336bc2875d8b43e24020dc40e2334e23",
+    "workBranch": "codex/v4-native-hardening",
+    "headSha": "Xem commit dựng trong installer/qa-artifact-pin.json và HAK_ACCEPTANCE.md",
+    "pullRequest": "Nhánh rà soát tiếp nối PR #96",
     "sourceVersion": "2.27.1",
-    "targetVersion": null
+    "targetVersion": "2.28.0"
   },
   "permissions": {
     "commit": true,
@@ -27,21 +27,20 @@
     "productId": "com.hakgroup.xuathang",
     "appId": "hak-xuathang-app (theo Phụ lục B; chưa có userData Electron - app hybrid HTML + HAKDocs.exe)",
     "userData": "%LOCALAPPDATA%\\HAK_XUATHANG\\data (hak.db, backups\\); cài tại %LOCALAPPDATA%\\HAK\\QuanLyXuatHang; bản HTML/portable: IndexedDB+localStorage của trình duyệt",
-    "databaseIdStrategy": "SQLite có databaseId bền; xác minh binding MST và owner ở endpoint native còn mở"
+    "databaseIdStrategy": "SQLite giữ databaseId bền, đối chiếu databaseId và owner/MST qua Backup Manifest V2 khi phục hồi."
   },
   "runtime": {
-    "stack": "Hybrid: HTML/JS offline (Chrome/Edge) + HAKDocs.exe (C#/.NET Framework, localhost, winsqlite3.dll) + NSIS (installer/setup.nsi) + HAKSetup.cs",
+    "stack": "HTML/JS offline + HAKDocs (.NET Framework, Windows OCR, winsqlite3) + NSIS",
     "versions": {
-      "node(CI/test)": "18/20/22",
-      "appVersion": "2.27.1"
+      "node(CI/test)": "20/22/24",
+      "appVersion": "2.28.0"
     },
     "platforms": [
       "windows-x64 (bản cài)",
       "linux (chỉ test CI)"
     ],
     "nativeHelpers": [
-      "app/native/HAKDocs.exe (installer/native/HAKDocs.cs, HakDb.cs, InstallLogin.cs, InstallAdminAuth.cs)",
-      "installer/windows/HAKSetup.cs"
+      "HAKDocs.exe dựng từ installer/native/HAKDocs*.cs, HakDb.cs, InstallLogin.cs, InstallAdminAuth.cs và NativeLicense.cs"
     ]
   },
   "storage": {
@@ -53,8 +52,8 @@
     "schemaVersions": [
       "installer/native/db/schema.v1.sql"
     ],
-    "registry": null,
-    "accountStore": "'hak.auth.v1' (kv) có single/account và vai trò admin/entry/view. Native credential store và xác thực SID chưa nối vào toàn bộ endpoint sản xuất.",
+    "registry": "native-licenses.bin được bảo vệ bằng DPAPI",
+    "accountStore": "Kho xác thực native được bảo vệ bằng DPAPI. hak.auth.v1 lưu trạng thái tương thích và chế độ một người/tài khoản.",
     "audit": "bảng audit_log SQLite (append-only) / app/js/audit.js",
     "backup": [
       "app/js/backup.js",
@@ -69,10 +68,10 @@
       "IndexedDB hak-app, hak-archive"
     ],
     "integrationTokenStores": [
-      "Google Sheet link/secret trong cấu hình (gsync.js) - chưa tách theo công ty"
+      "hak.gsync.v2 theo công ty. Khi dùng tài khoản native, chỉ quản trị bản cài truy xuất cấu hình tích hợp."
     ],
-    "canonicalPathPolicy": null,
-    "lockPolicy": "HAKDocs một thể hiện; chưa có khóa liên tiến trình theo hồ sơ"
+    "canonicalPathPolicy": "Paths SQLite, backup, restore và lưu chứng từ được kiểm tra tại lớp native.",
+    "lockPolicy": "HAKDocs giữ mutex cục bộ; SQLite giữ giao dịch và khóa lạc quan."
   },
   "license": {
     "protocol": "HAK4/HAKA4/.haksetup (haksetup-ed25519-v4) - app/js/auth-license.js; giữ nguyên",
@@ -116,9 +115,9 @@
     "supportedSources": [
       "v2.x IndexedDB→SQLite (migrate.js, e2e-migrate)"
     ],
-    "previousProductionInstaller": null,
-    "journal": "Giấy phép: journal trong hak.license.v1 (license.js commitGrant/recoverJournal), phục hồi khi khởi động; chưa có journal cho registry/DB (B1)",
-    "rollback": "Khôi phục ảnh chụp danh sách công ty + bản sao cũ; giữ giấy phép cũ và yêu cầu chờ"
+    "previousProductionInstaller": "Bộ cài GitHub v2.27.1, kiểm SHA-256 trước khi thử",
+    "journal": "Giấy phép và phục hồi SQLite có nhật ký để xử lý gián đoạn.",
+    "rollback": "Kiểm cài lùi trên dữ liệu QA và khôi phục SQLite gián đoạn."
   },
   "build": {
     "commands": {
@@ -129,14 +128,17 @@
       "smoke": "npm run smoke",
       "quality": "npm run quality",
       "e2e": "xem package.json scripts e2e:*",
-      "installer": "bash tools/build-setup.sh (NSIS)"
+      "installer": ".github/workflows/build-setup.yml (publish=false)"
     },
-    "installer": "installer/setup.nsi + installer/windows/HAKSetup.cs",
+    "installer": "installer/setup.nsi chạy bằng NSIS /WX",
     "ciWorkflows": [
       ".github/workflows/quality.yml",
-      ".github/workflows/build-setup.yml"
+      ".github/workflows/build-setup.yml",
+      ".github/workflows/verify-build-artifact.yml",
+      ".github/workflows/verify-pinned-exe.yml",
+      ".github/workflows/upgrade-production.yml"
     ],
-    "qaProductionSeparation": null
+    "qaProductionSeparation": "Job chất lượng dựng riêng với HAK_QA_BUILD. Artifact NSIS dùng helper production, phục hồi HAKR1 tắt."
   },
   "business": {
     "invariants": [
@@ -169,7 +171,7 @@
   },
   "progress": {
     "blockers": [
-      "B2 Không có môi trường Windows sạch / bộ cài production liền trước: G3, TC-27/28/30/64/66/70 BLOCKED"
+      "Chờ bộ cài ghim và bằng chứng CI của commit hiện hành."
     ],
     "decisions": [
       "Giữ nguyên HAK4/HAKA4; chỉ thêm metadata cục bộ của máy (không vào payload)",
@@ -179,7 +181,15 @@
       "D1 (chủ dự án): chặn ghi khi hết hạn, vẫn xem/xuất/sao lưu",
       "B4 (chủ dự án): làm Install Admin + 3 vai trò; triển khai ở lớp ứng dụng"
     ],
-    "nextAction": "Xem HAK_PROGRESS.md mục \"Còn lại\": HAKDocs/Windows/bộ cài, B3, scrypt, crash thật."
+    "nextAction": "Đối chiếu pin, các job CI và kết quả nâng cấp tại HAK_ACCEPTANCE.md.",
+    "jsModulePlan": {
+      "backup.js": "Tách giao diện lịch và nhắc sao lưu khỏi luồng journal/khôi phục; giữ kiểm tra dữ liệu và lock tại lớp điều phối.",
+      "report.js": "Tách cách trình bày và đọc lại báo cáo. Giữ phép tính và quy đổi hiện tại.",
+      "catalog.js": "Tách biểu mẫu và render từng danh mục khỏi ghi CAS.",
+      "pages.js": "Tách render trường và điều hướng vùng của form. Giữ HAK.Pages và thứ tự khởi tạo.",
+      "auth.js": "Tách hiển thị đăng nhập và quản trị khỏi xử lý phiên, khóa tài khoản và cấp quyền.",
+      "main.js": "Tách điều hướng và bind sự kiện khỏi boot/khôi phục trạng thái."
+    }
   },
-  "notes": "Không chứa secret/khóa/giấy phép thật. null = chưa xác minh. Cập nhật 2026-11-30."
+  "notes": "HAK Master V4.0. Giới hạn còn lại được ghi theo commit trong HAK_ACCEPTANCE.md."
 }

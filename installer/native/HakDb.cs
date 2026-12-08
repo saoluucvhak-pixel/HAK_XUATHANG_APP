@@ -780,8 +780,8 @@ class HakDb : IDisposable {
    throw new HakDbException("scope","Missing trusted owner scope.");
   return QueryCore(q,new List<string>(authorized),true);
  }
- public Dictionary<string,object> Query(Dictionary<string,object> q,List<string> scope){return QueryCore(q,scope,false);}
- Dictionary<string,object> QueryCore(Dictionary<string,object> q,List<string> scope,bool strict){
+ public Dictionary<string,object> Query(Dictionary<string,object> q,List<string> scope,string[] hiddenKvPrefixes=null){return QueryCore(q,scope,false,hiddenKvPrefixes);}
+ Dictionary<string,object> QueryCore(Dictionary<string,object> q,List<string> scope,bool strict,string[] hiddenKvPrefixes=null){
   var table=(string)q["table"];var t=Tb(table);
   if(scope!=null&&OwnEnforced()&&scope.Any(c=>!ValidOwnerId(c)))throw new HakDbException("scope","Mã công ty trong phạm vi không hợp lệ");
   if(scope!=null&&(IsOwnedLegacy(table)||IsChainTable(table)||table=="kv"))OwnEnsure();
@@ -797,6 +797,9 @@ class HakDb : IDisposable {
   }
   var w=Where(t,table,D(q.ContainsKey("where")?q["where"]:null)??new Dictionary<string,object>());
   var args=new List<object>(w.Item2);var conds=new List<string>();if(w.Item1.Length>0)conds.Add(w.Item1);
+  if(table=="kv"&&hiddenKvPrefixes!=null)foreach(var prefix in hiddenKvPrefixes){
+   conds.Add("substr(key,1,?)<>?");args.Add(prefix.Length);args.Add(prefix);
+  }
   if(strict){
    var placeholders=String.Join(",",scope.Select(x=>"?"));
    // Only verified owner columns and their explicit structural children. Do not

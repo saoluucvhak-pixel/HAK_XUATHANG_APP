@@ -2,7 +2,7 @@
   "standard": "HAK_DATA_OWNERSHIP_STANDARD V1.0 (docs/standards/11_ACCEPTANCE_EXECUTION)",
   "app": "HAK_XUATHANG_APP",
   "architecture": "B1 một kho SQLite dùng chung (ngoại lệ đã duyệt 01/12/2026)",
-  "sourceSha": "xem HAK_PROGRESS.md",
+  "sourceSha": "Đối chiếu commit và pin trong HAK_ACCEPTANCE.md",
   "note": "Chưa kiểm kê file, cache, draft, report, dữ liệu dẫn xuất và toàn bộ entrypoint; chỉ kiểm kê bảng SQLite. Inventory phải đối chiếu schema runtime.",
   "objects": [
     {
@@ -18,10 +18,10 @@
       "object": "kv",
       "classification": "SYSTEM_INTERNAL (theo khóa)",
       "pkFkOwnerKey": "—",
-      "ownerResolver": "hak.auth.*, hak.config.*, hak.license*, hak.scope.*: chỉ quản trị ghi; hak.auth.v1 che băm với phiên không phải quản trị; xóa/ghi theo where bị từ chối; tùy chọn cá nhân mở cho mọi tài khoản. Khóa nghiệp vụ còn lại chưa có owner theo công ty",
-      "testIds": "tools/e2e-native-security.cjs (H2, H3, M2)",
+      "ownerResolver": "Khóa hệ thống chỉ quản trị được ghi. hak.gsync.* chỉ quản trị bản cài có quyền cấu hình được đọc hoặc ghi trong chế độ native. Phiên khởi động bị giới hạn theo danh sách cho phép; bí mật xác thực được lọc theo quyền.",
+      "testIds": "tests/native-security.test.cjs, tools/e2e-native-security.cjs",
       "status": "PARTIAL",
-      "gapOrNote": "hak.catalog.v1 (Danh mục: khách hàng, hợp đồng, tờ khai của mọi công ty) là OWNER_UNKNOWN nhưng đọc được bởi mọi phiên có report.read; cần tách theo công ty (xem kế hoạch)"
+      "gapOrNote": "Danh mục SQLite có điều kiện đọc theo phạm vi khi owner guard hoạt động. Kho cũ chỉ được đối chiếu trên fixture; dữ liệu thật cần kiểm kê để xác nhận backfill."
     },
     {
       "object": "customers",

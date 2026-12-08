@@ -37,7 +37,9 @@ $schemaSql = Join-Path $PSScriptRoot 'db\schema.v1.sql'
 $compilerArgs += "/resource:$schemaSql,hak.schema.v1.sql"   # schema SQLite nhúng vào HAKDocs.exe
 $versionSource = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\app\js\version.js'))
 $compilerArgs += "/resource:$versionSource,hak.app-version.js"
-$compilerArgs += Join-Path $PSScriptRoot 'HAKDocs.cs'
+foreach ($source in 'HAKDocs.cs','HAKDocs.Http.cs','HAKDocs.Auth.cs','HAKDocs.Files.cs','HAKDocs.Ocr.cs','HAKDocs.SelfTest.cs') {
+  $compilerArgs += Join-Path $PSScriptRoot $source
+}
 $compilerArgs += Join-Path $PSScriptRoot 'InstallLogin.cs'
 $compilerArgs += Join-Path $PSScriptRoot 'InstallAdminAuth.cs'
 $compilerArgs += Join-Path $PSScriptRoot 'HakDb.cs'
