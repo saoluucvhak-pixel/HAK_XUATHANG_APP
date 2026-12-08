@@ -236,3 +236,19 @@ Việc duy nhất sẽ nhờ anh Khôi khi phiên đã sẵn sàng: cấp mã ph
 4. JSZip 3.10.2 tự làm sạch `../` khi đọc; test xác nhận không thành phần `..` nào tới mã ứng dụng.
 
 **Không thay đổi:** `package.json`, `package-lock.json`, `app/libs/*` (SHA-256 như trên) ⇒ kết quả Excel trước/sau nâng cấp phụ thuộc là đồng nhất vì không có nâng cấp; các ca Excel hiện có (`e2e-excel-template`, `e2e-import-*`, export parity, 871 unit test) tiếp tục chạy trong CI. Trạng thái: PASS (npm audit, ZIP đối kháng — unit, Node 18/20/22 chờ CI). Việc kiểm Excel “trước/sau nâng cấp” = NOT_APPLICABLE (không có nâng cấp). Excel tệp lớn đa công ty trên EXE mới: sẽ chạy cùng bộ CI khi dựng ứng viên mới.
+
+## 18. Ứng viên dựng lại sau rà soát phụ thuộc (nguồn 4882e44)
+
+Mã đổi sau mục 14 (a2dab30): `backup.js`, `migrate-ui.js`, `util.js` (tên mục ZIP an toàn), e2e giấy phép/chuyển công ty/BKLS-QR, CI. Vì vậy EXE mục 14 KHÔNG còn là ứng viên; mốc đối chiếu 2.27.1 (artifact 16118119789, SHA-256 `9b03169f…eb51d`) giữ nguyên chỉ để so sánh.
+
+| Mục | Giá trị |
+|---|---|
+| Commit nguồn | `4882e4419c2bcbaf2639bf992dc4c18a8c7fac59` |
+| Lockfile `package-lock.json` SHA-256 | `c9528f71f42ae1a867ef0cffa0b7e51bc9d1535249847733f35def628145d9c5` (không đổi) |
+| CI HAK quality (push) | run 47968394600 – 5/5 job success (accept-windows 147147911229, smoke, test 18/20/22) |
+| Dựng bộ cài (publish=false, nhãn 2.27.1 trong BUILD_INFO) | run 47968855876 / job 147149492082 / artifact 16127456092 |
+| SHA-256 EXE | `0c2813ac1cc91f9209d6c24716753a617ce25cea7dac7ae3bcee545438df5caa` |
+| Nâng cấp từ fixture | run 47968859487 – success (artifact 16127337265) – KHÔNG phải bằng chứng production |
+| Kiểm chứng artifact | run 47971655960 – SHA khớp SHA256SUMS + BUILD_INFO, BUILD_INFO.commit = head_sha, attestation khớp, Authenticode `NotSigned` |
+
+Ghi chú CI: lượt 6e45c9d (accept-windows) đỏ vì `net::ERR_NO_BUFFER_SPACE` ở `e2e-month-backup`; lượt 67a9ca9 và 4882e44 xanh sau khi thêm chẩn đoán TCP + chờ TIME_WAIT. Chẩn đoán cho thấy ~240–580 kết nối TIME_WAIT, 1 LISTENING, không có ESTABLISHED tồn đọng; NGUYÊN NHÂN GỐC CỦA LẦN ĐỎ ĐÓ CHƯA ĐƯỢC XÁC ĐỊNH (lỗi tài nguyên runner nghi vấn). Không gọi là đã sửa.
