@@ -348,16 +348,23 @@
     String(v == null ? '' : v)
       .replace(/\s+/g, ' ')
       .trim();
-  function qrPayload(soBkls, g) {
-    return [
-      'Số BKLS: ' + oneLine(soBkls),
-      'Tên chủ lâm sản: ' + oneLine(g && g.tenChu),
-      'Địa chỉ chủ lâm sản: ' + oneLine(g && g.diaChiChu),
-    ].join('\n');
+  // Giá trị QR = đúng giá trị ĐANG IN trên bản: dữ liệu cấu hình nếu có, ngược lại là dòng tĩnh của mẫu (bỏ nhãn "Tên chủ lâm sản(4):" / "Địa chỉ(6):").
+  const stripLabel = (line, re) => oneLine(String(line || '').replace(re, ''));
+  function qrFields(g, snap) {
+    g = g || {};
+    snap = snap || {};
+    return {
+      tenChu: oneLine(g.tenChu) || stripLabel(snap.tenChuLamSan, /^Tên chủ lâm sản\(4\):\s*/),
+      diaChiChu: oneLine(g.diaChiChu) || stripLabel(snap.diaChiChuLamSan, /^Địa chỉ\(6\):\s*/),
+    };
   }
-  function qrPng(soBkls, g) {
+  function qrPayload(soBkls, g, snap) {
+    const f = qrFields(g, snap);
+    return ['Số BKLS: ' + oneLine(soBkls), 'Tên chủ lâm sản: ' + f.tenChu, 'Địa chỉ chủ lâm sản: ' + f.diaChiChu].join('\n');
+  }
+  function qrPng(soBkls, ctx) {
     if (!HAK.Qr) throw new Error('Thiếu bộ sinh mã QR (js/qr.js) — không thể xuất BKLS có mã QR.');
-    const text = qrPayload(soBkls, g);
+    const text = qrPayload(soBkls, ctx.g, ctx.snapshot);
     let q;
     try {
       q = HAK.Qr.encode(text);
@@ -690,7 +697,7 @@
     const qrOld = await qrRelIdOf(zip);
     if (qrOld) {
       s = qrRewireXml(s, qrOld, 'rIdHAKQR0');
-      await qrWriteParts(zip, qrOld, new Map([['rIdHAKQR0', qrPng(lot.soBkls, ctx.g)]]));
+      await qrWriteParts(zip, qrOld, new Map([['rIdHAKQR0', qrPng(lot.soBkls, ctx)]]));
     }
     if (!s.startsWith('<?xml')) s = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n' + s;
     zip.file('word/document.xml', s);
@@ -871,7 +878,7 @@
       }
       if (qrOld) {
         const qid = 'rIdHAKQR' + (i - a);
-        qrImages.set(qid, qrPng(soRiengOf(lot, i), ctx.g));
+        qrImages.set(qid, qrPng(soRiengOf(lot, i), ctx));
         rec = qrRewireXml(rec, qrOld, qid);
       }
       if (renum && i > a) {

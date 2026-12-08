@@ -181,3 +181,22 @@ test(
     }
   }
 );
+
+test(
+  'QR BKLS: cấu hình chưa nhập tên/địa chỉ chủ → QR lấy đúng dòng đang in từ mẫu (không để trống)',
+  { skip: chromium ? false : 'không có Playwright/chromium' },
+  async () => {
+    const { total } = await exportDocx(1, { mstChu: '', product: 'Gỗ keo', nguonGoc: 'Rừng trồng', maHs: '' });
+    const z = await JSZip.loadAsync(total);
+    const doc = await z.file('word/document.xml').async('string');
+    const rels = await z.file('word/_rels/document.xml.rels').async('string');
+    const text = doc.replace(/<\/w:p>/g, '\n').replace(/<[^>]+>/g, '');
+    const printedAddr = (text.match(/Địa chỉ\(6\):\s*(.+)/) || [])[1].trim(),
+      printedName = (text.match(/Tên chủ lâm sản\(4\):\s*(.+)/) || [])[1].trim();
+    assert.ok(printedAddr.length > 5 && printedName.length > 2, 'mẫu có sẵn dòng tên/địa chỉ chủ');
+    const id = doc.match(/r:embed="([^"]+)"/)[1];
+    const target = rels.match(new RegExp('<Relationship Id="' + id + '"[^>]*Target="([^"]+)"'))[1];
+    const r = scanGray(pngToGray(await z.file('word/' + target).async('nodebuffer')));
+    assert.equal(r.text, 'Số BKLS: ' + SO + '\nTên chủ lâm sản: ' + printedName + '\nĐịa chỉ chủ lâm sản: ' + printedAddr);
+  }
+);
