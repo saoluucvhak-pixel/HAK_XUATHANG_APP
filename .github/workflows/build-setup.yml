@@ -2,6 +2,11 @@ name: Build Windows setup
 on:
   workflow_dispatch:
     inputs:
+      publish:
+        description: Cho phép đăng Release (chỉ main hoặc tag phát hành)
+        required: false
+        default: false
+        type: boolean
       previous_production_tag:
         description: Phiên bản production làm nguồn thử nâng cấp (ví dụ v2.27.1)
         required: false
@@ -16,7 +21,7 @@ permissions:
   id-token: write       # attestation nguồn gốc bộ cài (khác với ký số Authenticode)
   attestations: write
 concurrency:
-  group: build-setup-release   # main và tag v* cùng commit không được đăng song song (kiểm 'đã có Release' không còn bị đua)
+  group: build-setup-release-${{ github.event_name == 'workflow_dispatch' && !inputs.publish && github.ref_name || 'production' }}   # main và tag v* cùng commit không được đăng song song (kiểm 'đã có Release' không còn bị đua)
   cancel-in-progress: false
 jobs:
   setup:
@@ -179,12 +184,12 @@ jobs:
           "$hash  $($setup.Name)" | Set-Content -LiteralPath SHA256SUMS.txt -Encoding ascii
       - name: Attest build provenance (nguồn gốc bộ cài — KHÔNG phải chữ ký số Windows)
         id: attest
-        continue-on-error: true   # kho riêng không đủ gói có thể không hỗ trợ; kết quả được ghi trung thực, không thay thế Authenticode
+        continue-on-error: ${{ github.event_name != 'workflow_dispatch' || inputs.publish }}   # QA yêu cầu bằng chứng nguồn gốc; kho riêng không đủ gói có thể không hỗ trợ; kết quả được ghi trung thực, không thay thế Authenticode
         uses: actions/attest-build-provenance@v2
         with:
           subject-path: HAK_QuanLyXuatHang_Setup_v*.exe
       - uses: actions/upload-artifact@v4
-        continue-on-error: true   # hết dung lượng artifact của GitHub không được chặn việc đăng bản phát hành (file cài đặt vẫn đính kèm ở Release)
+        continue-on-error: ${{ github.event_name != 'workflow_dispatch' || inputs.publish }}   # QA phải có artifact; hết dung lượng artifact của GitHub không được chặn việc đăng bản phát hành (file cài đặt vẫn đính kèm ở Release)
         with:
           name: HAK_QuanLyXuatHang_Setup
           path: |
@@ -204,7 +209,7 @@ jobs:
           if ($exists) { Write-Host "Release v$env:VERSION đã có — KHÔNG ghi đè. Muốn phát hành bản mới: nâng số phiên bản (version.js + installer/setup.nsi)." }
           $global:LASTEXITCODE = 0
       - name: Wait for quality acceptance of this commit
-        if: steps.rel.outputs.EXISTS != 'true' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        if: (github.event_name != 'workflow_dispatch' || inputs.publish == true) && steps.rel.outputs.EXISTS != 'true' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -223,7 +228,7 @@ jobs:
             Start-Sleep -Seconds 20
           } while ($true)
       - name: Publish release
-        if: steps.rel.outputs.EXISTS != 'true' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        if: (github.event_name != 'workflow_dispatch' || inputs.publish == true) && steps.rel.outputs.EXISTS != 'true' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ env.VERSION }}
