@@ -200,3 +200,17 @@ Trích từ gói mẫu đóng sẵn (khớp SHA-256 đã ghim trong `tests/bkls-
 | Mẫu 01 `image1.jpeg` | `f34e9588…f7aa49` | Khung nhỏ cùng kiểu “Mã QR⁽³⁾” |
 - Người xem: agent (ảnh đọc được bằng mắt, không có bộ giải mã QR trong môi trường). KHÔNG giải mã bằng máy, nên chưa khẳng định hình quét được; theo quan sát đây là hình giữ chỗ có chữ che giữa, không phải mã quét được. Việc quyết định giữ nguyên hay thay bằng mã thật thuộc kế toán/pháp chế/KCS — chưa được duyệt.
 - Kiểm xuất (`tools/e2e-native-bkls.cjs`): Word xuất từ dữ liệu mẫu còn ảnh cùng SHA-256 và được tham chiếu; PDF bản in có ≥ 1 ảnh.
+
+## 16. Nhóm Windows 10 QA cách ly — BLOCKED_ENV
+
+Gộp thành MỘT phiên: SmartScreen mặc định; cài 2.27.1 chính thức đã kích hoạt (snapshot); nâng cấp tương tác và silent lên ứng viên 2.28.0 đã chốt; hộp thoại Lưu chứng từ; phục hồi; cài lùi; kiểm kê chỉ đọc trên bản sao dữ liệu được phép (SHA-256 trước/sau, chỉ số đếm). Kịch bản chuẩn bị sẵn: `tools/qa-inventory-readonly.ps1`, `docs/YEU_CAU_HO_TRO_PRODUCTION_VA_BAN_GIAO_KCS.md`.
+
+| Nhóm | Trạng thái | Lý do |
+|---|---|---|
+| SmartScreen thực tế | BLOCKED_ENV | Không có máy Windows 10 QA cách ly gắn với phiên này |
+| Nâng cấp từ 2.27.1 đã kích hoạt (tương tác/silent) | BLOCKED_ENV | Cần máy QA + bản đã kích hoạt |
+| Cài lùi / phục hồi | BLOCKED_ENV | Như trên |
+| Hộp thoại Lưu chứng từ | BLOCKED_ENV | Cần giao diện Windows thật |
+| Kiểm kê chỉ đọc bản sao | BLOCKED_ENV | Cần bản sao dữ liệu được phép trên máy QA |
+
+Việc duy nhất sẽ nhờ anh Khôi khi phiên đã sẵn sàng: cấp mã phản hồi HAKA4 cho mã yêu cầu HAK4 do máy QA tạo (qua kênh riêng, không qua GitHub). Chưa nhờ vì chưa có máy QA và chưa chốt ứng viên 2.28.0. Không dùng máy vận hành.
