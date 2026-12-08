@@ -1358,7 +1358,9 @@
     if (res.warnings.length && !res.errors.length) {
       try {
         box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      } catch (err) {}
+      } catch {
+        console.warn('[HAK] Không cuộn được đến phần lưu ý lập hồ sơ.');
+      }
     }
   }
 
