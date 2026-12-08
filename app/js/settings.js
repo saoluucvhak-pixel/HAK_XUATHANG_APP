@@ -16,6 +16,7 @@
     ['kind', 'Loại', 3],
     ['tax', 'Mã số thuế / MST', 3],
     ['address', 'Địa chỉ', 9],
+    ['bklsOwnerAddress', 'Địa chỉ chủ lâm sản trên BKLS', 12],
     ['rep', 'Người đại diện', 4],
     ['salutation', 'Xưng hô', 2],
     ['position', 'Chức vụ', 3],
@@ -274,6 +275,7 @@
         f.value = HAK.License.licensedFields(HAK.License.get(c.tax).company)[k];
         f.help = 'Lấy từ giấy phép HAK. Muốn đổi, xin HAK cấp lại mã và file rồi nạp ở tab Tài khoản.';
       }
+      if (k === 'bklsOwnerAddress') f.help = 'Chỉ nhập khi đã xác nhận công ty này là chủ lâm sản và địa chỉ đúng với hồ sơ BKLS.';
       if (k === 'kind')
         Object.assign(f, {
           type: 'select',

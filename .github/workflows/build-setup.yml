@@ -2,27 +2,13 @@ name: Build Windows setup
 on:
   workflow_dispatch:
     inputs:
-      publish:
-        description: Cho phép đăng Release (chỉ main hoặc tag phát hành)
-        required: false
-        default: false
-        type: boolean
       previous_production_tag:
         description: Phiên bản production làm nguồn thử nâng cấp (ví dụ v2.27.1)
         required: false
         type: string
-  push:
-    branches: [main]
-    paths: ['app/**', 'installer/**', '.github/workflows/build-setup.yml']
-    tags: ['v*']
 permissions:
-  contents: write
+  contents: read
   actions: read
-  id-token: write       # attestation nguồn gốc bộ cài (khác với ký số Authenticode)
-  attestations: write
-concurrency:
-  group: build-setup-release-${{ github.event_name == 'workflow_dispatch' && !inputs.publish && github.ref_name || 'production' }}   # main và tag v* cùng commit không được đăng song song (kiểm 'đã có Release' không còn bị đua)
-  cancel-in-progress: false
 jobs:
   setup:
     runs-on: windows-latest
@@ -31,8 +17,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - run: npm ci
       - run: npm run check
-      - run: npm test
       - name: Install NSIS
         run: choco install nsis -y --no-progress
       - name: Build HAKDocs.exe from source (Windows OCR + Save helper)
@@ -40,6 +26,12 @@ jobs:
         run: |
           & ./installer/native/build.ps1
           if (-not (Test-Path app/native/HAKDocs.exe)) { throw 'HAKDocs.exe was not built' }
+          $binary = [IO.File]::ReadAllBytes((Resolve-Path app/native/HAKDocs.exe).Path)
+          $text = [Text.Encoding]::Latin1.GetString($binary)
+          foreach ($flag in 'HAK_NATIVE_TEST_FIXTURE', 'HAK_TEST_LICENSE_PUBKEY', 'HAK_TEST_FAULT_PASSWORD', '--provision-native-fixture') {
+            $embedded = [Text.Encoding]::Latin1.GetString([Text.Encoding]::Unicode.GetBytes($flag))
+            if ($text.Contains($flag) -or $text.Contains($embedded)) { throw "Production HAKDocs contains QA-only code: $flag" }
+          }
           Get-Item app/native/HAKDocs.exe | Format-List Name, Length, LastWriteTime
       - name: Smoke-test HAKDocs.exe
         shell: pwsh
@@ -90,6 +82,14 @@ jobs:
             $r = Invoke-WebRequest http://127.0.0.1:31879/db/status -Headers $headers -SkipHttpErrorCheck
             if ($r.StatusCode -ne 403) { throw "Expected protected status to return 403, got $($r.StatusCode)" }
           } finally { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+      - name: Verify native backup and restore on the production helper
+        shell: pwsh
+        run: |
+          foreach ($check in '--selftest-backup-manifest-restore', '--selftest-sqlite-restore-cutover') {
+            $result = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList $check -Wait -PassThru
+            if ($result.ExitCode -ne 0) { throw "$check failed with exit $($result.ExitCode)" }
+            Write-Host "PASS $check"
+          }
       - name: Build setup.exe
         shell: pwsh
         run: |
@@ -182,63 +182,10 @@ jobs:
           }
           $info | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath BUILD_INFO.json -Encoding utf8
           "$hash  $($setup.Name)" | Set-Content -LiteralPath SHA256SUMS.txt -Encoding ascii
-      - name: Attest build provenance (nguồn gốc bộ cài — KHÔNG phải chữ ký số Windows)
-        id: attest
-        continue-on-error: ${{ github.event_name != 'workflow_dispatch' || inputs.publish }}   # QA yêu cầu bằng chứng nguồn gốc; kho riêng không đủ gói có thể không hỗ trợ; kết quả được ghi trung thực, không thay thế Authenticode
-        uses: actions/attest-build-provenance@v2
-        with:
-          subject-path: HAK_QuanLyXuatHang_Setup_v*.exe
       - uses: actions/upload-artifact@v4
-        continue-on-error: ${{ github.event_name != 'workflow_dispatch' || inputs.publish }}   # QA phải có artifact; hết dung lượng artifact của GitHub không được chặn việc đăng bản phát hành (file cài đặt vẫn đính kèm ở Release)
         with:
           name: HAK_QuanLyXuatHang_Setup
           path: |
             HAK_QuanLyXuatHang_Setup_v*.exe
             BUILD_INFO.json
             SHA256SUMS.txt
-      - name: Check release already published
-        id: rel
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          # Không ghi đè bản phát hành đã đăng: cùng số phiên bản thì tag giữ nguyên commit cũ nhưng file cài / SHA-256 / ghi chú sẽ bị thay bằng bản dựng mới.
-          gh release view "v$env:VERSION" --repo "$env:GITHUB_REPOSITORY" *> $null
-          $exists = ($LASTEXITCODE -eq 0)
-          "EXISTS=$($exists.ToString().ToLower())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          if ($exists) { Write-Host "Release v$env:VERSION đã có — KHÔNG ghi đè. Muốn phát hành bản mới: nâng số phiên bản (version.js + installer/setup.nsi)." }
-          $global:LASTEXITCODE = 0
-      - name: Wait for quality acceptance of this commit
-        if: steps.rel.outputs.EXISTS != 'true' && (github.event_name != 'workflow_dispatch' || inputs.publish == true) && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $deadline = (Get-Date).AddMinutes(25)
-          do {
-            $json = gh api "repos/$env:GITHUB_REPOSITORY/actions/workflows/quality.yml/runs?head_sha=$env:GITHUB_SHA&event=push&per_page=10"
-            if ($LASTEXITCODE -ne 0) { throw 'Cannot read quality workflow results' }
-            $run = ($json | ConvertFrom-Json).workflow_runs | Sort-Object created_at -Descending | Select-Object -First 1
-            if ($run -and $run.status -eq 'completed') {
-              if ($run.conclusion -ne 'success') { throw "Quality acceptance failed: $($run.conclusion) $($run.html_url)" }
-              Write-Host "Quality acceptance passed: $($run.html_url)"
-              break
-            }
-            if ((Get-Date) -ge $deadline) { throw 'Timed out waiting for quality acceptance; setup has not been published' }
-            Start-Sleep -Seconds 20
-          } while ($true)
-      - name: Publish release
-        if: steps.rel.outputs.EXISTS != 'true' && (github.event_name != 'workflow_dispatch' || inputs.publish == true) && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v${{ env.VERSION }}
-          target_commitish: ${{ github.sha }}
-          name: HAK Quản lý xuất hàng v${{ env.VERSION }}
-          body: |
-            Bộ cài Windows **v${{ env.VERSION }}** — dựng tự động từ commit ${{ github.sha }}.
-            Sao lưu dữ liệu trước khi nâng cấp và giữ nguyên đường dẫn cài hiện tại. Tải `HAK_QuanLyXuatHang_Setup_v${{ env.VERSION }}.exe` để cài hoặc cập nhật.
-            Các tài khoản trong app dùng để phân quyền giao diện. Phạm vi bản này là môi trường Windows có tài khoản và kho dữ liệu riêng cho từng người dùng nếu cần cách ly dữ liệu.
-            SHA-256: `${{ env.SHA256 }}` (PowerShell: `Get-FileHash .\HAK_QuanLyXuatHang_Setup_v${{ env.VERSION }}.exe`).
-            Bộ cài chưa ký số: Windows có thể hiện cảnh báo SmartScreen. Chi tiết thay đổi: NHAT_KY_PHIEN_BAN.md.
-          files: HAK_QuanLyXuatHang_Setup_v*.exe
-          fail_on_unmatched_files: true

@@ -199,6 +199,22 @@ try {
     if(!(Get-Content (Join-Path $kept[0].FullName 'js\version.js') -Raw).Contains("HAK.VERSION = '$PreviousVersion'")){throw 'Preserved previous installation is not the previous production version'}
     if((Get-FileHash -LiteralPath $sentinel).Hash -ne $hash){throw 'Upgrade from previous production changed data outside installation'}
     "PASS upgrade from previous production installer v$PreviousVersion to v$ExpectedVersion preserves data, user files and previous copy"
+    # Roll back with the published previous installer against the same data directory.
+    $rollback=Start-Process -FilePath $prevSetup -ArgumentList "/S /D=$install" -WorkingDirectory $root -WindowStyle Hidden -Wait -PassThru
+    if($rollback.ExitCode -ne 0){throw "Rollback setup failed with exit $($rollback.ExitCode)"}
+    if(!(Get-Content (Join-Path $install 'js\version.js') -Raw).Contains("HAK.VERSION = '$PreviousVersion'")){throw 'Rollback installed an unexpected version'}
+    $rollbackHelper=Start-FixtureHelper $fixtureDir
+    try {
+      $rollbackHeaders=Connect-FixtureHelper $rollbackHelper $fixtureDir
+      $restored=Invoke-FixtureDb $rollbackHeaders 'query' $query
+      if(@($restored.rows).Count -ne 1 -or $restored.rows[0].val -cne $fixtureValue){throw 'Rollback did not preserve the real SQLite record'}
+      if((Get-Content -LiteralPath $bindingPath -Raw).Trim() -cne $afterIdentity){throw 'Rollback changed database identity'}
+      if(!(Invoke-FixtureDb $rollbackHeaders 'check' @{}).ok){throw 'SQLite integrity failed after rollback'}
+      "PASS rollback to v$PreviousVersion preserves real SQLite data, database identity and integrity"
+    } finally {
+      if(!$rollbackHelper.HasExited){Stop-Process -Id $rollbackHelper.Id -Force; $null=$rollbackHelper.WaitForExit(5000)}
+      $rollbackHelper.Dispose()
+    }
   } else { 'SKIP upgrade from previous production installer (no previous release available)' }
 } finally {
   for($i=0;$i -lt $keys.Count;$i++){

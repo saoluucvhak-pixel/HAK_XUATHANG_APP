@@ -37,9 +37,4 @@ jobs:
           if ($run.head_sha -cne $pin.commit -or $run.conclusion -ne 'success') { throw 'Run dựng không khớp mốc ghim hoặc chưa đạt' }
           $exe = & ./installer/verify-qa-artifact.ps1 -Directory dl -RunId $pin.run_id -ExpectedCommit $pin.commit -ExpectedSha256 $pin.sha256 -ExpectedVersion $pin.version
           $actual = $pin.sha256
-          # Xác thực NGUỒN GỐC (provenance) bằng attestation đã đăng của workflow dựng — khác với chữ ký số Windows (Authenticode).
-          $att = gh attestation verify $exe.FullName -R $env:GITHUB_REPOSITORY --format json 2>&1
-          if ($LASTEXITCODE -ne 0) { $att | Select-Object -First 20; throw 'Không xác minh được attestation nguồn gốc của EXE (không có hoặc không khớp).' }
-          "KẾT QUẢ: ĐẠT — attestation nguồn gốc khớp EXE $($exe.Name) ($actual)"
-          $sig = (Get-AuthenticodeSignature $exe.FullName).Status
-          "Chữ ký số Windows (Authenticode): $sig — tách biệt với attestation; 'NotSigned' là trạng thái dự kiến cho đến khi có quyết định ký số."
+          "KẾT QUẢ: ĐẠT — BUILD_INFO và SHA-256 khớp EXE $($exe.Name) ($actual)"

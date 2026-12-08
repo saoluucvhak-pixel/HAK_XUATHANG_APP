@@ -1,3 +1,5 @@
+param([switch]$Qa)
+
 $ErrorActionPreference = 'Stop'
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $framework = Split-Path $compiler
@@ -7,6 +9,7 @@ New-Item -ItemType Directory -Force -Path (Split-Path $output) | Out-Null
 $references = @('System.Windows.Forms.dll','System.Drawing.dll','System.Web.Extensions.dll','System.Security.dll', (Join-Path $framework 'System.Runtime.dll'), (Join-Path $framework 'System.Runtime.WindowsRuntime.dll'))
 foreach ($namespace in @('Foundation','Media','Data','Storage','Graphics','Globalization')) { $references += Join-Path $metadata "Windows.$namespace.winmd" }
 $compilerArgs = @('/nologo','/target:winexe','/platform:x64','/optimize+',"/out:$output")
+if ($Qa) { $compilerArgs += "/define:HAK_QA_BUILD" }
 # Thư viện Ed25519/X25519/HKDF/AES-GCM đã ghim (BouncyCastle.Cryptography, MIT): tải đúng nupkg, kiểm SHA-256 rồi lấy DLL net461 (xem docs/ED25519_DANH_GIA_THU_VIEN.md).
 $bcVersion = '2.6.2'
 $bcNupkgSha256 = '623936fb1fd171579c706390390711282898cf2c759a5167852e5ab82208f8cb'

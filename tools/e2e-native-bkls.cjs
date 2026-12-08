@@ -202,6 +202,11 @@ async function exportBkls(page, { scope = 'total', format = 'docx', template = n
     // Ô chỉ hiện khi người dùng được chọn công ty giao; phiên một công ty thì công ty đã cố định theo phiên.
     await page.selectOption('#f-' + T + '-giaoId', giao);
   }
+  await page.evaluate(() => {
+    for (const company of HAK.Config.data.companies) {
+      company.bklsOwnerAddress = 'Địa chỉ chủ lâm sản QA ' + company.id;
+    }
+  });
   await page.click('#bkls-' + T);
   await page.waitForSelector('.modal.show .template-select', { timeout: 15000 });
   if (template) await page.selectOption('.modal.show .template-select', template);

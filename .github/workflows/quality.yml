@@ -17,6 +17,7 @@ jobs:
       - run: npm run check
       - run: npm run format:check   # Prettier: định dạng thống nhất (chạy npm run format để sửa)
       - run: npm run lint   # ESLint: biến chưa khai báo (no-undef), khóa trùng, mã không tới được
+      - run: npx playwright install chromium
       - run: npm test
       - run: npm run quality
       - run: npm run release
@@ -37,7 +38,6 @@ jobs:
           node-version: 22
       - run: npm ci   # gồm pdfjs-dist (devDependency) để đọc lại file PDF xuất ra
       - run: npm audit --audit-level=high   # không có lỗ hổng High/Critical trong cây phụ thuộc npm (thư viện nhúng app/libs được ghim và rà soát riêng trong tests/zip-hostile.test.cjs)
-      - run: npm i --no-save playwright@1.63.0   # chỉ dùng trong CI, không thêm vào dependencies
       - name: Cài Chromium (thử lại khi kho apt/mạng runner chập chờn)
         run: |
           # Lỗi #628/#629: apt hết thời gian khi tải gói font (security.ubuntu.com) -> cả bước chết.
@@ -130,7 +130,6 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
-      - run: npm i --no-save playwright@1.63.0
       - name: Dừng HAKDocs theo thư mục cài (không ảnh hưởng bản cài khác)
         shell: pwsh
         run: |
@@ -156,7 +155,7 @@ jobs:
       - name: Dựng HAKDocs.exe (SQLite) và thử hợp đồng cơ sở dữ liệu trên máy thật
         shell: pwsh
         run: |
-          & ./installer/native/build.ps1
+          & ./installer/native/build.ps1 -Qa
           if (-not (Test-Path app/native/HAKDocs.exe)) { throw 'HAKDocs.exe was not built' }
           # Synthetic vectors from Node crypto, never production credentials.
           $fixture = Join-Path $env:RUNNER_TEMP 'hak-password-fixture.json'

@@ -6,7 +6,7 @@ const fs = require('node:fs'),
   path = require('node:path');
 const XLSX = require('../app/libs/xlsx.full.min.js');
 const JSZip = require('../app/libs/jszip.min.js');
-const APP = 'file://' + path.resolve(__dirname, '../app/index.html');
+const APP = process.env.HAK_APP_URL || require('node:url').pathToFileURL(path.resolve(__dirname, '../app/index.html')).href;
 const T = 'uythac';
 const failures = [];
 const check = (c, m) => {
@@ -114,6 +114,11 @@ const pdfText = async (f) => {
       window.print = () => {
         window.__printed++;
       };
+    });
+    await p.evaluate(() => {
+      for (const company of HAK.Config.data.companies) {
+        company.bklsOwnerAddress = 'Địa chỉ chủ lâm sản QA ' + company.id;
+      }
     });
     await p.click('#bkls-' + T);
     await p.waitForSelector('.modal.show .template-select', { timeout: 10000 });

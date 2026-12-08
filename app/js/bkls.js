@@ -348,23 +348,19 @@
     String(v == null ? '' : v)
       .replace(/\s+/g, ' ')
       .trim();
-  // Giá trị QR = đúng giá trị ĐANG IN trên bản: dữ liệu cấu hình nếu có, ngược lại là dòng tĩnh của mẫu (bỏ nhãn "Tên chủ lâm sản(4):" / "Địa chỉ(6):").
-  const stripLabel = (line, re) => oneLine(String(line || '').replace(re, ''));
-  function qrFields(g, snap) {
-    g = g || {};
-    snap = snap || {};
-    return {
-      tenChu: oneLine(g.tenChu) || stripLabel(snap.tenChuLamSan, /^Tên chủ lâm sản\(4\):\s*/),
-      diaChiChu: oneLine(g.diaChiChu) || stripLabel(snap.diaChiChuLamSan, /^Địa chỉ\(6\):\s*/),
-    };
-  }
-  function qrPayload(soBkls, g, snap) {
-    const f = qrFields(g, snap);
-    return ['Số BKLS: ' + oneLine(soBkls), 'Tên chủ lâm sản: ' + f.tenChu, 'Địa chỉ chủ lâm sản: ' + f.diaChiChu].join('\n');
+  function qrPayload(soBkls, g) {
+    const fields = [
+      ['Số BKLS', oneLine(soBkls)],
+      ['Tên chủ lâm sản', oneLine(g && g.tenChu)],
+      ['Địa chỉ chủ lâm sản', oneLine(g && g.diaChiChu)],
+    ];
+    const missing = fields.filter(([, value]) => !value).map(([label]) => label);
+    if (missing.length) throw new Error('Thiếu dữ liệu BKLS: ' + missing.join(', ') + '.');
+    return fields.map(([label, value]) => label + ': ' + value).join('\n');
   }
   function qrPng(soBkls, ctx) {
     if (!HAK.Qr) throw new Error('Thiếu bộ sinh mã QR (js/qr.js) — không thể xuất BKLS có mã QR.');
-    const text = qrPayload(soBkls, ctx.g, ctx.snapshot);
+    const text = qrPayload(soBkls, ctx.g);
     let q;
     try {
       q = HAK.Qr.encode(text);

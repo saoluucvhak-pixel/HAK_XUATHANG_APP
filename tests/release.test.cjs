@@ -27,17 +27,13 @@ test('bộ cài NSIS loại đúng các file khôi phục / cấu hình dev như
     assert.ok(line.includes('/x "' + pat + '"'), 'setup.nsi phải loại ' + pat + ' — dòng: ' + line);
 });
 
-test('workflow bộ cài không ghi đè Release đã đăng cùng số phiên bản (file cài / SHA-256 / ghi chú không đổi sau khi công bố)', () => {
+test('workflow lưu bộ cài đã kiểm để phân phối nội bộ', () => {
   const y = fs.readFileSync(path.resolve('.github/workflows/build-setup.yml'), 'utf8');
-  assert.match(y, /gh release view "v\$env:VERSION"/, 'phải kiểm tra Release đã tồn tại');
-  const publish = y.slice(y.indexOf('- name: Publish release'));
-  assert.match(publish, /if: steps\.rel\.outputs\.EXISTS != 'true'/, 'bước đăng Release chỉ chạy khi chưa có Release cùng phiên bản');
-  assert.match(y, /publish:[\s\S]+?default: false\s+type: boolean/, 'bản dựng thủ công mặc định là QA');
-  assert.match(
-    publish,
-    /github\.event_name != 'workflow_dispatch' \|\| inputs\.publish == true/,
-    'publish=false phải chặn bước đăng Release'
-  );
+  assert.match(y, /workflow_dispatch:/);
+  assert.match(y, /contents: read/);
+  assert.match(y, /actions\/upload-artifact@/);
+  assert.doesNotMatch(y, /(?:softprops\/action-gh-release|gh release (?:create|upload))/);
+  assert.doesNotMatch(y, /build\.ps1.*-Qa/);
 });
 
 test('bộ cài chỉ dừng HAKDocs của thư mục cài (không dừng theo tên tiến trình làm ảnh hưởng bản cài / portable khác)', () => {

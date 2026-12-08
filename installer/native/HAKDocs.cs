@@ -1487,6 +1487,7 @@ class DbSession{public List<string> Scope;public string User;public DateTime Exp
   }catch(Exception e){Console.Error.WriteLine("Kiểm kê lỗi: "+e.Message);return 1;}
   finally{try{if(tmp!=null)Directory.Delete(tmp,true);}catch{}}
  }
+#if HAK_QA_BUILD
  static int RunProvisionNativeFixture(string dir){
   if(Environment.GetEnvironmentVariable("HAK_NATIVE_TEST_FIXTURE")!="1")return 2;
   try{
@@ -1509,6 +1510,7 @@ class DbSession{public List<string> Scope;public string User;public DateTime Exp
    return 0;
   }catch(Exception){return 1;}
  }
+#endif
  // Self-test of the native HAK V4 verifier against vectors made with a throw-away TEST issuer key (tools/gen-license-vectors.cjs).
  static int LicenseV4SelfTest(string file){
   var serializer=new JavaScriptSerializer();serializer.MaxJsonLength=Int32.MaxValue;
@@ -2132,9 +2134,11 @@ class DbSession{public List<string> Scope;public string User;public DateTime Exp
   readonly NativeLicenseRegistry licenses;
   internal NativeAccountRoutes(string credentialFile){file=credentialFile;login=new NativeLoginCore(file);licenses=new NativeLicenseRegistry(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(credentialFile)),"native-licenses.bin"));}
   static long NowSeconds(){return (long)(DateTime.UtcNow-new DateTime(1970,1,1,0,0,0,DateTimeKind.Utc)).TotalSeconds;}
-  // Production key only. A test key is honoured solely when the process was started with the test-fixture switch.
+  // The installed application uses the production key. The fixture key is compiled into the QA helper only.
   static string LicensePublicKey(){
+#if HAK_QA_BUILD
    if(Environment.GetEnvironmentVariable("HAK_NATIVE_TEST_FIXTURE")=="1"){var t=Environment.GetEnvironmentVariable("HAK_TEST_LICENSE_PUBKEY");if(!String.IsNullOrEmpty(t))return t;}
+#endif
    return LicenseV4.ProductionPublicKey;
   }
   static bool RegistryProblem(Exception e){return e is IOException||e is InvalidDataException||e is UnauthorizedAccessException||e is CryptographicException||e is InvalidOperationException||e is ArgumentException||e is FormatException;}
@@ -2337,11 +2341,13 @@ class DbSession{public List<string> Scope;public string User;public DateTime Exp
    code=200;return new Dictionary<string,object>{{"enforced",state!=null&&state.Entries.Count>0},{"installationId",state==null?null:state.InstallationId},{"entries",entries}};
   }
   static void PasswordFault(string point){
-   // Fault injection exists only when the test-fixture switch is set for the process; it is never set in production.
+   // Compile fault injection only into the QA helper.
+#if HAK_QA_BUILD
    if(Environment.GetEnvironmentVariable("HAK_NATIVE_TEST_FIXTURE")!="1")return;
    var fault=Environment.GetEnvironmentVariable("HAK_TEST_FAULT_PASSWORD");
    if(fault==point)throw new IOException("Injected fault: "+point);
    if(fault=="crash-"+point)Environment.Exit(99);
+#endif
   }
   static void SetPasswordRecord(NativeAccount a,string password){
    var saltBytes=new byte[16];
@@ -2794,7 +2800,9 @@ class DbSession{public List<string> Scope;public string User;public DateTime Exp
   if(args.Length==2&&args[0]=="--verify-prepared-sqlite-restore")return RunVerifyPreparedSqliteRestore(args[1]);
   if(args.Length==2&&args[0]=="--selftest-license-v4")return LicenseV4SelfTest(args[1]);
   if(args.Length==1&&args[0]=="--selftest-license-registry")return LicenseRegistrySelfTest()?0:1;
+#if HAK_QA_BUILD
   if(args.Length==2&&args[0]=="--provision-native-fixture")return RunProvisionNativeFixture(args[1]);
+#endif
   if(args.Length==2&&args[0]=="--ownership-inventory")return RunOwnershipInventory(args[1]);
   if(args.Length==2&&args[0]=="--apply-sqlite-restore")return RunApplyPreparedSqliteRestore(args[1]);
   if(args.Length==1&&args[0]=="--recover-sqlite-restore")return RunRecoverSqliteRestore();
