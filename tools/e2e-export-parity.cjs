@@ -122,6 +122,9 @@ const has = (txt, id) => new RegExp('(^|[^A-Za-z0-9])' + id + '([^0-9]|$)').test
   await setF(CASES[0][1]);
   await p.evaluate(() => {
     HAK.Pages._confirmScope = () => true;
+    for (const company of HAK.Config.data.companies) {
+      company.bklsOwnerAddress = 'Địa chỉ chủ lâm sản QA ' + company.id;
+    }
     window.savePackageBlob = HAK.Word.Files.saveBlob;
     HAK.Word.Files.saveBlob = async (blob, name) => {
       window.lastPackage = { name, bytes: [...new Uint8Array(await blob.arrayBuffer())] };
@@ -132,10 +135,19 @@ const has = (txt, id) => new RegExp('(^|[^A-Za-z0-9])' + id + '([^0-9]|$)').test
   await p.waitForFunction(() => window.lastPackage, null, { timeout: 20000 });
   const zipped = await JSZip.loadAsync(Uint8Array.from(await p.evaluate(() => window.lastPackage.bytes)));
   const entries = Object.keys(zipped.files);
-  check(
-    entries.some((f) => /^BKLS_.*_tong\.docx$/i.test(f)),
-    'ZIP có BKLS Mẫu 01 tổng'
-  );
+  const bklsName = entries.find((f) => /^BKLS_.*_tong\.docx$/i.test(f));
+  check(!!bklsName, 'ZIP có BKLS Mẫu 01 tổng');
+  if (bklsName) {
+    const { scanGray, pngToGray } = require('../tests/helpers/qr-raster.cjs');
+    const form = await JSZip.loadAsync(await zipped.file(bklsName).async('nodebuffer'));
+    const xml = await form.file('word/document.xml').async('string');
+    const png = await form.file('word/media/rIdHAKQR0.png').async('nodebuffer');
+    const qr = scanGray(pngToGray(png)).text;
+    check(
+      xml.includes('r:embed="rIdHAKQR0"') && qr.includes('Địa chỉ chủ lâm sản: Địa chỉ chủ lâm sản QA '),
+      'Mẫu 01 trong ZIP dùng QR từ hồ sơ đã xác nhận'
+    );
+  }
   check(
     entries.some((f) => /\.docx$/i.test(f) && !f.startsWith('BKLS_')),
     'ZIP có biên bản Word'

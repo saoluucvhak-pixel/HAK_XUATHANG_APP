@@ -1,0 +1,40 @@
+name: Kiểm chứng artifact bộ cài
+
+# Tải artifact đã ghim của một lần "Build Windows setup" trên runner, so SHA-256 bộ cài với SHA256SUMS.txt và BUILD_INFO.json,
+# in Run ID / Artifact ID / commit. Không dựng lại bộ cài, không phát hành, không ghi gì vào repo.
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/intelligent-brahmagupta-utz19c]
+    paths: ['installer/qa-artifact-pin.json']
+
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tải và kiểm chứng
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $pin = Get-Content installer/qa-artifact-pin.json -Raw | ConvertFrom-Json
+          $env:RUN_ID = [string]$pin.run_id
+          if ($env:RUN_ID -notmatch '^\d+$') { throw 'run_id không hợp lệ' }
+          $run = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:RUN_ID" | ConvertFrom-Json
+          "Run ID: $($run.id) | workflow: $($run.name) | head_sha: $($run.head_sha) | branch: $($run.head_branch) | status: $($run.status)/$($run.conclusion) | event: $($run.event)"
+          if ($run.conclusion -ne 'success') { throw 'Run chưa thành công' }
+          $arts = (gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:RUN_ID/artifacts" | ConvertFrom-Json).artifacts
+          foreach ($a in $arts) { "Artifact ID: $($a.id) | name: $($a.name) | size: $($a.size_in_bytes) | expired: $($a.expired) | digest: $($a.digest)" }
+          New-Item -ItemType Directory -Path dl | Out-Null
+          gh run download $env:RUN_ID --repo $env:GITHUB_REPOSITORY --name HAK_QuanLyXuatHang_Setup --dir dl
+          if ($LASTEXITCODE -ne 0) { throw 'Không tải được artifact' }
+          if ($run.head_sha -cne $pin.commit -or $run.conclusion -ne 'success') { throw 'Run dựng không khớp mốc ghim hoặc chưa đạt' }
+          $exe = & ./installer/verify-qa-artifact.ps1 -Directory dl -RunId $pin.run_id -ExpectedCommit $pin.commit -ExpectedSha256 $pin.sha256 -ExpectedVersion $pin.version
+          $actual = $pin.sha256
+          "KẾT QUẢ: ĐẠT — BUILD_INFO và SHA-256 khớp EXE $($exe.Name) ($actual)"

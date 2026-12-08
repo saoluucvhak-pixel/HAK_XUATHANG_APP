@@ -427,23 +427,55 @@ class HakDb {
       .map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, dec(v)])));
     return out;
   }
-  /** Bản sao nhất quán (VACUUM INTO) + băm; đích phải CHƯA tồn tại. */
+  /** Standalone snapshot preflight: read-only, no migration or metadata writes. */
+  static inspectSnapshot(file, expectedId) {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(expectedId || ''))
+      throw new HakDbError('io', 'Invalid expected database identity.');
+    if (!fs.existsSync(file) || ['-wal', '-shm', '-journal'].some((s) => fs.existsSync(file + s)))
+      throw new HakDbError('io', 'Missing or non-standalone database snapshot.');
+    const d = new DatabaseSync(file, { readOnly: true });
+    try {
+      d.exec('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON;');
+      const meta = (key) => d.prepare('SELECT value FROM meta WHERE key=?').get(key)?.value;
+      if (meta('schema_version') !== String(SCHEMAS[SCHEMAS.length - 1].v) || meta('database_id') !== expectedId)
+        throw new HakDbError('io', 'Snapshot schema or database identity mismatch.');
+      const ic = d.prepare('PRAGMA integrity_check').all();
+      if (ic.length !== 1 || Object.values(ic[0])[0] !== 'ok' || d.prepare('PRAGMA foreign_key_check').all().length)
+        throw new HakDbError('io', 'Snapshot integrity failed.');
+      return expectedId;
+    } finally {
+      d.close();
+    }
+  }
+  /** Bản sao nhất quán + kiểm tra chỉ đọc + công bố không ghi đè. */
   backup(dest) {
     if (fs.existsSync(dest)) throw new HakDbError('bad-request', 'Tệp đích đã tồn tại: ' + dest);
     fs.mkdirSync(path.dirname(dest), { recursive: true });
-    const tmp = dest + '.part';
+    const stage = fs.mkdtempSync(path.join(path.dirname(dest), '.hak-backup-'));
+    const tmp = path.join(stage, 'snapshot.db');
     try {
+      const databaseId = this.meta('database_id');
       this.db.prepare('VACUUM INTO ?').run(tmp);
-      fs.renameSync(tmp, dest);
-    } catch (e) {
+      HakDb.inspectSnapshot(tmp, databaseId);
+      const fd = fs.openSync(tmp, 'r+');
       try {
-        fs.rmSync(tmp, { force: true });
-      } catch (e2) {
-        /* bỏ qua */
+        fs.fsyncSync(fd);
+      } finally {
+        fs.closeSync(fd);
       }
+      const sha256 = sha256File(tmp);
+      const size = fs.statSync(tmp).size;
+      fs.linkSync(tmp, dest); // atomic no-overwrite publication; unsupported filesystems fail safely
+      return { path: dest, sha256, size, schema: this.schemaVersion(), databaseId };
+    } catch (e) {
       throw new HakDbError('io', 'Sao lưu thất bại: ' + e.message);
+    } finally {
+      try {
+        fs.rmSync(stage, { recursive: true, force: true });
+      } catch (e) {
+        /* giữ phần staging nếu không dọn được */
+      }
     }
-    return { path: dest, sha256: sha256File(dest), size: fs.statSync(dest).size, schema: this.schemaVersion() };
   }
   /** Mở TỆP sao lưu (chỉ đọc) và chạy integrity_check: trả 'ok' hoặc chuỗi lỗi đầu tiên. Dùng để xác nhận bản vừa ghi đọc lại được. */
   static integrityOfFile(file) {

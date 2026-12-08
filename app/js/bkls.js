@@ -24,6 +24,7 @@
   const loadScript = (src) => HAK.UI.loadScript(src); // bộ nạp dùng chung (ui.js)
   async function ensureAssets(needPdf) {
     if (!HAK.BklsAssets) await loadScript('js/bkls-assets.js');
+    if (!HAK.Qr) await loadScript('js/qr.js');
     if (needPdf && !(root.jspdf && root.jspdf.jsPDF)) await loadScript('libs/jspdf.umd.min.js');
   }
   function b64ToBuf(b64) {
@@ -35,7 +36,7 @@
   const templateBuffer = () => b64ToBuf(HAK.BklsAssets.template);
 
   /* ================= tiện ích số / ngày / chữ ================= */
-  const DON_VI = ['', 'nghìn', 'triệu', 'tỷ'];
+  const DON_VI = ['', 'nghìn', 'triệu', 'tỷ', 'nghìn tỷ', 'triệu tỷ'];
   const SO_CHU = ['không', 'một', 'hai', 'ba', 'bốn', 'năm', 'sáu', 'bảy', 'tám', 'chín'];
   function doc3(n, first) {
     const tram = Math.floor(n / 100),
@@ -63,12 +64,12 @@
     return p.join(' ').trim();
   }
   function soThanhChu(x) {
-    let ng = Math.trunc(x),
-      le = Math.round((x - ng) * 100);
-    if (le === 100) {
-      ng += 1;
-      le = 0;
-    }
+    if (!(Math.abs(x) < 1e18)) throw new RangeError('Số quá lớn để đọc bằng chữ'); // đơn vị chỉ có tới "triệu tỷ"; không đọc sai âm thầm
+    // Đọc đúng chuỗi đã làm tròn 2 chữ số như formatSoVN (số bằng chữ luôn khớp số bằng số, kể cả 12,05 → "không năm", không phải "năm").
+    const neg = x < 0,
+      parts2 = Math.abs(x).toFixed(2).split('.'),
+      ng = Number(parts2[0]),
+      le = Number(parts2[1]);
     let chu;
     if (ng === 0) chu = 'không';
     else {
@@ -86,13 +87,13 @@
       }
       chu = parts.join(' ');
     }
-    if (le > 0) chu += ' phẩy ' + doc3(le, true);
+    if (le > 0) chu += ' phẩy ' + (le < 10 ? 'không ' + SO_CHU[le] : doc3(le, true));
+    if (neg && (ng > 0 || le > 0)) chu = 'âm ' + chu;
     return chu.charAt(0).toUpperCase() + chu.slice(1);
   }
   function formatSoVN(n) {
-    const sign = n < 0 ? '-' : '';
-    n = Math.abs(n);
-    const p = n.toFixed(2).split('.');
+    const p = Math.abs(n).toFixed(2).split('.');
+    const sign = n < 0 && Number(p[0] + '.' + p[1]) !== 0 ? '-' : ''; // -0,004 làm tròn về 0 thì không hiện dấu âm
     return sign + p[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ',' + p[1];
   }
   const isValidDate = (d) => d instanceof Date && !isNaN(d);
@@ -336,6 +337,96 @@
       (noDv ? ' (' + fmtIntVN(noDv) + ' BKLS chưa có đơn vị vận chuyển)' : '') +
       '.';
     return { head, rows, lines: rows.length };
+  }
+
+  /* ================= Mã QR "Mã QR(3)": sinh từ dữ liệu thật của từng bản ================= */
+  // Nội dung QR (chủ lâm sản duyệt): Số BKLS, Tên chủ lâm sản, Địa chỉ chủ lâm sản — mỗi mục một dòng, UTF-8.
+  const QR_SIZE_EMU = 900000; // ≈ 2,5 cm vuông (ảnh tĩnh cũ: 722025 × 666369)
+  const QR_SCALE = 4,
+    QR_QUIET = 4;
+  const oneLine = (v) =>
+    String(v == null ? '' : v)
+      .replace(/\s+/g, ' ')
+      .trim();
+  function qrPayload(soBkls, g) {
+    const fields = [
+      ['Số BKLS', oneLine(soBkls)],
+      ['Tên chủ lâm sản', oneLine(g && g.tenChu)],
+      ['Địa chỉ chủ lâm sản', oneLine(g && g.diaChiChu)],
+    ];
+    const missing = fields.filter(([, value]) => !value).map(([label]) => label);
+    if (missing.length) throw new Error('Thiếu dữ liệu BKLS: ' + missing.join(', ') + '.');
+    return fields.map(([label, value]) => label + ': ' + value).join('\n');
+  }
+  function qrPng(soBkls, ctx) {
+    if (!HAK.Qr) throw new Error('Thiếu bộ sinh mã QR (js/qr.js) — không thể xuất BKLS có mã QR.');
+    const text = qrPayload(soBkls, ctx.g);
+    let q;
+    try {
+      q = HAK.Qr.encode(text);
+    } catch (e) {
+      if (e && e.name === 'RangeError')
+        throw new Error(
+          'Không tạo được mã QR: Số BKLS, tên chủ lâm sản, địa chỉ chủ lâm sản quá dài (' +
+            text.length +
+            ' ký tự). Hãy rút gọn rồi xuất lại.'
+        );
+      throw e;
+    }
+    return HAK.Qr.png(q, QR_SCALE, QR_QUIET);
+  }
+  /** Id quan hệ của ảnh QR tĩnh trong file mẫu (mẫu có đúng 1 ảnh) — null nếu không có. */
+  async function qrRelIdOf(zip) {
+    const f = zip.file('word/_rels/document.xml.rels');
+    if (!f) return null;
+    const rels = (await f.async('string')).match(/<Relationship\b[^>]*\/>/g) || [];
+    const imgs = rels.filter((r) => /relationships\/image"/.test(r) && /Target="media\/[^"]+"/.test(r));
+    if (imgs.length !== 1) return null;
+    return (imgs[0].match(/\bId="([^"]+)"/) || [])[1] || null;
+  }
+  /** Trong XML của một bản (tổng hoặc 1 xe): trỏ ảnh QR sang ảnh mới, đặt ô ảnh vuông, đổi mô tả. */
+  function qrRewireXml(xml, oldId, newId) {
+    const sq = String(QR_SIZE_EMU);
+    return xml.replace(/<w:drawing>(?:(?!<\/w:drawing>)[\s\S])*<\/w:drawing>/g, (d) => {
+      if (d.indexOf('r:embed="' + oldId + '"') < 0) return d;
+      return d
+        .replace('r:embed="' + oldId + '"', 'r:embed="' + newId + '"')
+        .replace(/cx="\d+" cy="\d+"/g, 'cx="' + sq + '" cy="' + sq + '"')
+        .replace(/ descr="[^"]*"/g, ' descr="Mã QR: số BKLS, tên chủ lâm sản, địa chỉ chủ lâm sản"');
+    });
+  }
+  /** Ghi các ảnh QR mới (id → PNG) vào gói Word, bỏ ảnh tĩnh cũ. */
+  async function qrWriteParts(zip, oldId, images) {
+    let rels = await zip.file('word/_rels/document.xml.rels').async('string');
+    const old = rels.match(new RegExp('<Relationship\\b[^>]*\\bId="' + oldId + '"[^>]*/>'));
+    const oldTarget = old && (old[0].match(/Target="([^"]+)"/) || [])[1];
+    if (old) rels = rels.replace(old[0], '');
+    let add = '';
+    images.forEach((png, id) => {
+      zip.file('word/media/' + id + '.png', png);
+      add +=
+        '<Relationship Id="' +
+        id +
+        '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/' +
+        id +
+        '.png"/>';
+    });
+    zip.file('word/_rels/document.xml.rels', rels.replace('</Relationships>', add + '</Relationships>'));
+    if (oldTarget) zip.remove('word/' + oldTarget);
+    const ct = await zip.file('[Content_Types].xml').async('string');
+    if (!/Extension="png"/i.test(ct))
+      zip.file('[Content_Types].xml', ct.replace(/(<Types\b[^>]*>)/, '$1<Default Extension="png" ContentType="image/png"/>'));
+  }
+
+  async function writeSingleQr(zip, xml, soBkls, ctx, oldId = null) {
+    oldId = oldId || (await qrRelIdOf(zip));
+    if (!oldId) throw new Error('Không tìm thấy vị trí mã QR trong mẫu BKLS đi kèm.');
+    const id = 'rIdHAKQR0';
+    const output = qrRewireXml(xml, oldId, id);
+    if (output === xml) throw new Error('Không gắn được mã QR vào mẫu BKLS.');
+    if (!HAK.Qr) await loadScript('js/qr.js');
+    await qrWriteParts(zip, oldId, new Map([[id, qrPng(soBkls, ctx)]]));
+    return output;
   }
 
   /* ================= đọc dòng tĩnh của file mẫu ================= */
@@ -610,6 +701,7 @@
     let s = new XMLSerializer().serializeToString(xmlDoc);
     const d = splitDoc(s);
     s = d.header + compactBody(d.body) + END_P + d.sectPr + d.footer; // vừa 1 trang (xem compactBody)
+    s = await writeSingleQr(zip, s, lot.soBkls, ctx);
     if (!s.startsWith('<?xml')) s = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n' + s;
     zip.file('word/document.xml', s);
     return zip.generateAsync({ type: 'blob', mimeType: DOCX_MIME, compression: 'DEFLATE', compressionOptions: { level: 6 } });
@@ -737,23 +829,9 @@
         throw new Error('Đoạn văn "' + k + '" xuất hiện ' + c + ' lần trong file mẫu (cần đúng 1 lần) — không thể ghép an toàn.');
     }
 
-    // Sang trang: gắn "pageBreakBefore" vào đoạn đầu của mỗi xe từ xe thứ 2 (không chèn thêm đoạn ngắt riêng → không phát sinh
-    // dòng trống đầu trang). Đoạn đầu mẫu mà là đoạn được thay chữ / không phải đoạn văn → dùng đoạn ngắt tí hon dự phòng.
-    const first = topBlocks(recordXml)[0],
-      firstXml = first ? recordXml.slice(first.s, first.e) : '';
-    const canPbb = /^<w:p\b/.test(firstXml) && !/\/>$/.test(firstXml) && !allKeys.some((k) => spliceMap[k].originalXml === firstXml);
-    let recordNext = recordXml,
-      sep = '';
-    if (canPbb) {
-      let p2 = firstXml;
-      if (/<w:pPr>/.test(p2)) {
-        const pp = p2.match(/<w:pPr>(?:\s*<w:(?:pStyle|keepNext|keepLines)\b[^>]*\/>)*/)[0]; // đúng thứ tự phần tử trong pPr
-        p2 = p2.replace(pp, pp + '<w:pageBreakBefore/>');
-      } else p2 = p2.replace(/^<w:p\b[^>]*>/, (o) => o + '<w:pPr><w:pageBreakBefore/></w:pPr>');
-      recordNext = recordXml.slice(0, first.s) + p2 + recordXml.slice(first.e);
-    } else
-      sep =
-        '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/></w:rPr></w:pPr><w:r><w:rPr><w:sz w:val="2"/></w:rPr><w:br w:type="page"/></w:r></w:p>';
+    // Dùng ngắt trang Word tường minh để bản Word và trình xem trước PDF chia cùng một xe trên mỗi trang.
+    const separator =
+      '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/></w:rPr></w:pPr><w:r><w:rPr><w:sz w:val="2"/></w:rPr><w:br w:type="page"/></w:r></w:p>';
 
     // Đánh số mục (1. Thông tin chủ lâm sản … 5. Hồ sơ kèm theo) BẮT ĐẦU LẠI TỪ 1 cho từng xe: mỗi xe dùng một danh sách
     // đánh số riêng (w:num mới cùng abstractNum, startOverride = 1) — trước đây xe thứ 2 ra "6. … 10.".
@@ -773,17 +851,24 @@
     const newNums = [];
     const lvlOv = lvls.map((l) => '<w:lvlOverride w:ilvl="' + l + '"><w:startOverride w:val="1"/></w:lvlOverride>').join('');
 
+    const qrOld = await qrRelIdOf(zip),
+      qrImages = new Map();
     const parts = [];
     const a = from || 0,
       b = to === undefined ? lot.trips.length : to,
       total = b - a;
     for (let i = a; i < b; i++) {
       const values = tripValues(ctx, lot, lot.trips[i], soRiengOf(lot, i));
-      let rec = i === a ? recordXml : recordNext;
+      let rec = recordXml;
       for (const k of allKeys) {
         if (values[k] == null) continue;
         const sp = spliceMap[k];
         rec = rec.replace(sp.originalXml, () => sp.prefix + escapeXmlText(values[k]) + sp.suffix);
+      }
+      if (qrOld) {
+        const qid = 'rIdHAKQR' + (i - a);
+        qrImages.set(qid, qrPng(soRiengOf(lot, i), ctx));
+        rec = qrRewireXml(rec, qrOld, qid);
       }
       if (renum && i > a) {
         const map = {};
@@ -794,7 +879,7 @@
         });
         rec = rec.replace(/<w:numId w:val="(\d+)"\/>/g, (m, id) => (map[id] ? '<w:numId w:val="' + map[id] + '"/>' : m));
       }
-      if (i > a && sep) parts.push(sep);
+      if (i > a) parts.push(separator);
       parts.push(rec);
       if (onProgress && ((i - a) % 200 === 0 || i === b - 1)) onProgress(i - a + 1, total);
       if ((i - a) % 10 === 0) await tick();
@@ -803,6 +888,7 @@
     parts.length = 0;
     if (!s.startsWith('<?xml')) s = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n' + s;
     zip.file('word/document.xml', s);
+    if (qrOld) await qrWriteParts(zip, qrOld, qrImages);
     if (renum && newNums.length) zip.file('word/numbering.xml', numXml.replace('</w:numbering>', newNums.join('') + '</w:numbering>'));
     // Mức nén 3 (thay vì 6): file hàng nghìn trang nén nhanh gấp ~2 lần, dung lượng chỉ lớn hơn ~20%.
     return zip.generateAsync({ type: 'blob', mimeType: DOCX_MIME, compression: 'DEFLATE', compressionOptions: { level: 3 } });
@@ -1123,6 +1209,8 @@
     tripValues,
     docxTotal,
     docxPerVehicle,
+    qrPayload,
+    writeSingleQr,
     buildPdf,
     /** Số BKLS riêng của xe thứ i (0-based) trong bộ số `soBkls` — đúng số in trên bản từng xe (báo cáo Xuất hàng dùng lại). */
     tripNo: (soBkls, i) => soRiengOf({ soBkls }, i),

@@ -153,10 +153,10 @@ const login = async (page, [u, p]) => {
     assert.equal(R.parseRequest(reqC).body.acct, acct, 'mã nội bộ, không phải tên đăng nhập');
     assert.ok(!reqC.includes(Buffer.from(ADMIN[0]).toString('base64url')), 'không lộ tên đăng nhập');
     // Phản hồi sai trước: mã kích hoạt HAKA4, khóa lạ, hết hạn, mật khẩu yếu — KHÔNG làm mất khả năng dùng phản hồi đúng
-    const fillGrant = async (g, pw) => {
+    const fillGrant = async (g, pw, repeated = pw) => {
       await page.fill('#auCode', g);
       await page.fill('#auPw', pw);
-      await page.fill('#auPw2', pw);
+      await page.fill('#auPw2', repeated);
       await submit(page);
     };
     await fillGrant('HAKA4.AAAA', 'matkhau-moi-12345');
@@ -170,6 +170,29 @@ const login = async (page, [u, p]) => {
     await fillGrant(good, 'ngan'); // mật khẩu yếu: hủy trước commit
     await page.getByText('tối thiểu 8 ký tự').waitFor();
     assert.equal(await page.evaluate(() => HAK.Store.get('hak.auth.v1').recovery.consumed.length), 0, 'chưa tiêu thụ');
+    await fillGrant(good, 'matkhau-moi-12345', 'lap-lai-khong-khop');
+    await page.getByText('Hai lần nhập mật khẩu không khớp.').waitFor();
+    const beforeExpiry = await page.evaluate(() => HAK.Store.get('hak.auth.v1'));
+    const issuedAt = Math.floor(Date.now() / 1000);
+    const expiring = sign(reqC, { iat: issuedAt - 899, exp: issuedAt + 1 });
+    const late = await page.evaluate(
+      async ([wire, now]) => {
+        const originalClock = HAK.License.clockCheck;
+        let checks = 0;
+        HAK.License.clockCheck = () => ({ now: ++checks === 1 ? now : now + 2, anomaly: false });
+        try {
+          await HAK.Auth.recoveryCommit('company', wire, 'matkhau-moi-12345');
+          return '';
+        } catch (error) {
+          return error.message;
+        } finally {
+          HAK.License.clockCheck = originalClock;
+        }
+      },
+      [expiring, issuedAt]
+    );
+    assert.match(late, /đã hết hạn/, 'kiểm lại hạn phản hồi trước khi ghi mật khẩu');
+    assert.deepEqual(await page.evaluate(() => HAK.Store.get('hak.auth.v1')), beforeExpiry, 'giữ credential, pending và mã đã dùng');
     await fillGrant(good, 'matkhau-moi-12345');
     await page.locator('#auForgot').waitFor();
     const afterC = await page.evaluate(() => HAK.Store.get('hak.auth.v1'));

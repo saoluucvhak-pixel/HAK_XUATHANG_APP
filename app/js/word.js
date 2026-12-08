@@ -402,6 +402,7 @@
         const bytes = files[i].bytes || (files[i].bytes = await Render.render(files[i].tpl, files[i].data));
         const holder = document.createElement('div');
         holder.className = 'print-doc';
+        if (files[i].tpl) holder.dataset.printTemplate = files[i].tpl;
         host.appendChild(holder);
         await root.docx.renderAsync(bytes.buffer ? new Blob([bytes], { type: DOCX_MIME }) : bytes, holder, null, {
           className: 'docx',

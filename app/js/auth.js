@@ -105,12 +105,17 @@
     return st && Array.isArray(st.cos) && st.cos.length ? st.cos.slice() : null;
   };
   const companies = () => (HAK.Config && HAK.Config.data && HAK.Config.data.companies) || [];
+  const nativeCompanies = () => {
+    const n = HAK.NativeSession;
+    return n && n.state === 'active' && Array.isArray(n.companies) && n.companies.length ? n.companies : null;
+  };
   function allowedCos() {
     const st = station();
     const licensed = HAK.License && HAK.License.companyIds ? HAK.License.companyIds() : []; // giấy phép HAK: chỉ làm các công ty có giấy phép
     return companies()
       .map((c) => c.id)
-      .filter((id) => (!st || st.includes(id)) && (!licensed.length || licensed.includes(id)));
+      .filter((id) => (!st || st.includes(id)) && (!licensed.length || licensed.includes(id)))
+      .filter((id) => !nativeCompanies() || nativeCompanies().includes(id)); // phiên native: chỉ các công ty được cấp trong kho native
   }
   let cur = null,
     curCo = '',
@@ -132,8 +137,9 @@
   };
   const reload = () => (HAK.reloadAfterWrites ? HAK.reloadAfterWrites() : location.reload());
 
-  async function save(expected, next) {
+  async function save(expected, next, beforeWrite) {
     if (HAK.Store.flush) await HAK.Store.flush();
+    beforeWrite?.();
     if (HAK.DB && HAK.DB.usable()) {
       const sqlite = HAK.Storage && HAK.Storage.mode === 'sqlite';
       await HAK.DB.kvCas(
@@ -149,6 +155,7 @@
       if (JSON.stringify(rawData()) !== JSON.stringify(expected)) throw new Error('Cài đặt đăng nhập đã thay đổi. Hãy tải lại ứng dụng.');
       if (HAK.Store.set(KEY, next) === false) throw new Error('Không lưu được cấu hình đăng nhập.');
     }
+    await HAK.NativeSession?.syncAccounts?.(); // kho tài khoản native theo kịp thay đổi tài khoản (chỉ quản trị đồng bộ được)
   }
 
   /** Dữ liệu đăng nhập mới. Chế độ tài khoản giữ các tài khoản khác (thay đúng tài khoản `account` tại chỗ); về một người thì
@@ -487,6 +494,7 @@
       if (!name || name.length > 80) throw new Error('Nhập họ tên từ 1 đến 80 ký tự.');
       if (!/^[a-z0-9._-]{2,32}$/.test(username)) throw new Error('Tên đăng nhập 2–32 ký tự, gồm chữ không dấu, số hoặc dấu . _ -.');
       const password = newPassword(form);
+      HAK.NativeSession?.remember?.(username, password);
       const account = { id: (expected && expected.profileId) || 'u' + newStamp(), username, name, stamp: newStamp() };
       await setPassword(account, password);
       const next = modeData(expected || {}, 'account', account);
@@ -581,11 +589,22 @@
       const old = rawData();
       const account = loginUser(old || {}, normUser($('#auUser').value));
       const password = $('#auPw').value;
+      if (HAK.NativeSession?.enrolled?.()) {
+        // Đã có kho native: HAKDocs là nơi xác minh mật khẩu; bản ghi tài khoản của app chỉ cho biết hồ sơ hiển thị.
+        const native = await HAK.NativeSession.login(normUser($('#auUser').value), password);
+        if (native !== 'active' || !account) {
+          $('#auPw').value = '';
+          rejected('Sai tên đăng nhập hoặc mật khẩu.', who);
+        }
+        clearAttempts(who);
+        return login(account);
+      }
       if (!(await checkPw(account, password))) {
         $('#auPw').value = '';
         rejected('Sai tên đăng nhập hoặc mật khẩu.', who);
       }
       clearAttempts(who);
+      HAK.NativeSession?.remember?.(normUser($('#auUser').value), password);
       if (!legacyLogin(old)) return login(account);
       const next = migratedAccount(account);
       if (isLegacy(next) && subtleHas()) await setPassword(next, password);
@@ -675,7 +694,7 @@
       return stop('Bản cài này chưa có khóa công khai của HAK nên chưa dùng được cách này. Hãy dùng mã khôi phục, hoặc liên hệ HAK.');
     let request;
     try {
-      // Mỗi lần mở màn hình tạo một yêu cầu mới (kèm khóa riêng giữ trên máy để giải mã thông tin công ty); yêu cầu cũ không còn dùng được.
+      // Yêu cầu đang chờ còn hợp lệ (đúng máy, đúng khóa riêng, trong hạn, chưa hoàn thành) được giữ khi mở lại màn hình; chỉ tạo mới khi không còn hợp lệ.
       request = await HAK.License.beginRequest();
     } catch (e) {
       return stop(e.message);
@@ -753,13 +772,37 @@
   function rememberCompany(co) {
     sessSet({ uid: cur.id, stamp: cur.stamp, co });
     const last = HAK.Store.get(LASTCO, {}) || {};
-    if (last[cur.id] !== co) HAK.Store.set(LASTCO, { ...last, [cur.id]: co });
+    if (last[cur.id] !== co) HAK.Store.set(LASTCO, { ...last, [cur.id]: co }, { optional: true }); // tùy chọn cá nhân: lỗi ghi không được chặn việc vào app
   }
-  function enter(co) {
+  // Nạp lại sau đăng nhập đầu: nếu ghi tùy chọn "công ty gần nhất" lỗi tạm thời thì ghi lại và thử lại; cuối cùng vẫn nạp lại
+  // (đây chỉ là tùy chọn cá nhân; không để cổng đăng nhập kẹt vô thời hạn khi flush thất bại).
+  async function reloadResilient(co) {
+    for (let i = 0; i < 3; i++) {
+      if ((await reload()) !== false) return; // reloadAfterWrites không ném lỗi: trả false khi chưa nạp lại được
+      await new Promise((ok) => setTimeout(ok, 300 * (i + 1)));
+      const last = HAK.Store.get(LASTCO, {}) || {};
+      HAK.Store.set(LASTCO, { ...last, [cur.id]: co }, { optional: true });
+    }
+    location.reload();
+  }
+  async function enter(co) {
     curCo = co;
     rememberCompany(co);
+    try {
+      await HAK.NativeSession?.establish?.(co);
+    } catch (e) {
+      // Công ty không được cấp trong kho native: không vào app bằng phiên cũ.
+      return logout();
+    }
+    if (HAK.NativeSession?.needsReload) {
+      // Đăng nhập native lần đầu trong cửa sổ này: nạp lại để toàn bộ dữ liệu được đọc bằng phiên native, không bằng phiên khởi động.
+      HAK.NativeSession.needsReload = false;
+      reloadResilient(co);
+      return new Promise(() => {});
+    }
     hideGate();
     paintIdentity();
+    HAK.License?.watchExpiry?.();
     if (resolveGate) {
       const done = resolveGate;
       resolveGate = null;
@@ -767,9 +810,10 @@
     }
   }
 
-  function login(account) {
+  async function login(account) {
     cur = account;
     loggedIn = true;
+    await HAK.NativeSession?.signIn?.(); // chọn công ty theo danh sách công ty của phiên native
     const allowed = allowedCos();
     if (allowed.length > 1) screenCompany(false);
     else enter(allowed[0] || '');
@@ -850,13 +894,22 @@
     }
     return true;
   }
-  function logout() {
+  async function logout() {
     Object.keys(stepAt).forEach((k) => delete stepAt[k]);
+    // Ghi nốt dữ liệu đang chờ KHI PHIÊN CÒN HỢP LỆ (tối đa vài giây). Sau khi thu hồi phiên, các lần ghi còn dở sẽ bị 401 mãi mãi
+    // và reloadAfterWrites chờ chúng → màn hình "Đang đăng xuất…" treo, không bao giờ về trang đăng nhập (lỗi đã gặp ở bước 6 e2e BKLS).
+    try {
+      await auditSettled(5000); // nhật ký từ chối quyền ghi bằng chính phiên này: phải xong TRƯỚC khi thu hồi phiên, kẻo bị 401 và mất sự kiện
+      if (HAK.Store && HAK.Store.flush) await HAK.Store.flush(8000);
+    } catch (e) {
+      /* không chờ thêm: vẫn đăng xuất */
+    }
     sessSet(null);
+    await HAK.NativeSession?.logout?.();
     cur = null;
     loggedIn = false;
     showGate('<p class="mb-0">Đang đăng xuất…</p>');
-    reload();
+    location.reload(); // phiên đã bị thu hồi: không còn gì có thể ghi, không chờ ghi nữa
   }
 
   async function applyInstallerChoice(expected) {
@@ -897,8 +950,11 @@
     const session = sessGet(),
       account = d.v === 2 && d.mode === 'account' && session ? d.users.find((u) => u.id === session.uid && !u.disabled) : null;
     if (account && session && session.uid === account.id && session.stamp === account.stamp) {
+      const nativeResume = await HAK.NativeSession?.resume?.(); // trước allowedCos(): danh sách công ty theo phiên native
       const allowed = allowedCos();
-      if (allowed.includes(session.co) || !allowed.length) {
+      // Đã có kho native: không có phiên native hợp lệ thì phải đăng nhập lại (không quay về phiên khởi động).
+      const nativeOk = nativeResume === 'ok' || (nativeResume === 'none' && !HAK.Storage?.bootstrapOnly);
+      if ((allowed.includes(session.co) || !allowed.length) && nativeOk) {
         cur = account;
         loggedIn = true;
         return enter(allowed.includes(session.co) ? session.co : '');
@@ -924,19 +980,60 @@
     return u ? P().roleOf(u) : null;
   }
   const can = (perm) => !!P() && P().can(role(), perm);
+  /** Quản trị chính: chế độ một người (toàn quyền), hoặc tài khoản đầu tiên (profileId) đang là Quản trị. Máy chủ vẫn kiểm tra lại. */
+  function isPrimary() {
+    const d = rawData();
+    if (!(d && d.v === 2 && d.mode === 'account')) return role() === 'single';
+    return role() === 'admin' && !!cur && cur.id === d.profileId;
+  }
+  /**
+   * Nhật ký các lần bị từ chối quyền trong phiên làm việc này (chỉ số thứ tự + quyền + đã ghi được hay chưa; không chứa dữ liệu nghiệp vụ).
+   * Mỗi lần từ chối ghi ĐÚNG MỘT dòng nhật ký, gắn `seq=N` để đối chiếu từng lần với từng bản ghi (phân biệt ghi muộn với mất sự kiện).
+   */
+  const denials = [];
+  const denialPending = new Set();
+  let denySeq = 0;
+  /** Chờ mọi lần ghi nhật ký từ chối đang chạy xong (thành công hoặc thất bại); tối đa maxMs. Không ném lỗi. */
+  async function auditSettled(maxMs = 8000) {
+    let timer;
+    try {
+      await Promise.race([
+        (async () => {
+          while (denialPending.size) await Promise.allSettled(Array.from(denialPending));
+        })(),
+        new Promise((ok) => (timer = setTimeout(ok, maxMs))),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+    return denialPending.size === 0;
+  }
   /** Ném lỗi PERMISSION_DENIED (và ghi nhật ký) nếu phiên hiện tại không có quyền `perm`. */
   function authorize(perm) {
     if (can(perm)) return true;
     const e = new Error('Tài khoản không có quyền thực hiện thao tác này.');
     e.code = 'PERMISSION_DENIED';
-    if (HAK.Audit && HAK.Audit.log)
-      HAK.Audit.log({
-        action: 'PERMISSION_DENIED',
-        entity: 'auth',
-        id: cur ? cur.id : null,
-        actor: cur ? cur.username || cur.name : null,
-        after: 'perm=' + perm + '; role=' + role(),
-      }).catch(() => {});
+    if (HAK.Audit && HAK.Audit.log) {
+      const rec = { seq: ++denySeq, perm, logged: undefined };
+      denials.push(rec);
+      const pr = Promise.resolve(
+        HAK.Audit.log({
+          action: 'PERMISSION_DENIED',
+          entity: 'auth',
+          id: cur ? cur.id : null,
+          actor: cur ? cur.username || cur.name : null,
+          after: 'perm=' + perm + '; role=' + role() + '; seq=' + rec.seq,
+        })
+      )
+        .then((ok) => {
+          rec.logged = ok === true;
+        })
+        .catch(() => {
+          rec.logged = false;
+        })
+        .finally(() => denialPending.delete(pr));
+      denialPending.add(pr);
+    }
     throw e;
   }
   /* ---------------- Quản trị bản cài và xác thực lại (step-up) ---------------- */
@@ -956,16 +1053,37 @@
     if (d && d.v === 2 && d.mode === 'account' && loggedIn) return { kind: 'admin', label: 'Mật khẩu tài khoản của bạn' };
     return { kind: null };
   }
+  const stepContext = () => JSON.stringify([cur?.id || null, curCo, role()]);
+  function assertStepContext(expected, perm) {
+    if (stepContext() !== expected) {
+      const e = new Error('Tài khoản hoặc công ty đã thay đổi. Hãy xác nhận lại thao tác.');
+      e.code = 'OPERATION_CANCELLED';
+      throw e;
+    }
+    authorize(perm);
+  }
+  const stepCredential = (kind) => {
+    const d = rawData();
+    return kind === 'install' ? installRec() : (d?.users || []).find((u) => u.id === cur?.id && !u.disabled);
+  };
+  const stepVerifier = (rec) => JSON.stringify([rec?.id, rec?.hash, rec?.salt, rec?.kdf, rec?.iter]);
   /** Kiểm tra quyền rồi xác thực lại bằng mật khẩu phù hợp (có khóa thử sai bền). Ném lỗi nếu sai. */
   async function stepUp(perm, password) {
     authorize(perm);
     const info = stepUpInfo(perm);
     if (!info.kind) return true;
+    const context = stepContext();
     const who = info.kind === 'install' ? 'install' : lockOf(cur.username);
     checkAttempts(who);
-    const d = rawData();
-    const rec = info.kind === 'install' ? installRec() : (d.users || []).find((u) => u.id === cur.id);
-    if (!(rec && (await checkPw(rec, password || '')))) rejected('Mật khẩu xác nhận không đúng.', who);
+    const rec = stepCredential(info.kind);
+    const ok = rec && (await checkPw(rec, password || ''));
+    assertStepContext(context, perm);
+    if (stepVerifier(rec) !== stepVerifier(stepCredential(info.kind))) {
+      const e = new Error('Thông tin xác thực đã thay đổi. Hãy xác nhận lại thao tác.');
+      e.code = 'OPERATION_CANCELLED';
+      throw e;
+    }
+    if (!ok) rejected('Mật khẩu xác nhận không đúng.', who);
     clearAttempts(who);
     return true;
   }
@@ -1004,15 +1122,22 @@
     authorize(perm);
     const info = stepUpInfo(perm);
     if (!info.kind) return true;
-    if (stepAt[perm] && Date.now() - stepAt[perm] < STEP_WINDOW) return true;
+    const context = stepContext();
+    const verifier = stepVerifier(stepCredential(info.kind));
+    const cached = stepAt[perm];
+    const now = Date.now();
+    if (cached && cached.context === context && cached.verifier === verifier && now >= cached.at && now - cached.at < STEP_WINDOW)
+      return true;
     const pw = await promptPassword(info.label);
     if (pw === null) {
       const e = new Error('Đã hủy xác nhận.');
       e.code = 'OPERATION_CANCELLED';
       throw e;
     }
+    assertStepContext(context, perm);
     await stepUp(perm, pw);
-    stepAt[perm] = Date.now();
+    assertStepContext(context, perm);
+    stepAt[perm] = { at: Date.now(), context, verifier: stepVerifier(stepCredential(info.kind)) };
     return true;
   }
   /** Thiết lập / đổi mật khẩu Quản trị bản cài (tách khỏi tài khoản nghiệp vụ). Cần Quản trị đăng nhập + mật khẩu của họ; nếu đã có thì
@@ -1202,9 +1327,12 @@
   async function recoveryCommit(scope, grantWire, newPw) {
     const problem = pwProblem(newPw);
     if (problem) throw new Error(problem);
-    const { grant, pending } = await recoveryVerify(scope, grantWire); // xác minh lại ngay trước ghi (đóng khe TOCTOU)
     const expected = rawData();
-    const cur = recState();
+    const { grant, pending } = await recoveryVerify(scope, grantWire);
+    const cur = expected?.recovery;
+    const original = cur?.pending?.[scope];
+    if (original?.state !== 'pending' || original.wire !== pending.wire)
+      throw new Error(R1().message({ code: 'RECOVERY_REQUEST_MISMATCH' }));
     const rec = { pending: { ...cur.pending }, consumed: [...cur.consumed, grant.gid].slice(-50) };
     delete rec.pending[scope];
     let next, lockWho;
@@ -1216,13 +1344,18 @@
       next = { ...expected, users: expected.users.map((u) => (u.id === target.id ? updated : u)), recovery: rec };
       lockWho = lockOf(target.username);
     } else {
-      if (!expected.install) throw new Error('Chưa thiết lập Quản trị bản cài.');
+      if (!expected.install || pending.acct !== 'i' + expected.install.stamp)
+        throw new Error('Tài khoản đích không còn hợp lệ. Hãy tạo yêu cầu mới.');
       const updated = { stamp: newStamp() };
       await setPassword(updated, newPw);
       next = { ...expected, install: updated, recovery: rec };
       lockWho = 'install';
     }
-    await save(expected, next); // commit duy nhất
+    await save(expected, next, () => {
+      const clock = nowVerified();
+      if (clock.anomaly) throw new Error(R1().message({ code: 'RECOVERY_CLOCK_ANOMALY' }));
+      if (clock.now > grant.exp) throw new Error(R1().message({ code: 'RECOVERY_EXPIRED' }));
+    }); // commit duy nhất, sau khi kiểm lại hạn qua bước băm và ghi đang chờ
     clearAttempts(lockWho);
     clearAttempts('rec');
     await audit('AUTH_RESET', null, 'scope=' + scope + '; via=HAKR1');
@@ -1467,6 +1600,25 @@
       const who = lockOf($('#auUser').value);
       checkAttempts(who);
       const account = loginUser(expected, normUser($('#auUser').value));
+      if (!disable && HAK.NativeSession?.state === 'active') {
+        // Đã đăng nhập native: HAKDocs xác minh mật khẩu hiện tại, ghi kho DPAPI và thu hồi mọi phiên của tài khoản này; app không tự sửa bản băm.
+        if (!(account && account.id === cur.id)) rejected('Sai tên đăng nhập hoặc mật khẩu.', who);
+        const fresh = newPassword(form);
+        try {
+          await HAK.NativeSession.changePassword($('#auCurrent').value, fresh);
+        } catch (e) {
+          if (e.status === 401) rejected('Sai tên đăng nhập hoặc mật khẩu.', who);
+          throw e;
+        }
+        clearAttempts(who);
+        Object.keys(stepAt).forEach((k) => delete stepAt[k]);
+        sessSet(null);
+        cur = null;
+        loggedIn = false;
+        showGate('<p class="mb-0">Đã đổi mật khẩu. Hãy đăng nhập lại bằng mật khẩu mới.</p>');
+        reload();
+        return;
+      }
       if (!(account && account.id === cur.id && (await checkPw(account, $('#auCurrent').value))))
         rejected('Sai tên đăng nhập hoặc mật khẩu.', who);
       clearAttempts(who);
@@ -1577,11 +1729,14 @@
       });
     },
     logout,
+    auditSettled,
+    denials: () => denials.map((d) => ({ seq: d.seq, perm: d.perm, logged: d.logged })),
     current: () => cur,
     usesAccount: () => loggedIn,
     isAdmin: () => !!cur,
     role,
     can,
+    isPrimary,
     authorize,
     guardedLeave,
     recoveryAvailable,
@@ -1590,6 +1745,7 @@
     recoveryCommit,
     screenRecovery1: screenRec1,
     stepUp,
+    promptPassword,
     requireStepUp,
     stepUpInfo,
     setInstallAdmin,

@@ -63,9 +63,17 @@
     const ctl = typeof AbortController === 'function' ? new AbortController() : null,
       timer = ctl ? setTimeout(() => ctl.abort(), opt.timeout || 120000) : null;
     try {
-      // Yêu cầu CHỈ ĐỌC (đọc bảng, kiểm tra; KHÔNG áp dụng cho thăm dò trạng thái) gặp lỗi mạng tạm thời (vd Windows hết bộ đệm socket: ERR_NO_BUFFER_SPACE) thì thử lại ngắn.
+      // Yêu cầu CHỈ ĐỌC (đọc bảng, kiểm tra, thăm dò trạng thái) gặp lỗi mạng tạm thời (vd Windows hết bộ đệm socket: ERR_NO_BUFFER_SPACE) thì thử lại ngắn.
       // Yêu cầu GHI không thử lại: không biết đã tới máy chủ chưa → tránh ghi trùng (khóa lạc quan chỉ chặn ghi đè, không chặn thêm mới).
-      const readOnly = path === '/db/query' || path === '/db/check';
+      const readOnly = path === '/db/query' || path === '/db/check' || path === '/db/status';
+      // Ngoại lệ có chứng minh: giao dịch chỉ gồm put/del khóa kv là LẶP LẠI ĐƯỢC (cùng giá trị) — lỗi truyền (không có phản hồi HTTP) được thử lại tối đa 3 lần.
+      // Không áp dụng cho append (nhật ký), clear, bảng nghiệp vụ hay giao dịch rỗng. Chẩn đoán an toàn: chỉ đếm, không ghi khóa/giá trị/token.
+      const repeatable =
+        path === '/db/tx' &&
+        body &&
+        Array.isArray(body.ops) &&
+        body.ops.length > 0 &&
+        body.ops.every((o) => o && o.table === 'kv' && (o.op === 'put' || o.op === 'del'));
       for (let attempt = 0; ; attempt++) {
         try {
           const payload = body === undefined ? undefined : JSON.stringify(body);
@@ -82,7 +90,11 @@
           });
           break;
         } catch (e) {
-          if (!readOnly || attempt >= 3 || (e && e.name === 'AbortError')) throw e;
+          if (!(readOnly || repeatable) || attempt >= 3 || (e && e.name === 'AbortError')) {
+            S.netFaults.failed++;
+            throw e;
+          }
+          S.netFaults.retried++;
           await new Promise((ok) => setTimeout(ok, 150 * (attempt + 1)));
         }
       }
@@ -117,6 +129,8 @@
     S.session = null;
     const j = await call('/db/session', { scope, user: user || '' }, { noSession: true });
     S.session = j.session;
+    // Bản cài đã có kho tài khoản native: phiên khởi động chỉ đọc được vài khóa tối thiểu để xác thực; dữ liệu nghiệp vụ cần đăng nhập native.
+    if (user === 'boot') S.bootstrapOnly = !!j.bootstrap;
     S.scope = scope;
     S.user = user || '';
     return j;
@@ -186,7 +200,18 @@
     }
     let st = null;
     try {
-      st = await call('/db/status', undefined, { noSession: true, timeout: 4000 });
+      // Máy chậm/đang tải nặng lúc mở app: lần thăm dò đầu có thể quá 4 giây → thử lại tối đa 3 lần (tổng ≤ ~13 giây) trước khi coi là không có HAKDocs (chỉ với lỗi quá thời gian),
+      // để không âm thầm rơi sang chế độ không SQLite chỉ vì một lần chậm.
+      for (let attempt = 0; ; attempt++) {
+        try {
+          st = await call('/db/status', undefined, { noSession: true, timeout: 4000 });
+          break;
+        } catch (e) {
+          // Chỉ thử lại khi quá thời gian (máy chậm); lỗi mạng khác đã được thử lại ngắn bên trong call().
+          if (attempt >= 2 || !(e && e.cause && e.cause.name === 'AbortError')) throw e;
+          await new Promise((ok) => setTimeout(ok, 300));
+        }
+      }
     } catch (e) {
       S.available = false;
       if (expected) {
@@ -202,7 +227,26 @@
     S.status = st;
     if (st.active === 'sqlite') {
       try {
-        await openSession(null, 'boot');
+        // Đã đăng nhập native trong cửa sổ này (tải lại sau đăng nhập/đổi công ty): dùng lại phiên đó, không mở phiên khởi động.
+        let resumed = false;
+        try {
+          const saved = JSON.parse(root.sessionStorage.getItem('hak.native.v1') || 'null');
+          if (saved && /^native\.[0-9a-f]{64}$/.test(saved.session || '')) {
+            S.session = saved.session;
+            await call('/db/native/session');
+            S.bootstrapOnly = false;
+            S.nativeBoot = true;
+            resumed = true;
+          }
+        } catch (e) {
+          S.session = null;
+          try {
+            root.sessionStorage.removeItem('hak.native.v1');
+          } catch (e2) {
+            /* sessionStorage bị chặn */
+          }
+        }
+        if (!resumed) await openSession(null, 'boot');
         await hydrate();
         S.mode = 'sqlite';
         hint.set('sqlite');
@@ -221,6 +265,28 @@
 
   S.call = call;
   S.pendingWrites = () => writes.size;
+  // chẩn đoán: số lỗi truyền đã thử lại / đã bỏ cuộc; giữ qua lần nạp lại trong cùng cửa sổ (sessionStorage), không chứa dữ liệu
+  S.netFaults = (() => {
+    const o = { retried: 0, failed: 0 };
+    try {
+      const j = JSON.parse(root.sessionStorage.getItem('hak.netfaults') || '{}');
+      o.retried = Number(j.retried) || 0;
+      o.failed = Number(j.failed) || 0;
+    } catch (e) {
+      /* bỏ qua */
+    }
+    return new Proxy(o, {
+      set(t, k, v) {
+        t[k] = v;
+        try {
+          root.sessionStorage.setItem('hak.netfaults', JSON.stringify(t));
+        } catch (e) {
+          /* bỏ qua */
+        }
+        return true;
+      },
+    });
+  })();
   let reloading = null;
   HAK.reloadAfterWrites = (delayMs = 0, maxMs = 15000) => {
     if (reloading) return reloading;

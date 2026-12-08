@@ -380,6 +380,11 @@ test('sao lưu VACUUM INTO: bản sao nhất quán, mở lại được, băm kh
   const r = db.backup(dest);
   assert.equal(r.sha256, sha256File(dest));
   assert.equal(r.schema, 1);
+  assert.equal(r.databaseId, db.meta('database_id'));
+  assert.equal(HakDb.inspectSnapshot(dest, r.databaseId), r.databaseId);
+  assert.equal(sha256File(dest), r.sha256);
+  assert.throws(() => HakDb.inspectSnapshot(dest, '00000000-0000-4000-8000-000000000000'), /identity/);
+  assert.equal(sha256File(dest), r.sha256);
   throwsCode(() => db.backup(dest), 'bad-request');
   db.tx([{ op: 'put', table: 'contracts', row: contract('hd2') }]); // ghi tiếp sau sao lưu không ảnh hưởng bản sao
   const copy = HakDb.open(dest);

@@ -1,0 +1,189 @@
+{
+  "standard": "HAK_DATA_OWNERSHIP_STANDARD V1.0 (docs/standards/11_ACCEPTANCE_EXECUTION)",
+  "app": "HAK_XUATHANG_APP",
+  "architecture": "B1 một kho SQLite dùng chung (ngoại lệ đã duyệt 01/12/2026)",
+  "sourceSha": "xem HAK_PROGRESS.md",
+  "note": "Chưa kiểm kê file, cache, draft, report, dữ liệu dẫn xuất và toàn bộ entrypoint; chỉ kiểm kê bảng SQLite. Inventory phải đối chiếu schema runtime.",
+  "objects": [
+    {
+      "object": "meta",
+      "classification": "SYSTEM_INTERNAL",
+      "pkFkOwnerKey": "—",
+      "ownerResolver": "Không có route cho renderer (Tb() từ chối 'meta')",
+      "testIds": "—",
+      "status": "ENFORCED",
+      "gapOrNote": "HakDb.Tb"
+    },
+    {
+      "object": "kv",
+      "classification": "SYSTEM_INTERNAL (theo khóa)",
+      "pkFkOwnerKey": "—",
+      "ownerResolver": "hak.auth.*, hak.config.*, hak.license*, hak.scope.*: chỉ quản trị ghi; hak.auth.v1 che băm với phiên không phải quản trị; xóa/ghi theo where bị từ chối; tùy chọn cá nhân mở cho mọi tài khoản. Khóa nghiệp vụ còn lại chưa có owner theo công ty",
+      "testIds": "tools/e2e-native-security.cjs (H2, H3, M2)",
+      "status": "PARTIAL",
+      "gapOrNote": "hak.catalog.v1 (Danh mục: khách hàng, hợp đồng, tờ khai của mọi công ty) là OWNER_UNKNOWN nhưng đọc được bởi mọi phiên có report.read; cần tách theo công ty (xem kế hoạch)"
+    },
+    {
+      "object": "customers",
+      "classification": "OWNER_DIRECT",
+      "pkFkOwnerKey": "company_id",
+      "ownerResolver": "company_id xác minh theo phạm vi phiên native",
+      "testIds": "tools/e2e-native-flows.cjs, tests/e2e-native-license",
+      "status": "ENFORCED",
+      "gapOrNote": ""
+    },
+    {
+      "object": "archive_records",
+      "classification": "OWNER_DIRECT",
+      "pkFkOwnerKey": "company_id",
+      "ownerResolver": "như trên",
+      "testIds": "tools/e2e-native-flows.cjs, e2e-native-license, e2e-native-security",
+      "status": "ENFORCED",
+      "gapOrNote": ""
+    },
+    {
+      "object": "issued",
+      "classification": "OWNER_DIRECT",
+      "pkFkOwnerKey": "company_id",
+      "ownerResolver": "như trên",
+      "testIds": "tools/e2e-native-flows.cjs",
+      "status": "ENFORCED",
+      "gapOrNote": ""
+    },
+    {
+      "object": "audit_log",
+      "classification": "OWNER_DIRECT",
+      "pkFkOwnerKey": "company_id",
+      "ownerResolver": "như trên; append không nhận seq; không xóa toàn bảng. actor/company_id do client khai (L7)",
+      "testIds": "tools/e2e-native-flows.cjs",
+      "status": "PARTIAL",
+      "gapOrNote": "actor chưa lấy từ phiên native"
+    },
+    {
+      "object": "archive_data",
+      "classification": "OWNER_INHERITED",
+      "pkFkOwnerKey": "archive_records.id (record_id)",
+      "ownerResolver": "lọc đọc, kiểm put/del/clear theo company_id của hồ sơ cha (H1)",
+      "testIds": "tools/e2e-native-security.cjs (H1)",
+      "status": "ENFORCED",
+      "gapOrNote": ""
+    },
+    {
+      "object": "archive_tickets",
+      "classification": "OWNER_INHERITED",
+      "pkFkOwnerKey": "archive_records.id (record_id)",
+      "ownerResolver": "như archive_data",
+      "testIds": "tools/e2e-native-security.cjs (H1 đọc); put/del dùng cùng ChildScope",
+      "status": "ENFORCED",
+      "gapOrNote": "chưa có ca ghi riêng cho archive_tickets"
+    },
+    {
+      "object": "contracts",
+      "classification": "OWNER_DIRECT (contracts, từ bên xuất nội bộ) / OWNER_INHERITED (các bảng con)",
+      "pkFkOwnerKey": "exporter_id/principal_id/buyer_id (không được suy owner từ MST đối tác)",
+      "ownerResolver": "contracts: exporter_id -> customers.company_id (khách hàng nội bộ); con kế thừa qua contract_id / decl_id; không rõ hoặc mâu thuẫn => không ai đọc/ghi được qua /db/native/*",
+      "testIds": "HAKDocs.exe --selftest-owned-query (ContractChainOwnershipSelfTest)",
+      "status": "ENFORCED_STRICT_PATH",
+      "gapOrNote": "Danh mục hak.catalog.v1 giữ dùng chung theo quyết định chủ sở hữu; đường nghiêm ngặt đã có resolver. Đường cũ /db/query và giao diện chưa chuyển; cần chạy ownership-inventory trên bản sao lưu production (cách ly, chỉ đọc) để biết tỷ lệ UNKNOWN"
+    },
+    {
+      "object": "contract_details",
+      "classification": "OWNER_DIRECT (contracts, từ bên xuất nội bộ) / OWNER_INHERITED (các bảng con)",
+      "pkFkOwnerKey": "contract_id → contracts",
+      "ownerResolver": "contracts: exporter_id -> customers.company_id (khách hàng nội bộ); con kế thừa qua contract_id / decl_id; không rõ hoặc mâu thuẫn => không ai đọc/ghi được qua /db/native/*",
+      "testIds": "HAKDocs.exe --selftest-owned-query (ContractChainOwnershipSelfTest)",
+      "status": "ENFORCED_STRICT_PATH",
+      "gapOrNote": "Danh mục hak.catalog.v1 giữ dùng chung theo quyết định chủ sở hữu; đường nghiêm ngặt đã có resolver. Đường cũ /db/query và giao diện chưa chuyển; cần chạy ownership-inventory trên bản sao lưu production (cách ly, chỉ đọc) để biết tỷ lệ UNKNOWN"
+    },
+    {
+      "object": "contract_addenda",
+      "classification": "OWNER_DIRECT (contracts, từ bên xuất nội bộ) / OWNER_INHERITED (các bảng con)",
+      "pkFkOwnerKey": "contract_id → contracts",
+      "ownerResolver": "contracts: exporter_id -> customers.company_id (khách hàng nội bộ); con kế thừa qua contract_id / decl_id; không rõ hoặc mâu thuẫn => không ai đọc/ghi được qua /db/native/*",
+      "testIds": "HAKDocs.exe --selftest-owned-query (ContractChainOwnershipSelfTest)",
+      "status": "ENFORCED_STRICT_PATH",
+      "gapOrNote": "Danh mục hak.catalog.v1 giữ dùng chung theo quyết định chủ sở hữu; đường nghiêm ngặt đã có resolver. Đường cũ /db/query và giao diện chưa chuyển; cần chạy ownership-inventory trên bản sao lưu production (cách ly, chỉ đọc) để biết tỷ lệ UNKNOWN"
+    },
+    {
+      "object": "customs_decls",
+      "classification": "OWNER_DIRECT (contracts, từ bên xuất nội bộ) / OWNER_INHERITED (các bảng con)",
+      "pkFkOwnerKey": "contract_id → contracts",
+      "ownerResolver": "contracts: exporter_id -> customers.company_id (khách hàng nội bộ); con kế thừa qua contract_id / decl_id; không rõ hoặc mâu thuẫn => không ai đọc/ghi được qua /db/native/*",
+      "testIds": "HAKDocs.exe --selftest-owned-query (ContractChainOwnershipSelfTest)",
+      "status": "ENFORCED_STRICT_PATH",
+      "gapOrNote": "Danh mục hak.catalog.v1 giữ dùng chung theo quyết định chủ sở hữu; đường nghiêm ngặt đã có resolver. Đường cũ /db/query và giao diện chưa chuyển; cần chạy ownership-inventory trên bản sao lưu production (cách ly, chỉ đọc) để biết tỷ lệ UNKNOWN"
+    },
+    {
+      "object": "customs_supplements",
+      "classification": "OWNER_DIRECT (contracts, từ bên xuất nội bộ) / OWNER_INHERITED (các bảng con)",
+      "pkFkOwnerKey": "decl_id → customs_decls",
+      "ownerResolver": "contracts: exporter_id -> customers.company_id (khách hàng nội bộ); con kế thừa qua contract_id / decl_id; không rõ hoặc mâu thuẫn => không ai đọc/ghi được qua /db/native/*",
+      "testIds": "HAKDocs.exe --selftest-owned-query (ContractChainOwnershipSelfTest)",
+      "status": "ENFORCED_STRICT_PATH",
+      "gapOrNote": "Danh mục hak.catalog.v1 giữ dùng chung theo quyết định chủ sở hữu; đường nghiêm ngặt đã có resolver. Đường cũ /db/query và giao diện chưa chuyển; cần chạy ownership-inventory trên bản sao lưu production (cách ly, chỉ đọc) để biết tỷ lệ UNKNOWN"
+    },
+    {
+      "object": "customs_payments",
+      "classification": "OWNER_DIRECT (contracts, từ bên xuất nội bộ) / OWNER_INHERITED (các bảng con)",
+      "pkFkOwnerKey": "decl_id → customs_decls",
+      "ownerResolver": "contracts: exporter_id -> customers.company_id (khách hàng nội bộ); con kế thừa qua contract_id / decl_id; không rõ hoặc mâu thuẫn => không ai đọc/ghi được qua /db/native/*",
+      "testIds": "HAKDocs.exe --selftest-owned-query (ContractChainOwnershipSelfTest)",
+      "status": "ENFORCED_STRICT_PATH",
+      "gapOrNote": "Danh mục hak.catalog.v1 giữ dùng chung theo quyết định chủ sở hữu; đường nghiêm ngặt đã có resolver. Đường cũ /db/query và giao diện chưa chuyển; cần chạy ownership-inventory trên bản sao lưu production (cách ly, chỉ đọc) để biết tỷ lệ UNKNOWN"
+    },
+    {
+      "object": "batches",
+      "classification": "OWNER_DIRECT (batches) / OWNER_INHERITED (batch_files)",
+      "pkFkOwnerKey": "—",
+      "ownerResolver": "Chứng từ đã phát hành (issued.company_id) tham chiếu đợt (type + fileName): đúng một công ty = DETERMINED; nhiều công ty = CONFLICT cách ly; không có = UNKNOWN cách ly. Bản ghi mới: đóng dấu công ty đang làm việc từ phiên đã xác thực. Lưu trong meta own|...",
+      "testIds": "HAKDocs.exe --selftest-ownership-migration; tools/e2e-native-security.cjs (Ownership)",
+      "status": "ENFORCED_LEGACY_AND_STRICT_READ",
+      "gapOrNote": "Chưa kiểm kê dữ liệu production (chưa có bản sao lưu): UNKNOWN/CONFLICT chưa biết số lượng. Gán thủ công: /db/ownership (chỉ tài khoản toàn quyền, step-up, ghi audit)"
+    },
+    {
+      "object": "batch_files",
+      "classification": "OWNER_DIRECT (batches) / OWNER_INHERITED (batch_files)",
+      "pkFkOwnerKey": "batch_id → batches",
+      "ownerResolver": "Chứng từ đã phát hành (issued.company_id) tham chiếu đợt (type + fileName): đúng một công ty = DETERMINED; nhiều công ty = CONFLICT cách ly; không có = UNKNOWN cách ly. Bản ghi mới: đóng dấu công ty đang làm việc từ phiên đã xác thực. Lưu trong meta own|...",
+      "testIds": "HAKDocs.exe --selftest-ownership-migration; tools/e2e-native-security.cjs (Ownership)",
+      "status": "ENFORCED_LEGACY_AND_STRICT_READ",
+      "gapOrNote": "Chưa kiểm kê dữ liệu production (chưa có bản sao lưu): UNKNOWN/CONFLICT chưa biết số lượng. Gán thủ công: /db/ownership (chỉ tài khoản toàn quyền, step-up, ghi audit)"
+    },
+    {
+      "object": "attachments",
+      "classification": "OWNER_INHERITED (từ hợp đồng/tờ khai tham chiếu mã tệp *Files; đồng sở hữu khi nhiều công ty cùng tham chiếu)",
+      "pkFkOwnerKey": "—",
+      "ownerResolver": "Mã tệp trong mảng *Files của hợp đồng/chi tiết/phụ lục/tờ khai có owner xác minh; tệp mới: dấu công ty ghi; cùng nội dung của tệp đã có chủ: đồng sở hữu",
+      "testIds": "HAKDocs.exe --selftest-ownership-migration; tools/e2e-native-security.cjs (Ownership)",
+      "status": "ENFORCED_LEGACY_AND_STRICT_READ",
+      "gapOrNote": "Tệp chưa được tham chiếu = UNKNOWN cách ly, gán thủ công qua /db/ownership. Chưa kiểm kê production"
+    },
+    {
+      "object": "bkls_templates",
+      "classification": "SHARED_REFERENCE",
+      "pkFkOwnerKey": "—",
+      "ownerResolver": "Mẫu cấu trúc dùng chung (phiên bản + hiệu lực), không chứa dữ liệu riêng của công ty; mọi vai trò xem/chọn; tải lên, thay thế, xóa cần quyền templates.manage (quản trị), kiểm tại lớp tin cậy (HAKDocs SystemTablesForbidden), giao diện ẩn nút",
+      "testIds": "tools/e2e-native-kcs-adversarial.cjs (GAP: bkls_templates; Hợp lệ: quản trị tải lên rồi xóa mẫu); tests/permissions.test.cjs",
+      "status": "ENFORCED_SHARED_REFERENCE",
+      "gapOrNote": "Theo quyết định chủ sở hữu 2026-12-07. Không chứa dữ liệu hồ sơ/bảng kê phát sinh"
+    },
+    {
+      "object": "record_versions",
+      "classification": "OWNER_UNKNOWN (từ chối mặc định)",
+      "pkFkOwnerKey": "record_id (không có FK)",
+      "ownerResolver": "Giao diện không dùng ở thời điểm chạy; /db/query và /db/tx từ chối mọi phiên giới hạn công ty (kể cả quản trị công ty và quản trị chính)",
+      "testIds": "tools/e2e-native-security.cjs (Ownership)",
+      "status": "ENFORCED",
+      "gapOrNote": "Cần xác minh loại bản ghi trước khi thiết lập quan hệ với bản ghi gốc"
+    },
+    {
+      "object": "quarantine",
+      "classification": "SYSTEM_INTERNAL",
+      "pkFkOwnerKey": "—",
+      "ownerResolver": "Phiên không phải quản trị chính: không đọc; chỉ ghi dòng dẫn xuất source=catalog (id 'catalog|...', xóa theo where {source:'catalog'}) cùng giao dịch lưu hak.catalog.v1; không xóa toàn bảng; dùng cho di trú (quản trị chính)",
+      "testIds": "tools/e2e-native-kcs-adversarial.cjs (GAP: quarantine; Hợp lệ: nhập liệu lưu Danh mục kèm quarantine)",
+      "status": "ENFORCED",
+      "gapOrNote": "Theo quyết định chủ sở hữu 2026-12-07; dữ liệu cách ly giữ nguồn gốc (source, record_id) để xử lý đúng công ty bằng thao tác có xác thực"
+    }
+  ]
+}

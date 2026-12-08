@@ -193,6 +193,14 @@
 
       const savedConfig = (fn) => (HAK.Yearbook ? HAK.Yearbook.underContext(src ? null : HAK.Yearbook.active(type), fn) : fn());
       const giao = savedConfig(() => HAK.Config.company(p.giaoId));
+      const diaChiChu = String(giao.bklsOwnerAddress || '').trim();
+      if (giao.id !== p.giaoId || !diaChiChu) {
+        toast(
+          'Chưa có địa chỉ chủ lâm sản đã xác nhận. Hãy kiểm tra bên xuất và bổ sung “Địa chỉ chủ lâm sản trên BKLS” trong Cài đặt → Công ty.',
+          'error'
+        );
+        return;
+      }
       const kg = p.khoGiaoId ? savedConfig(() => HAK.Config.warehouse(p.khoGiaoId)) : null;
       const kn = p.khoNhanId ? savedConfig(() => HAK.Config.warehouse(p.khoNhanId)) : null;
       const xuatKhoTai = kg ? kg.address || kg.name : '';
@@ -200,7 +208,7 @@
       const gCommon = {
         tenChu: HAK.Config.companyAttr(giao, 'cua'),
         mstChu: (giao.tax || '').trim(),
-        diaChiChu: (giao.address || '').trim(),
+        diaChiChu,
         dienThoaiChu: (giao.phone || '').trim(),
         email: (giao.email || '').trim(),
         nguonGoc: p.bklsNguonGoc || NGUON_GOC_DEF,

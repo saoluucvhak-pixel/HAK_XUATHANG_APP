@@ -73,7 +73,10 @@ test('đúng mật khẩu xóa đếm sai và khóa; kho hỏng/không ghi đư�
 });
 test('khóa đăng nhập thuộc máy: không vào sao lưu và gói khôi phục không ghi đè được', () => {
   const src = fs.readFileSync(path.join(__dirname, '../app/js/backup.js'), 'utf8');
-  assert.equal((src.match(/k !== LOCKOUT_KEY/g) || []).length, 3, 'loại khỏi sao lưu, bản chụp trước khôi phục, xóa-khi-khôi phục');
+  assert.match(src, /k !== LOCKOUT_KEY/); // export
+  assert.match(src, /const canUndoKey = \(k\)[\s\S]*?\[[^\]]*LOCKOUT_KEY[^\]]*\]\.includes\(k\)/);
+  assert.match(src, /if \(canUndoKey\(k\)\) keys\[k\]/); // snapshot
+  assert.match(src, /if \(!canUndoKey\(k\)/); // undo
   assert.match(src, /k === LOCKOUT_KEY \|\| k === LICENSE_KEY\) continue/);
 });
 

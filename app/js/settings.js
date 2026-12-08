@@ -16,6 +16,7 @@
     ['kind', 'Loại', 3],
     ['tax', 'Mã số thuế / MST', 3],
     ['address', 'Địa chỉ', 9],
+    ['bklsOwnerAddress', 'Địa chỉ chủ lâm sản trên BKLS', 12],
     ['rep', 'Người đại diện', 4],
     ['salutation', 'Xưng hô', 2],
     ['position', 'Chức vụ', 3],
@@ -274,6 +275,7 @@
         f.value = HAK.License.licensedFields(HAK.License.get(c.tax).company)[k];
         f.help = 'Lấy từ giấy phép HAK. Muốn đổi, xin HAK cấp lại mã và file rồi nạp ở tab Tài khoản.';
       }
+      if (k === 'bklsOwnerAddress') f.help = 'Chỉ nhập khi đã xác nhận công ty này là chủ lâm sản và địa chỉ đúng với hồ sơ BKLS.';
       if (k === 'kind')
         Object.assign(f, {
           type: 'select',
@@ -908,6 +910,10 @@
           toast('Cài đặt chung có thay đổi CHƯA LƯU — quay lại Cài đặt → Chung bấm 💾 Lưu (hoặc Hủy thay đổi).', 'warning');
       });
       if (HAK.ExcelTemplate && HAK.ExcelTemplate.initUI) HAK.ExcelTemplate.initUI();
+      const ownTab = $('[data-bs-target="#tab-ownership"]');
+      if (ownTab && HAK.OwnershipUI) ownTab.addEventListener('shown.bs.tab', () => HAK.OwnershipUI.mount($('#ownershipBody')));
+      // Chỉ quản trị chính thấy tab gán chủ sở hữu (máy chủ vẫn tự kiểm tra quyền).
+      if (ownTab && ownTab.closest('li') && !(HAK.Auth && HAK.Auth.isPrimary && HAK.Auth.isPrimary())) ownTab.closest('li').hidden = true;
       this.render();
     },
     render() {

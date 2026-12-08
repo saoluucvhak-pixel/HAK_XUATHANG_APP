@@ -95,6 +95,14 @@
         if (!select.value) select.value = 'legacy';
       }
       options((params.bklsTemplate && params.bklsTemplate.id) || HAK.Store.get('hak.bkls.lastTemplate', 'legacy'));
+      // Mẫu BKLS là tài liệu dùng chung: chỉ tài khoản có quyền quản lý mẫu mới tải lên / thay thế / xóa (máy chủ cũng kiểm lại).
+      const mayManage = !HAK.Auth || !HAK.Auth.can || HAK.Auth.can('templates.manage');
+      if (!mayManage) {
+        q('.upload-template').disabled = true;
+        q('.upload-template').closest('label').classList.add('disabled');
+        q('.delete-template').disabled = true;
+        q('.error').textContent = 'Chỉ tài khoản có quyền quản lý mẫu mới tải lên hoặc xóa mẫu.';
+      }
       q('.upload-template').onchange = async (e) => {
         q('.create').disabled = true;
         try {
@@ -326,7 +334,12 @@
       else if (s.startsWith('Hồ sơ kèm theo')) value = '6. Hồ sơ kèm theo (nếu có): Hợp đồng số ' + (ctx.g.contractNo || '……………………') + '.';
       if (value) replaceParagraph(p, (text(p).trim().startsWith('-') ? '- ' : '') + value);
     }
-    zip.file('word/document.xml', new XMLSerializer().serializeToString(doc));
+    let xml = new XMLSerializer().serializeToString(doc);
+    if (rec.id === 'form01') {
+      const number = v.soBklsLine.replace(/^Số\(1\):\s*/, '');
+      xml = await HAK.Bkls.writeSingleQr(zip, xml, number, ctx, 'rIdHAKQR');
+    }
+    zip.file('word/document.xml', xml);
     return zip.generateAsync({ type: 'uint8array' });
   }
   async function generate(rec, ctx, lot, want, base, onProgress) {

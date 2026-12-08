@@ -17,6 +17,7 @@
     'data.restore': ['admin', 'single'], // khôi phục, nhập dữ liệu cũ hàng loạt
     'period.close': ['admin', 'single'], // chốt / mở kỳ, đóng năm
     'license.update': ['admin', 'single'], // nạp / cập nhật giấy phép của công ty
+    'templates.manage': ['admin', 'single'], // tải lên / thay thế / xóa mẫu BKLS dùng chung (mẫu là tài liệu tham chiếu chung)
     'users.manage': ['admin'], // quản lý tài khoản, vai trò (chế độ single không có tài khoản)
     'auth.mode': ['admin', 'single'], // đổi chế độ một người ↔ tài khoản
     'company.add': ['admin', 'single'], // thêm giấy phép công ty (cộng thêm kiểm tra Quản trị bản cài)

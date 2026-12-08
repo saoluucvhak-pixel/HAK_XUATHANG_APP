@@ -59,6 +59,7 @@ test('L-03: tự sao lưu ghi lỗi giữa chừng → không để lại tệp 
   global.window = global;
   global.HAK = {};
   global.JSZip = require('../app/libs/jszip.min.js');
+  global.crypto = require('node:crypto').webcrypto;
   HAK.Store = {
     get: (k, d) => (store.has(k) ? JSON.parse(store.get(k)) : d),
     set: (k, v) => {

@@ -121,7 +121,7 @@
       const db = HAK.DB && HAK.DB.usable() ? HAK.DB : null;
       if (opts && opts.dbCommitted) writeErrors.delete(key);
       if (db && !(opts && opts.dbCommitted))
-        trackWrite(key, db.kvPut(key, val, ls), !ls || !!(HAK.Storage && HAK.Storage.mode === 'sqlite'));
+        trackWrite(key, db.kvPut(key, val, ls), !(opts && opts.optional) && (!ls || !!(HAK.Storage && HAK.Storage.mode === 'sqlite')));
       if (!ls && !db) {
         this._fail(key);
         return false;

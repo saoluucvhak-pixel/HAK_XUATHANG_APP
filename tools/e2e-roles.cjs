@@ -96,7 +96,7 @@ const tryCall = (page, src) =>
   };
   await asUser(['view1', 'mk-view1-123']);
   assert.equal(await page.evaluate(() => HAK.Auth.role()), 'view');
-  for (const src of [
+  const VIEW_OPS = [
     "await HAK.Issued.add({id:'v1',type:'PXKKVCNB',no:'1'})",
     "await HAK.Batches.save('guikho',{fileName:'a.xlsx'},new ArrayBuffer(2))",
     'await HAK.Backup.restoreFile({})',
@@ -104,13 +104,68 @@ const tryCall = (page, src) =>
     'await HAK.YearClose.closeYear(2025)',
     'await HAK.Catalog.persist()',
     "await HAK.Auth.manageUsers('x',{type:'disable',id:'x'})",
-  ])
+  ];
+  const auditRows = async (actor) =>
+    (
+      await page.evaluate(async () =>
+        (await HAK.Audit.list({ entity: 'auth', limit: 1000 })).filter((r) => r.action === 'PERMISSION_DENIED')
+      )
+    ).filter((r) => r.actor === actor);
+  // Mỗi thao tác bị từ chối phải sinh ĐÚNG MỘT lần từ chối (đối chiếu bằng số thứ tự), không hơn không kém.
+  for (const src of VIEW_OPS) {
+    const before = (await page.evaluate(() => HAK.Auth.denials())).length;
     assert.equal(await tryCall(page, src), 'PERMISSION_DENIED', src);
+    const after = (await page.evaluate(() => HAK.Auth.denials())).length;
+    assert.equal(after - before, 1, 'Mỗi thao tác bị từ chối ghi đúng 1 lần từ chối: ' + src + ' → ' + (after - before));
+  }
   assert.equal(await page.evaluate(() => HAK.Auth.can('report.read')), true);
-  const denied = await page.evaluate(
-    async () => (await HAK.Audit.list({ entity: 'auth' })).filter((r) => r.action === 'PERMISSION_DENIED').length
+  // Không chờ giờ cố định: chờ ĐÚNG lúc mọi lần ghi nhật ký đã xong, rồi đối chiếu từng lần với từng bản ghi.
+  assert.equal(await page.evaluate(() => HAK.Auth.auditSettled()), true, 'Mọi lần ghi nhật ký từ chối phải xong');
+  const dn = await page.evaluate(() => HAK.Auth.denials());
+  assert.equal(dn.length, VIEW_OPS.length, 'Số lần từ chối = số thao tác (' + dn.length + ')');
+  assert.ok(
+    dn.every((d) => d.logged === true),
+    'Không lần từ chối nào bị mất nhật ký: ' + JSON.stringify(dn)
   );
-  assert.ok(denied >= 5, 'ghi nhật ký PERMISSION_DENIED: ' + denied);
+  const rows = await auditRows('view1');
+  for (const d of dn) {
+    const hit = rows.filter((r) => new RegExp('seq=' + d.seq + '$').test(r.after || ''));
+    assert.equal(hit.length, 1, 'Lần từ chối #' + d.seq + ' (' + d.perm + ') có đúng 1 bản ghi nhật ký, thực tế ' + hit.length);
+  }
+  assert.equal(rows.length, VIEW_OPS.length, 'Tổng bản ghi nhật ký của view1 = ' + rows.length);
+
+  // Đăng xuất NGAY sau một thao tác bị từ chối: sự kiện không mất (nhật ký xong trước khi thu hồi phiên); mở lại app vẫn thấy đúng 1 bản ghi.
+  assert.equal(await tryCall(page, "await HAK.Issued.add({id:'v2',type:'PXKKVCNB',no:'2'})"), 'PERMISSION_DENIED');
+  await page.evaluate(() => HAK.Auth.logout());
+  await login(page, ADMIN);
+  await chooseCompany(page);
+  let rowsAdmin = await auditRows('view1');
+  assert.equal(rowsAdmin.length, VIEW_OPS.length + 1, 'Sau đăng xuất ngay: nhật ký còn đủ ' + rowsAdmin.length);
+  await page.reload();
+  await page.waitForFunction(() => typeof HAK !== 'undefined' && HAK.Auth);
+  rowsAdmin = await auditRows('view1').catch(() => null);
+  if (rowsAdmin) assert.equal(rowsAdmin.length, VIEW_OPS.length + 1, 'Sau mở lại app: không mất/trùng nhật ký: ' + rowsAdmin.length);
+
+  // Ghi nhật ký LỖI: thao tác vẫn bị từ chối (không ném lỗi khác, không treo), lần từ chối được đánh dấu chưa ghi được.
+  await asUser(['view1', 'mk-view1-123']);
+  const failCase = await page.evaluate(async () => {
+    const orig = HAK.Audit.log;
+    HAK.Audit.log = () => Promise.reject(new Error('mô phỏng lỗi ghi nhật ký'));
+    let code = null;
+    try {
+      await HAK.Issued.add({ id: 'v3', type: 'PXKKVCNB', no: '3' });
+    } catch (e) {
+      code = e.code;
+    } finally {
+      HAK.Audit.log = orig;
+    }
+    const settled = await HAK.Auth.auditSettled();
+    return { code, settled, denials: HAK.Auth.denials() };
+  });
+  assert.equal(failCase.code, 'PERMISSION_DENIED');
+  assert.equal(failCase.settled, true);
+  assert.equal(failCase.denials.length, 1);
+  assert.equal(failCase.denials[0].logged, false, 'Lỗi ghi nhật ký được ghi nhận, không bị nuốt thành "đã ghi"');
 
   // Entry: nhập liệu được; khôi phục / chốt kỳ / quản lý tài khoản / đổi thư mục bị chặn
   await asUser(['entry1', 'mk-entry1-123']);

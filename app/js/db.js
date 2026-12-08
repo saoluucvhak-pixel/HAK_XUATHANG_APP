@@ -113,9 +113,9 @@
     tx.objectStore('kv').put({ key, val, ls: ls !== false, ts: Date.now() });
     return txDone(tx);
   }
-  async function kvDel(key) {
+  async function kvDel(key, check) {
     const q = await sqlite('kv');
-    if (q) return q.kvDel(key);
+    if (q) return q.kvDel(key, check);
     const db = await open();
     if (!db) return;
     const tx = db.transaction('kv', 'readwrite');

@@ -43,6 +43,7 @@ const CLEAR_ORDER = [
   'kv',
 ];
 async function resetData() {
+  if (process.env.HAK_E2E_NO_RESET) return; // HAKDocs đã có kho tài khoản native: phiên khởi động không xóa được dữ liệu nghiệp vụ (bằng chứng)
   if (!EXTERNAL) {
     const db = srv.hakdb.db,
       keep = new Set(['meta', 'audit_log', 'sqlite_sequence']);
@@ -83,6 +84,16 @@ Module._load = function (request) {
           },
           process.env.HAK_DB_URL || 'http://127.0.0.1:' + port
         );
+        // Các bài e2e khác không được tự chuyển tài khoản sang kho native (làm đổi chế độ máy chủ giữa chừng); bài chuyển tài khoản đặt HAK_E2E_NATIVE_ENROLL=1.
+        if (!process.env.HAK_E2E_NATIVE_ENROLL)
+          await c.addInitScript(() => {
+            window.HAK_NATIVE_ENROLL = false;
+          });
+        // Nhóm native dùng kho tài khoản đã nạp sẵn; bước cài sạch kiểm marker và kích hoạt thật riêng.
+        if (process.env.HAK_E2E_PROVISIONED_FIXTURE === '1')
+          await c.route('**/js/install-mode.js', (route) =>
+            route.fulfill({ contentType: 'application/javascript', body: 'window.HAK_INSTALL_MODE = null;' })
+          );
         await c.route('**/native/hakdocs-token.js', (r) =>
           r.fulfill({ contentType: 'application/javascript', body: "window.HAK_DOCS_TOKEN='" + TOKEN + "';" })
         );
@@ -103,9 +114,21 @@ Module._load = function (request) {
               console.log('[e2e-sqlite] console.' + m.type() + ': ' + m.text().slice(0, 300));
           });
           pg.on('pageerror', (e) => console.log('[e2e-sqlite] pageerror: ' + String(e.message).slice(0, 300)));
-          pg.on('requestfailed', (r) =>
-            console.log('[e2e-sqlite] request lỗi: ' + r.method() + ' ' + r.url().slice(0, 120) + ' ' + (r.failure() || {}).errorText)
-          );
+          pg.on('requestfailed', (r) => {
+            console.log('[e2e-sqlite] request lỗi: ' + r.method() + ' ' + r.url().slice(0, 120) + ' ' + (r.failure() || {}).errorText);
+            if (process.platform === 'win32') {
+              // Chẩn đoán an toàn: chỉ số đếm kết nối TCP theo trạng thái tới cổng HAKDocs.
+              try {
+                const out = require('node:child_process').execSync('netstat -ano -p tcp', { encoding: 'utf8' });
+                const g = {};
+                for (const l of out.split(/\r?\n/))
+                  if (l.includes(':31879 ')) g[l.trim().split(/\s+/)[3]] = (g[l.trim().split(/\s+/)[3]] || 0) + 1;
+                console.log('[e2e-sqlite] [tcp] ' + JSON.stringify(g));
+              } catch (e) {
+                /* chẩn đoán không bắt buộc */
+              }
+            }
+          });
           pg.on('requestfinished', (r) => {
             if (!/\/db\//.test(r.url())) return;
             stats.n++;
