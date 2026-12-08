@@ -2,6 +2,7 @@
 // Đối chiếu từng bước: phiên (mã mới, mã cũ chết), công ty của phiên, bản nháp cục bộ, dữ liệu từng công ty, rò rỉ bộ nhớ trình duyệt.
 //   node tools/e2e-sqlite.cjs tools/e2e-native-ui-abca.cjs      (HAK_FIXTURE_COMPANIES3=1 khi tạo kho native)
 const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright');
@@ -197,7 +198,28 @@ async function walkAccounts(page, install) {
   }
 }
 
+function logTcpCounts(stage) {
+  if (process.platform !== 'win32') return;
+  try {
+    const port = ':' + new URL(base).port;
+    const counts = { total: {}, hakDocs: {} };
+    const lines = execFileSync('netstat.exe', ['-ano', '-p', 'tcp'], { encoding: 'utf8', timeout: 10000 });
+    for (const line of lines.split(/\r?\n/)) {
+      const [protocol, local, remote, state] = line.trim().split(/\s+/);
+      if (protocol !== 'TCP') continue;
+      counts.total[state] = (counts.total[state] || 0) + 1;
+      if (local.endsWith(port) || remote.endsWith(port)) {
+        counts.hakDocs[state] = (counts.hakDocs[state] || 0) + 1;
+      }
+    }
+    console.log('[tcp] ' + stage + ' ' + JSON.stringify(counts));
+  } catch (error) {
+    console.warn('[tcp] ' + stage + ' không đọc được trạng thái (' + error.code + ')');
+  }
+}
+
 async function main() {
+  logTcpCounts('trước ca chuyển công ty');
   const browser = await chromium.launch(
     process.env.HAK_CHROMIUM ? { executablePath: process.env.HAK_CHROMIUM, args: ['--no-sandbox'] } : {}
   );
@@ -207,6 +229,12 @@ async function main() {
     assert.ok(install, 'quản trị chính đăng nhập bằng API để đối chiếu');
     const page = await (await browser.newContext()).newPage();
     page.on('pageerror', (e) => errors.push(e.message));
+    page.on('requestfailed', (request) => {
+      const target = new URL(request.url());
+      if (target.origin === base) {
+        console.warn('[tcp] ' + request.method() + ' ' + target.pathname + ' ' + request.failure()?.errorText);
+      }
+    });
     page.on('dialog', (d) => d.accept());
     await page.goto(url);
     await page.evaluate(() => HAK.Storage.whenReady());
@@ -234,6 +262,9 @@ async function main() {
     await page.locator('#auPw').waitFor({ timeout: 60000 });
     assert.deepEqual(errors, [], 'không có lỗi trang: ' + errors.join(' | '));
     console.log('Chuyển công ty qua giao diện A→B→C→A và HAK→ĐH→HAK: đạt');
+  } catch (error) {
+    logTcpCounts('khi ca chuyển công ty lỗi');
+    throw error;
   } finally {
     await browser.close();
   }
