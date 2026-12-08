@@ -280,7 +280,7 @@ async function main() {
     const qName = (qt.match(/Tên chủ lâm sản: (.*)\n/) || [])[1] || '',
       qAddr = (qt.match(/Địa chỉ chủ lâm sản: (.*)$/) || [])[1] || '';
     check(/HOÀNG ANH KHÔI/i.test(qName) && a.includes(qName), 'hak: QR giải mã ra đúng Tên chủ lâm sản như văn bản (' + qName + ')');
-    check(qAddr.length > 0 && a.includes(qAddr), 'hak: QR giải mã ra đúng Địa chỉ chủ lâm sản như văn bản (' + qAddr + ')');
+    check(qAddr === 'Địa chỉ chủ lâm sản QA hak' && a.includes(qAddr), 'hak: QR dùng đúng địa chỉ chủ đã xác nhận');
 
     step('2) Quản trị tải mẫu dùng mã điền lên, chọn mẫu đó, xuất lại và đối chiếu');
     const tpl1 = await tagsDocx('MAUMOT');

@@ -122,6 +122,9 @@ const has = (txt, id) => new RegExp('(^|[^A-Za-z0-9])' + id + '([^0-9]|$)').test
   await setF(CASES[0][1]);
   await p.evaluate(() => {
     HAK.Pages._confirmScope = () => true;
+    for (const company of HAK.Config.data.companies) {
+      company.bklsOwnerAddress = 'Địa chỉ chủ lâm sản QA ' + company.id;
+    }
     window.savePackageBlob = HAK.Word.Files.saveBlob;
     HAK.Word.Files.saveBlob = async (blob, name) => {
       window.lastPackage = { name, bytes: [...new Uint8Array(await blob.arrayBuffer())] };
