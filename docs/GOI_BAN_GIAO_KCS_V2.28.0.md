@@ -6,15 +6,15 @@ Tài liệu kỹ thuật, KHÔNG phải biên bản ký. Agent không ký thay K
 | Mục | Giá trị |
 |---|---|
 | Nhánh / PR | `claude/intelligent-brahmagupta-utz19c` / #95 (Issue #94) |
-| Source SHA mã sản phẩm | `4882e4419c2bcbaf2639bf992dc4c18a8c7fac59` |
+| Source SHA mã sản phẩm | `5e8a12f2b2fa5591537ef8db322455487dd66242` |
 | HEAD hồ sơ | `de6e6f32f4a10bfadf2d6cfea897f15dd08d8175` — khác `4882e44` chỉ ở `docs/DOI_CHIEU_BANG_CHUNG_P0-3.md` và `verify-build-artifact.yml` (RUN_ID); không đụng mã sản phẩm ⇒ EXE vẫn hợp lệ, không dựng lại |
 | EXE | `HAK_QuanLyXuatHang_Setup_v2.27.1.exe` (nhãn 2.27.1 trong BUILD_INFO; số phiên bản KHÔNG đổi theo quyết định) |
-| SHA-256 EXE | `0c2813ac1cc91f9209d6c24716753a617ce25cea7dac7ae3bcee545438df5caa` |
-| Dựng | Setup run 47968855876 / job 147149492082 / artifact 16127456092, `publish=false`, head_sha = `4882e44` |
+| SHA-256 EXE | `9d97b7ed01ba27274423be9422565b451c6d33a0d568b3968563df457b7b13e2` |
+| Dựng | Setup run 47978467237 / job 147181663623 / artifact 16132235349, `publish=false`, head_sha = `5e8a12f` |
 | Lockfile SHA-256 | `c9528f71f42ae1a867ef0cffa0b7e51bc9d1535249847733f35def628145d9c5` |
-| Kiểm chứng | verify run 47971655960: SHA-256 = SHA256SUMS = BUILD_INFO; BUILD_INFO.commit = head_sha; attestation nguồn gốc khớp; Authenticode `NotSigned` |
+| Kiểm chứng | verify run 47979015293: SHA-256 = SHA256SUMS = BUILD_INFO; BUILD_INFO.commit = head_sha; attestation nguồn gốc khớp; Authenticode `NotSigned` |
 | CI HEAD `de6e6f3` | push 47971803027, 47971807526; PR 47971813130 — mỗi run 5/5 job success (accept-windows, smoke, test 18/20/22) |
-| CI mã sản phẩm `4882e44` | run 47968394600 success; nâng cấp fixture run 47968859487 success |
+| CI mã sản phẩm `5e8a12f` | run 47978455641 5/5 success; nâng cấp fixture run 47978470000 success (EXE cũ `0c2813ac…` của `4882e44` bị thay, không dùng) |
 | Mốc đối chiếu 2.27.1 | artifact 16118119789, SHA-256 `9b03169fdfd3352d81509c2c6dad089b464898d33323d5304bf0da77b34eb51d` (nguồn a2dab30) — chỉ để so sánh, không chuyển PASS |
 
 ## 2. Ma trận tiêu chí (mỗi dòng: yêu cầu → test → bằng chứng → trạng thái → KCS)

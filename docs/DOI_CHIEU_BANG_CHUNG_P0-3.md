@@ -252,3 +252,22 @@ Mã đổi sau mục 14 (a2dab30): `backup.js`, `migrate-ui.js`, `util.js` (tên
 | Kiểm chứng artifact | run 47971655960 – SHA khớp SHA256SUMS + BUILD_INFO, BUILD_INFO.commit = head_sha, attestation khớp, Authenticode `NotSigned` |
 
 Ghi chú CI: lượt 6e45c9d (accept-windows) đỏ vì `net::ERR_NO_BUFFER_SPACE` ở `e2e-month-backup`; lượt 67a9ca9 và 4882e44 xanh sau khi thêm chẩn đoán TCP + chờ TIME_WAIT. Chẩn đoán cho thấy ~240–580 kết nối TIME_WAIT, 1 LISTENING, không có ESTABLISHED tồn đọng; NGUYÊN NHÂN GỐC CỦA LẦN ĐỎ ĐÓ CHƯA ĐƯỢC XÁC ĐỊNH (lỗi tài nguyên runner nghi vấn). Không gọi là đã sửa.
+
+
+## 19. Ứng viên có mã QR sinh từ dữ liệu thật (nguồn 5e8a12f)
+
+Mã sản phẩm đổi: `app/js/qr.js` (mới), `app/js/bkls.js`, `app/index.html`. Theo quy tắc “đổi mã ⇒ dựng lại”, dựng lại và ghim SHA mới; **không chuyển PASS từ EXE `0c2813ac…` sang EXE này**.
+
+| Mục | Giá trị |
+|---|---|
+| Quyết định nghiệp vụ | Nội dung QR = Số BKLS, Tên chủ lâm sản, Địa chỉ chủ lâm sản (chủ lâm sản chỉ định) |
+| Commit nguồn | `5e8a12f2b2fa5591537ef8db322455487dd66242` |
+| CI HAK quality (push) | run 47978455641 – 5/5 job success (accept-windows 147181619201, smoke, test 18/20/22); run 47978452364 (lượt push trùng) accept-windows + test success |
+| Dựng bộ cài (publish=false) | run 47978467237 / job 147181663623 / artifact 16132235349 |
+| SHA-256 EXE | `9d97b7ed01ba27274423be9422565b451c6d33a0d568b3968563df457b7b13e2` |
+| Nâng cấp từ fixture | run 47978470000 – success (job 147181674564) – KHÔNG phải bằng chứng production |
+| Kiểm chứng artifact | run 47979015293 – SHA khớp SHA256SUMS + BUILD_INFO, BUILD_INFO.commit = 5e8a12f, attestation khớp, Authenticode `NotSigned` |
+
+Bằng chứng QR trên ứng dụng thật (accept-windows, `tools/e2e-native-bkls.cjs`): Word có đúng 1 QR được tham chiếu; QR giải mã (bộ giải mã độc lập) = Số BKLS `001/2026/BKLS` + tên + địa chỉ in trên văn bản; PDF in có 1 QR giải mã đúng như Word. Máy phát triển thêm: Word→PDF→ảnh A4 300 dpi, 4/4 trang giải mã khớp, số trang không đổi.
+
+Còn NOT_RUN: quét bằng điện thoại/đầu đọc thật; xác nhận ánh xạ “địa chỉ chủ lâm sản” = địa chỉ công ty bên xuất và định dạng nội dung (kế toán/pháp chế); KCS độc lập.
