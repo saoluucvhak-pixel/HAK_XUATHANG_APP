@@ -154,3 +154,18 @@ Bốn nhóm bằng chứng tách riêng (không gộp, không chuyển PASS gi�
 **EXE ứng viên (nhãn 2.27.1, chỉ dùng đối chiếu QA)**: Setup run 47879797723 / job 146841132023 / artifact 16087865151 (zip `cfc80494…1c6b`); `HAK_QuanLyXuatHang_Setup_v2.27.1.exe` **SHA-256 `cfa725c5377a73392101a10af0b99d9e4506159e5a3d232bcce6b301fbe3aca1`**; HAKDocs.exe `46fdb7826207d01663124383b1b04c88702cf4f255cf33b5906bf08a7aee9455`; `BUILD_INFO.commit` = `82c4274…`. Fixture nâng cấp: run 47879803513 / job 146841148733 / artifact 16088030364. **Verify run 47880376238 (commit `7ba1d88`) thành công**: SHA-256 khớp `SHA256SUMS.txt` + `BUILD_INFO.json`; **attestation nguồn gốc xác minh ĐẠT** (`gh attestation verify`, attestation đăng tại `…/attestations/77638931`); Authenticode = `NotSigned`. Attestation và ký số là hai lớp riêng. Các ID mục 12 (`beb5d9e`) hết hiệu lực.
 
 Khi chốt ứng viên 2.28.0: ghim SHA nguồn mới, dựng lại `publish=false`, chạy lại attestation + verify + các ca nhóm B trên đúng EXE đó; không chuyển PASS từ EXE này.
+
+## 14. Ứng viên dựng lại sau sửa nhật ký từ chối quyền (nguồn a2dab30)
+
+Mã C# đã đổi (DenialAudit tự ghi, hoàn tác chỗ giữ khi ghi lỗi), nên EXE ở mục 13 (82c4274) KHÔNG còn là ứng viên. Không chuyển kết quả cũ sang.
+
+| Mục | Giá trị |
+|---|---|
+| Commit nguồn | `a2dab306207cddf6a99929757f7aa49fa655ff9e` |
+| CI HAK quality (accept-windows: biên dịch C#, selftest native, e2e) | run 47950618926 – success (accept-windows job 147087432779) |
+| Dựng bộ cài (nhãn 2.27.1, chỉ đối chiếu QA, không phát hành) | run 47953882134 / job 147098748762 / artifact 16118119789 |
+| SHA-256 EXE bộ cài | `9b03169fdfd3352d81509c2c6dad089b464898d33323d5304bf0da77b34eb51d` |
+| Nâng cấp từ fixture | run 47953884679 – success (artifact 16121197745) – KHÔNG phải bằng chứng production |
+| Kiểm chứng artifact | run 47954211321 – SHA-256 khớp SHA256SUMS và BUILD_INFO; attestation nguồn gốc khớp; Authenticode `NotSigned` |
+
+Còn NOT_RUN: Windows 10 QA kích hoạt thật, SmartScreen, hộp thoại Lưu, nâng cấp/cài lùi production, kiểm kê bản sao thật, A→B→C→A qua giao diện, xem ảnh nhúng bằng mắt, chữ ký KCS, duyệt mẫu kế toán/pháp chế, duyệt ký/phát hành.
