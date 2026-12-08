@@ -8,13 +8,17 @@ on:
     inputs:
       run_id:
         description: 'ID run "Build Windows setup" chứa artifact HAK_QuanLyXuatHang_Setup'
-        required: true
+        required: false
       expected_sha256:
         description: 'SHA-256 mong đợi của EXE'
-        required: true
+        required: false
       expected_commit:
         description: 'Commit nguồn mong đợi trong BUILD_INFO.json'
         required: true
+  # Workflow mới chưa có trên nhánh mặc định thì không dispatch được qua API: đẩy thay đổi vào chính tệp này là chạy, với giá trị ghim mặc định bên dưới.
+  push:
+    branches: [claude/intelligent-brahmagupta-utz19c]
+    paths: ['.github/workflows/verify-pinned-exe.yml']
 
 permissions:
   contents: read
@@ -34,14 +38,14 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: HAK_QuanLyXuatHang_Setup
-          run-id: ${{ inputs.run_id }}
+          run-id: ${{ inputs.run_id || '47986192984' }}
           github-token: ${{ github.token }}
           path: pinned
       - name: Kiểm SHA-256, BUILD_INFO và cài im lặng đúng EXE đã ghim
         shell: pwsh
         env:
-          EXPECTED_SHA: ${{ inputs.expected_sha256 }}
-          EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+          EXPECTED_SHA: ${{ inputs.expected_sha256 || '394bcff0d5b80f25afcddaa48c08046d6a76b65b84df28fc6e5a8ee5ea30d364' }}
+          EXPECTED_COMMIT: ${{ inputs.expected_commit || '99631cbe9ef49cb31fc86b3f27495308d529282a' }}
         run: |
           $ErrorActionPreference = 'Stop'
           $exe = Get-ChildItem pinned -Filter 'HAK_QuanLyXuatHang_Setup_v*.exe' | Select-Object -First 1
