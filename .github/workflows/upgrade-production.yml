@@ -5,6 +5,15 @@ name: Nâng cấp từ bản production 2.27.1 đã kích hoạt
 # Lần chạy tay: 3. Giấy phép và khóa chỉ nằm trong bộ nhớ của bước Node; log và artifact chỉ có hash, số bản ghi và kết quả ĐẠT/LỖI.
 on:
   workflow_dispatch:
+    inputs:
+      candidate_run_id:
+        description: 'Tùy chọn: run "Build Windows setup" có artifact HAK_QuanLyXuatHang_Setup đã ghim. Có giá trị ⇒ dùng ĐÚNG EXE đó (kiểm SHA-256), KHÔNG dựng EXE khác.'
+        required: false
+        default: ''
+      candidate_sha256:
+        description: 'SHA-256 mong đợi của EXE trong artifact (bắt buộc khi có candidate_run_id)'
+        required: false
+        default: ''
   # Cho phép chạy khi workflow mới chỉ có trên nhánh làm việc (chưa gộp vào main): đẩy một thay đổi vào chính tệp này là chạy.
   push:
     branches: [claude/intelligent-brahmagupta-utz19c]
@@ -12,6 +21,7 @@ on:
 
 permissions:
   contents: read
+  actions: read   # tải artifact của run khác (candidate_run_id)
 
 jobs:
   upgrade:
@@ -31,7 +41,29 @@ jobs:
         run: |
           if (-not $env:HAK_TEST_LICENSE_BUNDLE) { throw 'Thiếu secret HAK_TEST_LICENSE_BUNDLE. Thêm secret rồi chạy lại.' }
           'Secret có mặt (' + $env:HAK_TEST_LICENSE_BUNDLE.Length + ' ký tự).'
+      - name: Tải bộ cài ứng viên từ artifact đã ghim (không dựng EXE khác)
+        if: ${{ inputs.candidate_run_id != '' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: HAK_QuanLyXuatHang_Setup
+          run-id: ${{ inputs.candidate_run_id }}
+          github-token: ${{ github.token }}
+          path: pinned
+      - name: Kiểm SHA-256 EXE đã ghim
+        if: ${{ inputs.candidate_run_id != '' }}
+        shell: pwsh
+        env:
+          EXPECTED: ${{ inputs.candidate_sha256 }}
+        run: |
+          if (-not $env:EXPECTED) { throw 'Thiếu candidate_sha256' }
+          $exe = Get-ChildItem pinned -Filter 'HAK_QuanLyXuatHang_Setup_v*.exe' | Select-Object -First 1
+          if (-not $exe) { throw 'Artifact không có EXE' }
+          $h = (Get-FileHash -Algorithm SHA256 $exe.FullName).Hash.ToLowerInvariant()
+          if ($h -ne $env:EXPECTED.ToLowerInvariant()) { throw "SHA-256 EXE trong artifact ($h) khác SHA đã ghim" }
+          "HAK_CANDIDATE_SETUP=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "Dùng đúng EXE đã ghim: $($exe.Name) SHA-256 $h"
       - name: Dựng HAKDocs.exe và bộ cài ứng viên từ commit này
+        if: ${{ inputs.candidate_run_id == '' }}
         timeout-minutes: 15
         shell: pwsh
         run: |
