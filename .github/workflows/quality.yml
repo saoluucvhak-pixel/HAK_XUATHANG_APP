@@ -94,6 +94,7 @@ jobs:
       - run: node tools/e2e-license-company.cjs
       - run: node tools/e2e-sqlite.cjs tools/e2e-license-company.cjs
       - run: node tools/e2e-license-html.cjs
+      - run: node tools/e2e-issuer.cjs
       - run: node tools/e2e-license-multi.cjs
       - run: node tools/e2e-sqlite.cjs tools/e2e-license-multi.cjs
       - run: node tools/e2e-license-expiry.cjs   # giấy phép hết hạn chặn ghi nghiệp vụ đúng công ty; xem / sao lưu vẫn mở; gia hạn mở lại

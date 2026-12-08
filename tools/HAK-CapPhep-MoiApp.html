@@ -67,9 +67,18 @@
         <label>Mật khẩu bản sao <input id="restoreIssuerPassword" type="password" autocomplete="off" required></label>
         <button class="secondary" type="submit">Khôi phục khóa</button>
       </form>
+      <label id="exportPasswordLabel" hidden>Mật khẩu khóa (xác nhận trước khi tải bản sao) <input id="exportPassword" type="password" autocomplete="off"></label>
       <button class="secondary" id="exportIssuer" type="button" hidden>Tải bản sao khóa đã mã hóa</button>
+      <form id="changePasswordForm" hidden>
+        <h3>Đổi mật khẩu bảo vệ khóa</h3>
+        <label>Mật khẩu hiện tại <input id="cpOld" type="password" autocomplete="off"></label>
+        <label>Mật khẩu mới (ít nhất 12 ký tự) <input id="cpNew" type="password" autocomplete="new-password" minlength="12"></label>
+        <label>Nhập lại mật khẩu mới <input id="cpNew2" type="password" autocomplete="new-password" minlength="12"></label>
+        <button class="secondary" type="submit">Đổi mật khẩu khóa</button>
+      </form>
       <button class="secondary" id="exportVerificationKey" type="button" hidden>Tải khóa công khai để đóng bộ cài</button>
     </details>
+    <button class="secondary" id="lockIssuer" type="button" hidden>Khóa ngay</button>
     <label id="unlockIssuerLabel" hidden>Mật khẩu mở khóa cấp phép
       <input id="unlockIssuerPassword" type="password" autocomplete="off">
     </label>
@@ -104,6 +113,11 @@
       </details>
       <button type="submit" value="kit">Tạo mã và file HAK</button>
     </form>
+    <details class="profiles" id="quarantineBox" hidden>
+      <summary id="quarantineSummary"></summary>
+      <ul id="quarantineList"></ul>
+      <button class="secondary" id="exportQuarantine" type="button">Tải danh sách cần xử lý</button>
+    </details>
     <details class="profiles">
       <summary>Sao lưu danh sách công ty</summary>
       <button class="secondary" id="exportCompanies" type="button">Tải danh sách</button>
@@ -143,11 +157,18 @@
 const $ = (id) => document.getElementById(id);
 const companyFields = ['TenCty', 'DiaChi', 'MST', 'SDT', 'DiaChiThuMua', 'MaHS', 'NhaMay', 'PhieuCan', 'DNTT', 'HDNCC', 'Hosokeo', 'XuatHang'];
 const profilesFormat = 'hak-company-profiles-v1';
+const profilesFormatV2 = 'hak-company-profiles-v2';
 const setupFormat = 'haksetup-ed25519-v4';
 const reportingProduct = 'com.hakgroup.baocaongay';
 const vaultFormat = 'hak-ed25519-issuer-v1';
 const encoder = new TextEncoder();
 let issuerKey;
+let lockTimer;
+let lockEpoch = 0;
+let signing = false;
+// Tự khóa sau 5 phút không hoạt động (tham số ?lockms=… chỉ để RÚT NGẮN khi kiểm thử, tối thiểu 1 giây).
+const issuerIdleMs = 5 * 60000;
+const lockMs = Math.min(issuerIdleMs, Math.max(1000, Number(new URLSearchParams(location.search).get('lockms')) || issuerIdleMs));
 $('expiry').value = new Date(Date.now() + 90 * 86400000 + 7 * 3600000).toISOString().slice(0, 10);
 
 function toBase64Url(bytes) {
@@ -188,6 +209,49 @@ function readVault() {
   const data = localStorage.getItem(vaultFormat);
   return data === null ? null : validateVault(JSON.parse(data));
 }
+function touchLock() {
+  clearTimeout(lockTimer);
+  if (issuerKey || !$('replyPanel').hidden || !$('recReplyPanel').hidden)
+    lockTimer = setTimeout(() => lockIssuer('Đã tự khóa sau thời gian không hoạt động.'), lockMs);
+}
+/** Khóa ngay: bỏ tham chiếu khóa ký, xóa ô mật khẩu và kết quả nhạy cảm, hủy thao tác ký chưa hoàn tất (epoch đổi). */
+function lockIssuer(message) {
+  lockEpoch++;
+  issuerKey = undefined;
+  clearTimeout(lockTimer);
+  for (const id of ['unlockIssuerPassword', 'recPassword', 'cpOld', 'cpNew', 'cpNew2', 'exportPassword', 'restoreIssuerPassword'])
+    if ($(id)) $(id).value = '';
+  for (const id of ['replyCode', 'recReply']) if ($(id)) $(id).value = '';
+  for (const id of ['replyPanel', 'recReplyPanel']) if ($(id)) $(id).hidden = true;
+  showVault();
+  if (message) report($('issuerStatus'), message);
+}
+/** Chỉ một thao tác ký tại một thời điểm (kể cả giữa các tab nếu trình duyệt hỗ trợ khóa Web Locks); đổi epoch giữa chừng = đã khóa → hủy. */
+async function exclusive(task) {
+  if (signing) throw new Error('Đang có thao tác ký khác. Chờ xong rồi thử lại.');
+  signing = true;
+  const epoch = lockEpoch;
+  try {
+    const assertUnlocked = () => {
+      if (epoch !== lockEpoch) throw new Error('Khóa HAK đã bị khóa trong lúc xử lý; thao tác bị hủy, không cấp mã.');
+    };
+    const run = async () => {
+      const result = await task(assertUnlocked);
+      assertUnlocked();
+      return result;
+    };
+    if (navigator.locks?.request) {
+      return await navigator.locks.request('hak-issuer-sign', { ifAvailable: true }, async (lock) => {
+        if (!lock) throw new Error('Tab khác đang ký. Chờ xong rồi thử lại.');
+        return run();
+      });
+    }
+    return await run();
+  } finally {
+    signing = false;
+  }
+}
+for (const type of ['pointerdown', 'keydown', 'input']) document.addEventListener(type, touchLock, true);
 function showVault() {
   const vault = readVault();
   $('initializeIssuer').hidden = Boolean(vault);
@@ -195,6 +259,10 @@ function showVault() {
   $('exportIssuer').hidden = !vault;
   $('exportVerificationKey').hidden = !vault;
   $('unlockIssuerLabel').hidden = !vault || Boolean(issuerKey);
+  $('lockIssuer').hidden = !issuerKey;
+  $('changePasswordForm').hidden = !vault;
+  $('exportPasswordLabel').hidden = !vault;
+  touchLock();
   report($('issuerStatus'), vault
     ? (issuerKey ? 'Khóa HAK đã mở cho phiên này.' : 'Đã lưu khóa chung HAK trên máy này.')
     : 'Tạo khóa một lần hoặc nạp bản sao để cấp phép cho các app HAK.');
@@ -257,9 +325,55 @@ $('restoreIssuerForm').addEventListener('submit', issuerAction(async (event) => 
     button.disabled = false;
   }
 }));
-$('exportIssuer').addEventListener('click', issuerAction(() => download('HAK-KhoaChung.hakkey', readVault())));
+$('exportIssuer').addEventListener('click', issuerAction(async () => {
+  const vault = readVault();
+  if (!vault) throw new Error('Chưa có khóa HAK.');
+  await decryptVault(vault, $('exportPassword').value); // xác thực lại bằng mật khẩu trước khi xuất
+  $('exportPassword').value = '';
+  download('HAK-KhoaChung.hakkey', vault);
+  report($('issuerStatus'), 'Đã tải bản sao khóa đã mã hóa. Cất ở nơi kiểm soát truy cập, tách mật khẩu khỏi tệp.');
+}));
+$('lockIssuer').addEventListener('click', () => lockIssuer('Đã khóa. Nhập lại mật khẩu để cấp phép.'));
+$('changePasswordForm').addEventListener('submit', issuerAction(async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector('button');
+  button.disabled = true;
+  let bytes;
+  try {
+    const vault = readVault();
+    const next = $('cpNew').value;
+    if (next.length < 12 || next !== $('cpNew2').value) throw new Error('Mật khẩu mới cần ít nhất 12 ký tự và hai ô phải khớp.');
+    if (next === $('cpOld').value) throw new Error('Mật khẩu mới phải khác mật khẩu hiện tại.');
+    bytes = await decryptVaultBytes(vault, $('cpOld').value);
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: encoder.encode(vault.publicKey.x) },
+      await passwordKey(next, salt), bytes);
+    const updated = { ...vault, salt: toBase64Url(salt), iv: toBase64Url(iv), encrypted: toBase64Url(encrypted) };
+    await decryptVault(updated, next); // kiểm lại: giải mã được và cặp khóa khớp công khai (vân tay không đổi)
+    if (updated.publicKey.x !== vault.publicKey.x) throw new Error('Khóa công khai bị đổi: hủy.');
+    localStorage.setItem(vaultFormat, JSON.stringify(updated));
+    form.reset();
+    lockIssuer();
+    download('HAK-KhoaChung.hakkey', updated);
+    report($('issuerStatus'), 'Đã đổi mật khẩu khóa (khóa công khai không đổi) và khóa lại. Đã tải bản sao mới: kiểm tra khôi phục bản mới rồi mới bỏ bản sao cũ.');
+  } finally {
+    bytes?.fill(0);
+    button.disabled = false;
+  }
+}));
 $('exportVerificationKey').addEventListener('click', issuerAction(() => download('HAK-PublicKey.jwk', readVault().publicKey)));
 
+async function decryptVaultBytes(vault, password) {
+  try {
+    return new Uint8Array(await crypto.subtle.decrypt({
+      name: 'AES-GCM', iv: fromBase64Url(vault.iv, 12), additionalData: encoder.encode(vault.publicKey.x)
+    }, await passwordKey(password, fromBase64Url(vault.salt, 16)), fromBase64Url(vault.encrypted)));
+  } catch {
+    throw new Error('Sai mật khẩu hoặc file sao lưu khóa HAK bị lỗi.');
+  }
+}
 async function decryptVault(vault, password) {
   let privateBytes;
   try {
@@ -279,13 +393,15 @@ async function decryptVault(vault, password) {
   }
 }
 
-async function unlockIssuer() {
+async function unlockIssuer(assertUnlocked) {
   if (issuerKey) return issuerKey;
   const vault = readVault();
   if (!vault) throw new Error('Tạo khóa chung HAK hoặc nạp bản sao trước khi cấp phép.');
   const password = $('unlockIssuerPassword').value;
   if (!password) throw new Error('Nhập mật khẩu mở khóa HAK.');
-  issuerKey = await decryptVault(vault, password);
+  const key = await decryptVault(vault, password);
+  assertUnlocked();
+  issuerKey = key;
   $('unlockIssuerPassword').value = '';
   showVault();
   return issuerKey;
@@ -419,45 +535,104 @@ function showCompany(company = {}) {
 }
 
 function companyKey(company) {
-  return company.TenCty.normalize('NFC').toLocaleLowerCase('vi');
+  return normalizeMst(company.MST);
 }
-
+function cleanCompany(entry) {
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) throw new Error('Thông tin công ty trong danh sách không hợp lệ.');
+  const company = Object.fromEntries(companyFields.map((field) => [
+    field, typeof entry[field] === 'string' ? entry[field].trim() : entry[field] ?? ''
+  ]));
+  validateCompanyProfile(company);
+  company.MST = normalizeMst(company.MST) ?? company.MST;
+  if (Array.isArray(entry._history))
+    company._history = entry._history.slice(-20).filter((h) => h && typeof h.TenCty === 'string' && Number.isFinite(h.at))
+      .map((h) => ({ at: h.at, TenCty: h.TenCty.slice(0, 200) }));
+  return company;
+}
+const sameProfile = (left, right) => companyFields.every((field) => String(left[field] ?? '') === String(right[field] ?? ''));
+/** Danh sách v2: khóa theo MST; trùng MST trong cùng tệp là tệp hỏng (từ chối cả tệp, không ghi gì). */
 function decodeCompanies(data) {
-  if (data?.format !== profilesFormat || !Array.isArray(data.companies))
+  if (data?.format !== profilesFormatV2 || !Array.isArray(data.companies))
     throw new Error('Chọn file danh sách công ty HAK (.json) hợp lệ.');
   const companies = new Map();
   for (const entry of data.companies) {
-    if (!entry || typeof entry !== 'object' || Array.isArray(entry))
-      throw new Error('Thông tin công ty trong danh sách không hợp lệ.');
-    const company = Object.fromEntries(companyFields.map((field) => [
-      field, typeof entry[field] === 'string' ? entry[field].trim() : entry[field] ?? ''
-    ]));
-    validateCompanyProfile(company);
+    const company = cleanCompany(entry);
     const key = companyKey(company);
-    if (companies.has(key)) throw new Error('Danh sách có tên công ty trùng nhau.');
+    if (!key) throw new Error('Danh sách có công ty thiếu hoặc sai mã số thuế.');
+    if (companies.has(key)) throw new Error('Danh sách có mã số thuế trùng nhau.');
     companies.set(key, company);
   }
-  return companies;
+  const quarantine = Array.isArray(data.quarantine) ? data.quarantine.slice(0, 500).filter((q) => q && typeof q === 'object') : [];
+  return { companies, quarantine };
 }
-
-function readCompanies() {
+/** Chuyển danh sách v1 (khóa theo tên) sang v2 (khóa theo MST): hồ sơ MST sai / thiếu / xung đột đưa vào "cần xử lý thủ công", không tự ghi đè, không cấp phép cho hồ sơ lỗi. */
+function convertV1(data) {
+  if (data?.format !== profilesFormat || !Array.isArray(data.companies)) throw new Error('Chọn file danh sách công ty HAK (.json) hợp lệ.');
+  const groups = new Map();
+  const quarantine = [];
+  for (const entry of data.companies) {
+    let company;
+    try { company = cleanCompany(entry); } catch (error) {
+      quarantine.push({ reason: 'INVALID_PROFILE', detail: error.message, raw: Object.fromEntries(companyFields.map((f) => [f, typeof entry?.[f] === 'string' ? entry[f] : ''])) });
+      continue;
+    }
+    const key = companyKey(company);
+    if (!key) { quarantine.push({ reason: 'INVALID_MST', detail: 'Thiếu hoặc sai mã số thuế', raw: company }); continue; }
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(company);
+  }
+  const companies = new Map();
+  let merged = 0;
+  for (const [key, list] of groups) {
+    const base = list[0];
+    const consistent = list.every((c) => companyFields.filter((f) => f !== 'TenCty').every((f) => String(c[f] ?? '') === String(base[f] ?? '')));
+    if (list.length === 1 || consistent) {
+      const merged1 = { ...base };
+      const names = [...new Set(list.slice(1).map((c) => c.TenCty).filter((n) => n && n !== base.TenCty))];
+      if (names.length) merged1._history = [...(base._history || []), ...names.map((TenCty) => ({ at: 0, TenCty }))].slice(-20);
+      companies.set(key, merged1);
+      merged += list.length - 1;
+    } else {
+      for (const company of list) quarantine.push({ reason: 'MST_CONFLICT', detail: 'Trùng MST ' + key + ' nhưng nội dung khác nhau', raw: company });
+    }
+  }
+  return { companies, quarantine, merged, total: data.companies.length };
+}
+function companyBackup(companies, quarantine = []) {
+  return { format: profilesFormatV2, version: 1, companies: [...companies.values()], quarantine };
+}
+function saveCompanies(companies, quarantine) {
+  const current = quarantine ?? readQuarantine();
+  localStorage.setItem(profilesFormatV2, JSON.stringify(companyBackup(companies, current)));
+}
+function readQuarantine() {
+  const raw = localStorage.getItem(profilesFormatV2);
+  if (raw === null) return [];
+  try { return decodeCompanies(JSON.parse(raw)).quarantine; } catch { return []; }
+}
+/** Di trú một lần, idempotent: sao lưu NGUYÊN BẢN v1, chuyển từng hồ sơ, đối chiếu số lượng rồi mới ghi v2; KHÔNG xóa v1. */
+function migrateV1IfNeeded() {
+  if (localStorage.getItem(profilesFormatV2) !== null) return null;
   const raw = localStorage.getItem(profilesFormat);
-  return raw === null ? new Map() : decodeCompanies(JSON.parse(raw));
+  if (raw === null) return null;
+  const result = convertV1(JSON.parse(raw)); // lỗi đọc: ném lỗi, không tạo v2 (không ghi đè)
+  if (result.companies.size + result.merged + result.quarantine.length !== result.total)
+    throw new Error('Đối chiếu di trú danh sách công ty không khớp: giữ nguyên bản cũ, chưa chuyển.');
+  if (localStorage.getItem(profilesFormat + '.backup') === null) localStorage.setItem(profilesFormat + '.backup', raw);
+  saveCompanies(result.companies, result.quarantine);
+  return result;
+}
+function readCompanies() {
+  migrateV1IfNeeded();
+  const raw = localStorage.getItem(profilesFormatV2);
+  return raw === null ? new Map() : decodeCompanies(JSON.parse(raw)).companies;
 }
 
 function showCompanyList(companies, selected = '') {
   const select = $('savedCompany');
   const entries = [...companies].sort(([, left], [, right]) => left.TenCty.localeCompare(right.TenCty, 'vi'));
-  select.replaceChildren(new Option('Chọn công ty', ''), ...entries.map(([key, company]) => new Option(company.TenCty, key)));
+  select.replaceChildren(new Option('Chọn công ty', ''), ...entries.map(([key, company]) => new Option(company.TenCty + ' — MST ' + company.MST, key)));
   select.value = selected;
-}
-
-function companyBackup(companies) {
-  return { format: profilesFormat, companies: [...companies.values()] };
-}
-
-function saveCompanies(companies) {
-  localStorage.setItem(profilesFormat, JSON.stringify(companyBackup(companies)));
 }
 
 function companyAction(action) {
@@ -495,18 +670,21 @@ $('saveCompany').addEventListener('click', companyAction(() => {
   const companies = readCompanies();
   const previous = $('savedCompany').value;
   const key = companyKey(company);
-  if (previous !== key && companies.has(key))
-    throw new Error('Tên này đã có trong danh sách. Chọn công ty đó để sửa hoặc nhập tên khác.');
-  if (previous) companies.delete(previous);
+  const existing = companies.get(key);
+  // Khác MST = hồ sơ khác: không ghi đè hồ sơ đang chọn; MST đã có thì chỉ sửa đúng hồ sơ đó (cùng MST đổi tên giữ lịch sử).
+  if (existing && previous !== key) throw new Error('Mã số thuế này đã có trong danh sách. Chọn công ty đó để sửa.');
+  if (existing && existing.TenCty !== company.TenCty)
+    company._history = [...(existing._history || []), { at: Date.now(), TenCty: existing.TenCty }].slice(-20);
+  else if (existing?._history) company._history = existing._history;
   companies.set(key, company);
   saveCompanies(companies);
   showCompanyList(companies, key);
-  return 'Đã lưu ' + company.TenCty + '.';
+  return 'Đã lưu ' + company.TenCty + ' (MST ' + company.MST + ').';
 }));
 $('exportCompanies').addEventListener('click', companyAction(() => {
   const companies = readCompanies();
   if (!companies.size) throw new Error('Chưa có công ty nào để tải.');
-  download('HAK-DanhSachCongTy.json', companyBackup(companies));
+  download('HAK-DanhSachCongTy.json', companyBackup(companies, readQuarantine()));
 }));
 $('importCompanies').addEventListener('change', companyAction(async (event) => {
   const input = event.currentTarget;
@@ -514,20 +692,42 @@ $('importCompanies').addEventListener('change', companyAction(async (event) => {
   input.value = '';
   if (!file) return;
   if (file.size > 5 * 1024 * 1024) throw new Error('File danh sách công ty vượt quá 5 MB.');
-  const incoming = decodeCompanies(JSON.parse(await file.text()));
+  const data = JSON.parse(await file.text());
+  // Xem trước (không ghi): thêm / trùng giống hệt / xung đột (khác nội dung, giữ bản đang lưu) / cần xử lý thủ công
+  const incoming = data?.format === profilesFormat ? convertV1(data) : { ...decodeCompanies(data), merged: 0 };
   const companies = readCompanies();
-  let added = 0;
-  for (const [key, company] of incoming) {
-    if (companies.has(key)) continue;
-    companies.set(key, company);
-    added++;
+  let adds = 0, same = 0, conflicts = 0;
+  const toAdd = [];
+  for (const [key, company] of incoming.companies) {
+    const current = companies.get(key);
+    if (!current) { adds++; toAdd.push([key, company]); }
+    else if (sameProfile(current, company)) same++;
+    else conflicts++;
   }
-  saveCompanies(companies);
+  const summary = 'Thêm ' + adds + ' · giống hệt đã có ' + same + ' · xung đột MST (giữ bản đang lưu) ' + conflicts + ' · cần xử lý thủ công ' + incoming.quarantine.length;
+  if (!window.confirm('Xem trước nhập danh sách công ty:\n' + summary + '\nTiếp tục?')) return 'Đã hủy, chưa nhập gì. ' + summary;
+  for (const [key, company] of toAdd) companies.set(key, company);
+  const quarantine = [...readQuarantine()];
+  for (const item of incoming.quarantine) if (!quarantine.some((q) => JSON.stringify(q) === JSON.stringify(item))) quarantine.push(item);
+  saveCompanies(companies, quarantine.slice(-500));
   showCompanyList(companies, $('savedCompany').value);
-  return 'Đã thêm ' + added + ' công ty. Các công ty trùng tên giữ dữ liệu đang lưu.';
+  showQuarantine();
+  return 'Đã nhập: ' + summary + '.';
 }));
+function showQuarantine() {
+  const items = readQuarantine();
+  $('quarantineBox').hidden = !items.length;
+  $('quarantineSummary').textContent = 'Có ' + items.length + ' hồ sơ công ty cần xử lý thủ công (MST thiếu / sai / xung đột): không dùng để cấp phép';
+  $('quarantineList').replaceChildren(...items.map((q) => {
+    const li = document.createElement('li');
+    li.textContent = (q.raw?.TenCty || '(không tên)') + ' — ' + (q.reason || '') + (q.detail ? ': ' + q.detail : '');
+    return li;
+  }));
+}
+$('exportQuarantine').addEventListener('click', companyAction(() => download('HAK-CongTyCanXuLy.json', readQuarantine())));
 try {
   showCompanyList(readCompanies());
+  showQuarantine();
 } catch {
   showCompanyList(new Map());
   report($('issueStatus'), 'Chưa đọc được danh sách công ty đã lưu trong trình duyệt.', true);
@@ -550,13 +750,16 @@ $('issueForm').addEventListener('submit', async (event) => {
       throw new Error('Ngày hết hạn phải ở trong tương lai.');
     const company = companyFromForm();
     validateCompanyProfile(company, request.product === reportingProduct, true, hsProducts.has(request.product));
-    const key = await unlockIssuer();
-    const kit = await createSetup(wire, request, company, issuedAt, expiresAt, key);
-    if (encoder.encode(JSON.stringify(kit)).length > 32768)
-      throw new Error('File cài đặt vượt quá 32 KB. Hãy rút gọn thông tin trước khi tạo lại.');
-    const response = await crypto.subtle.sign('Ed25519', key, encoder.encode('hak-unlock-v4\n' + wire));
+    const { kit, response } = await exclusive(async (assertUnlocked) => {
+      const key = await unlockIssuer(assertUnlocked);
+      const kit = await createSetup(wire, request, company, issuedAt, expiresAt, key);
+      if (encoder.encode(JSON.stringify(kit)).length > 32768)
+        throw new Error('File cài đặt vượt quá 32 KB. Hãy rút gọn thông tin trước khi tạo lại.');
+      return { kit, response: await crypto.subtle.sign('Ed25519', key, encoder.encode('hak-unlock-v4\n' + wire)) };
+    });
     $('replyCode').value = 'HAKA4.' + toBase64Url(response);
     $('replyPanel').hidden = false;
+    touchLock();
     download('HAK-CaiDat.haksetup', kit);
     const expiryText = new Date(expiresAt * 1000).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
     report(status, 'Đã cấp cho ' + company.TenCty + ' (MST ' + company.MST + '), hết hạn ' + expiryText + '. Gửi mã trả lời và file HAK-CaiDat.haksetup cho người cài.');
@@ -651,32 +854,40 @@ $('recoveryForm').addEventListener('submit', async (event) => {
     if (!vault) throw new Error('Tạo khóa chung HAK hoặc nạp bản sao trước khi cấp.');
     const password = $('recPassword').value;
     if (!password) throw new Error('Nhập lại mật khẩu mở khóa HAK để cấp khôi phục.');
-    const key = await decryptVault(vault, password); // xác thực lại mỗi lần, không dùng khóa đã mở sẵn trong phiên
-    $('recPassword').value = '';
-    const ledger = readRecoveryLedger();
-    const now = Math.floor(Date.now() / 1000);
-    const prior = ledger.find((entry) => entry.rid === request.rid);
-    if (prior && prior.expiresAt <= now) throw new Error('Yêu cầu này đã được cấp và phản hồi đã hết hạn. Người dùng cần tạo yêu cầu khôi phục mới.');
-    const issuedAt = prior ? prior.issuedAt : now;
-    const expiresAt = prior ? prior.expiresAt : now + recoveryTtl;
-    const gid = prior ? prior.gid : toBase64Url(crypto.getRandomValues(new Uint8Array(16)));
-    const rawPublic = fromBase64Url(vault.publicKey.x, 32);
-    const body = { v: 1, purpose: 'recovery', scope: request.scope, product: request.product, machine: request.machine, acct: request.acct,
-      reqHash: toBase64Url(await sha256Bytes(wire)), gid, iat: issuedAt, exp: expiresAt, kid: toBase64Url((await sha256Bytes(rawPublic)).slice(0, 16)) };
-    if (request.mst !== undefined) body.mst = request.mst;
-    const bodyBytes = encoder.encode(recCanon(body));
-    const message = new Uint8Array(encoder.encode(recoveryDomain).length + bodyBytes.length);
-    message.set(encoder.encode(recoveryDomain));
-    message.set(bodyBytes, encoder.encode(recoveryDomain).length);
-    const signature = await crypto.subtle.sign('Ed25519', key, message);
-    $('recReply').value = 'HAKRA1.' + toBase64Url(bodyBytes) + '.' + toBase64Url(signature);
+    const { reply, prior, issuedAt } = await exclusive(async (assertUnlocked) => {
+      const key = await decryptVault(vault, password); // xác thực lại mỗi lần, không dùng khóa đã mở sẵn trong phiên
+      $('recPassword').value = '';
+      const ledger = readRecoveryLedger();
+      const now = Math.floor(Date.now() / 1000);
+      const prior = ledger.find((entry) => entry.rid === request.rid);
+      if (prior && prior.expiresAt <= now) throw new Error('Yêu cầu này đã được cấp và phản hồi đã hết hạn. Người dùng cần tạo yêu cầu khôi phục mới.');
+      const issuedAt = prior ? prior.issuedAt : now;
+      const expiresAt = prior ? prior.expiresAt : now + recoveryTtl;
+      const gid = prior ? prior.gid : toBase64Url(crypto.getRandomValues(new Uint8Array(16)));
+      const rawPublic = fromBase64Url(vault.publicKey.x, 32);
+      const body = { v: 1, purpose: 'recovery', scope: request.scope, product: request.product, machine: request.machine, acct: request.acct,
+        reqHash: toBase64Url(await sha256Bytes(wire)), gid, iat: issuedAt, exp: expiresAt, kid: toBase64Url((await sha256Bytes(rawPublic)).slice(0, 16)) };
+      if (request.mst !== undefined) body.mst = request.mst;
+      const bodyBytes = encoder.encode(recCanon(body));
+      const message = new Uint8Array(encoder.encode(recoveryDomain).length + bodyBytes.length);
+      message.set(encoder.encode(recoveryDomain));
+      message.set(bodyBytes, encoder.encode(recoveryDomain).length);
+      const signature = await crypto.subtle.sign('Ed25519', key, message);
+      const reply = 'HAKRA1.' + toBase64Url(bodyBytes) + '.' + toBase64Url(signature);
+      if (!prior) {
+        // Sổ phát hành RECOVERY ghi TRƯỚC khi hiện mã: ghi sổ lỗi thì KHÔNG báo cấp thành công (không lưu mã phản hồi, mật khẩu hay khóa).
+        const acctRef = toBase64Url((await sha256Bytes(request.acct)).slice(0, 6));
+        assertUnlocked();
+        ledger.push({ type: 'RECOVERY', rid: request.rid, gid, scope: request.scope, product: request.product, mst: request.mst || null,
+          acctRef, issuedAt, expiresAt, reason });
+        writeRecoveryLedger(ledger);
+        if (!readRecoveryLedger().some((entry) => entry.rid === request.rid)) throw new Error('Không ghi được sổ phát hành; không cấp mã.');
+      }
+      return { reply, prior, issuedAt };
+    });
+    $('recReply').value = reply;
     $('recReplyPanel').hidden = false;
-    if (!prior) {
-      // Sổ phát hành RECOVERY: không lưu mã phản hồi, mật khẩu hay khóa; chỉ định danh yêu cầu để phát hiện cấp trùng.
-      ledger.push({ type: 'RECOVERY', rid: request.rid, gid, scope: request.scope, product: request.product, mst: request.mst || null,
-        acctRef: toBase64Url((await sha256Bytes(request.acct)).slice(0, 6)), issuedAt, expiresAt, reason });
-      writeRecoveryLedger(ledger);
-    }
+    touchLock();
     report(status, (prior ? 'Xuất lại cùng phản hồi (đã cấp trước đó). ' : 'Đã cấp phản hồi khôi phục. ') + 'Hiệu lực 15 phút kể từ ' +
       new Date(issuedAt * 1000).toLocaleTimeString('vi-VN') + '; chỉ dùng một lần. Gửi mã cho người yêu cầu.');
   } catch (error) {

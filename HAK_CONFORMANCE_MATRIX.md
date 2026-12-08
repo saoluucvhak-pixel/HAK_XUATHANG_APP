@@ -5,12 +5,12 @@ Sinh tự động từ `HAK_CONFORMANCE_MATRIX.json` bằng `node tools/gen-conf
 ## Tóm tắt
 
 - TC-01–TC-72 — PASS: 17 · PARTIAL: 47 · DEFERRED: 7 · N/A: 1
-- LC-01–LC-48 — PASS: 17 · PARTIAL: 14 · IMPLEMENTED: 6 · DEFERRED: 2 · NOT_STARTED: 9
+- LC-01–LC-48 — PASS: 26 · PARTIAL: 14 · IMPLEMENTED: 4 · DEFERRED: 2 · NOT_STARTED: 2
 - XH-01–XH-15 — PARTIAL: 14 · NOT_RUN: 1
 - RC-01–RC-60 (draft) — PARTIAL: 32 · NOT_RUN: 28
-- Tất cả — PASS: 34 · PARTIAL: 107 · IMPLEMENTED: 6 · DEFERRED: 9 · NOT_STARTED: 9 · NOT_RUN: 29 · N/A: 1
+- Tất cả — PASS: 43 · PARTIAL: 107 · IMPLEMENTED: 4 · DEFERRED: 9 · NOT_STARTED: 2 · NOT_RUN: 29 · N/A: 1
 
-Trạng thái: PASS: 34 · PARTIAL: 107 (tổng cộng 195 mã)
+Trạng thái: PASS: 43 · PARTIAL: 107 (tổng cộng 195 mã)
 
 **DEFERRED** = ngoại lệ đã được chủ dự án phê duyệt (B1: một kho) hoặc P2 chưa được duyệt. **NOT_STARTED** = chưa làm, kể cả phạm vi License Center (công cụ cấp phép đầy đủ) chưa được giao.
 
@@ -100,10 +100,10 @@ Trạng thái: PASS: 34 · PARTIAL: 107 (tổng cộng 195 mã)
 | LC-03 | Sai product/machine/request: không kích hoạt | PARTIAL | `tests/auth-license.test.cjs` | KCS: auth-license.test.cjs chưa có ca Product sai ở grant/request (chỉ có ở lớp native) (hạ từ PASS sau KCS độc lập) |
 | LC-04 | Product ngoài danh mục: không ký | PARTIAL | `tools/e2e-recovery-html.cjs` | Công cụ chỉ nhận com.hakgroup.*; chưa có danh mục sản phẩm bật/tắt |
 | LC-05 | MST 10/13 số, giữ zero đầu, canonical | PASS | `tools/e2e-license-html.cjs` |  |
-| LC-06 | Migration v1 trùng MST khác tên | NOT_STARTED | — | Phạm vi License Center (danh mục công ty theo MST) chưa được giao nâng cấp |
-| LC-07 | MST sai/thiếu hoặc xung đột: cách ly, xử lý thủ công | NOT_STARTED | — | Như LC-06 |
-| LC-08 | Đổi tên cùng MST giữ lịch sử | NOT_STARTED | — | Như LC-06 |
-| LC-09 | Import lại không nhân bản; hỏng/oversize không ghi đè | NOT_STARTED | — | Như LC-06 |
+| LC-06 | Migration v1 trùng MST khác tên | PASS | `tools/e2e-issuer.cjs` | Di trú v1 giữ bản gốc, gộp cùng MST khi dữ liệu ngoài tên nhất quán và chuẩn hóa mã chi nhánh. |
+| LC-07 | MST sai/thiếu hoặc xung đột: cách ly, xử lý thủ công | PASS | `tools/e2e-issuer.cjs` | Hồ sơ sai MST hoặc xung đột được cách ly và không có trong danh sách cấp phép. |
+| LC-08 | Đổi tên cùng MST giữ lịch sử | PASS | `tools/e2e-issuer.cjs` | Đổi tên cùng MST giữ lịch sử tên trước. |
+| LC-09 | Import lại không nhân bản; hỏng/oversize không ghi đè | PASS | `tools/e2e-issuer.cjs` | Nhập lại không nhân bản. Tệp hỏng hoặc quá lớn không ghi đè dữ liệu. |
 | LC-10 | Báo cáo ngày thiếu trường bắt buộc: từ chối | IMPLEMENTED | `tools/HAK-CapPhep-MoiApp.html` | Mã có sẵn (validateCompanyProfile); chưa có test trong repo này |
 | LC-11 | Xuất hàng thiếu MaHS hoặc sai định dạng: từ chối | PASS | `tools/e2e-license-html.cjs` |  |
 | LC-12 | Google Sheets URL sai origin/path/gid: từ chối | IMPLEMENTED | `tools/HAK-CapPhep-MoiApp.html` | Mã có sẵn; chưa có test |
@@ -119,13 +119,13 @@ Trạng thái: PASS: 34 · PARTIAL: 107 (tổng cộng 195 mã)
 | LC-22 | Crash/hủy reset: trạng thái nhất quán | PARTIAL | `tools/e2e-recovery.cjs`, `tests/recovery-parity.test.cjs` | Chưa crash tiến trình thật |
 | LC-23 | Reset khi lockout/hết hạn: không bypass license | PASS | `tools/e2e-recovery.cjs` |  |
 | LC-24 | Reset thu hồi session đích, giữ tài khoản khác | PARTIAL | `tools/e2e-recovery.cjs`, `tools/e2e-roles.cjs` | KCS: chưa assert thu hồi phiên đích khi khôi phục (e2e-recovery chỉ 1 người dùng) (hạ từ PASS sau KCS độc lập) |
-| LC-25 | Tự khóa, khóa tay, reload: cần xác thực lại | NOT_STARTED | — | Công cụ cấp phép chưa có tự khóa khóa vault |
-| LC-26 | Re-auth cho reset/export vault/đổi password/batch | PARTIAL | `tools/e2e-recovery-html.cjs` | Đã có cho cấp khôi phục; chưa cho export vault / đổi mật khẩu / cấp hàng loạt |
-| LC-27 | Đổi mật khẩu vault giữ fingerprint | NOT_STARTED | — | Chưa có chức năng |
-| LC-28 | Restore .hakkey cũ hợp lệ; sai pass/key/file lỗi bị chặn | IMPLEMENTED | `tools/HAK-CapPhep-MoiApp.html` | Mã có sẵn; chưa có test |
-| LC-29 | Không sinh key mới âm thầm khi mất browser storage | IMPLEMENTED | `tools/HAK-CapPhep-MoiApp.html` | Phải bấm tạo khóa; chưa có test |
-| LC-30 | Sổ phát hành có journal; lỗi ghi sổ không báo thành công | PARTIAL | `tools/e2e-recovery-html.cjs` | Sổ RECOVERY có; chưa có sổ cho kích hoạt / gia hạn |
-| LC-31 | Nhiều tab/thao tác ký đồng thời không ghi đè lịch sử | NOT_STARTED | — | Chưa có |
+| LC-25 | Tự khóa, khóa tay, reload: cần xác thực lại | PASS | `tools/e2e-issuer.cjs` | Kiểm khóa tay, tải lại và xóa mã sau khi hết thời gian không hoạt động. |
+| LC-26 | Re-auth cho reset/export vault/đổi password/batch | PARTIAL | `tools/e2e-issuer.cjs`, `tools/e2e-recovery-html.cjs` | Đã xác thực lại khi cấp khôi phục, tải bản sao khóa và đổi mật khẩu. Cấp hàng loạt chưa thuộc luồng hiện hành. |
+| LC-27 | Đổi mật khẩu vault giữ fingerprint | PASS | `tools/e2e-issuer.cjs` | Bản sao sau đổi mật khẩu giữ khóa công khai. Mật khẩu cũ bị từ chối. |
+| LC-28 | Restore .hakkey cũ hợp lệ; sai pass/key/file lỗi bị chặn | PASS | `tools/e2e-issuer.cjs` | Khôi phục bản sao hợp lệ, từ chối mật khẩu sai và tệp hỏng. |
+| LC-29 | Không sinh key mới âm thầm khi mất browser storage | PASS | `tools/e2e-issuer.cjs` | Trình duyệt mới yêu cầu thao tác tạo khóa hoặc nạp bản sao rõ ràng. |
+| LC-30 | Sổ phát hành có journal; lỗi ghi sổ không báo thành công | PARTIAL | `tools/e2e-issuer.cjs`, `tools/e2e-recovery-html.cjs` | Lỗi ghi sổ khôi phục ngăn công bố phản hồi. Chưa có sổ kích hoạt hoặc gia hạn. |
+| LC-31 | Nhiều tab/thao tác ký đồng thời không ghi đè lịch sử | PASS | `tools/e2e-issuer.cjs` | Kiểm hai thao tác cùng tab và xung đột khóa ký giữa các tab Chromium. Nhật ký khôi phục chỉ được ghi một lần. |
 | LC-32 | Backup/restore danh mục không đổi key | NOT_STARTED | — | Chưa có gói sao lưu danh mục mã hóa |
 | LC-33 | Log/export không lộ private material; CSV an toàn | PARTIAL | `tools/e2e-recovery-html.cjs` | Sổ khôi phục không lưu mã / mật khẩu; chưa có export CSV |
 | LC-34 | UI không thực thi nội dung nhập, không tải script mạng | IMPLEMENTED | `tools/HAK-CapPhep-MoiApp.html` | Một tệp HTML offline; chưa có test |
