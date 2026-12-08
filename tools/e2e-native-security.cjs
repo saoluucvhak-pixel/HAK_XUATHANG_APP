@@ -455,6 +455,28 @@ async function main() {
     });
   assert.equal(await rawGet('evil.example:31879'), 403, 'M5: Host lạ (DNS rebinding) bị từ chối');
   assert.equal(await rawGet(new URL(base).host), 401, 'M5: Host cục bộ hợp lệ đi tiếp tới kiểm tra phiên');
+  // Không gửi token hoặc phiên. Kiểm rằng kiểm tra Host áp dụng cả trước kiểm tra thông tin đăng nhập.
+  const hostStatus = (pathname, hostHeader) =>
+    new Promise((resolve, reject) => {
+      const target = new URL(pathname, base);
+      const request = require('node:http').request(
+        target,
+        { setHost: false, headers: hostHeader ? { Host: hostHeader } : {} },
+        (response) => {
+          let body = '';
+          response.on('data', (chunk) => (body += chunk));
+          response.on('end', () => resolve([response.statusCode, JSON.parse(body).error.code]));
+          response.on('error', reject);
+        }
+      );
+      request.on('error', reject);
+      request.end();
+    });
+  for (const pathname of ['/ocr', '/downloads', '/db/status']) {
+    for (const host of [null, 'invalid.example']) {
+      assert.deepEqual(await hostStatus(pathname, host), [403, 'host']);
+    }
+  }
   if (process.env.HAK_DATA_DIR) {
     const fs = require('node:fs');
     const log = fs.readFileSync(require('node:path').join(process.env.HAK_DATA_DIR, 'security.log'), 'utf8');
