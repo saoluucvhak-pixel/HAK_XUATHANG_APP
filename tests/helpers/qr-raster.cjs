@@ -99,6 +99,8 @@ function scanGray(img) {
         if (!near(ab, ac, ab * 0.08) || !near(A.u, B.u, A.u * 0.2) || !near(A.u, C.u, A.u * 0.2)) continue; // 3 mắt cùng cỡ mô-đun
         const cross = (B.x - A.x) * (C.y - A.y) - (B.y - A.y) * (C.x - A.x);
         if (cross <= 0) continue; // B bên phải, C bên dưới (trục y hướng xuống)
+        const dot = (B.x - A.x) * (C.x - A.x) + (B.y - A.y) * (C.y - A.y);
+        if (Math.abs(dot) > ab * ac * 0.1) continue; // góc vuông tại A
         if (!best || ab > best.ab) best = { A, B, C, ab };
       }
   if (!best) throw new Error('3 mắt định vị không tạo thành mã QR đứng thẳng');

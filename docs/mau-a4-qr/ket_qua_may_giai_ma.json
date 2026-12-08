@@ -1,0 +1,83 @@
+[
+ {
+  "mau": "M1",
+  "ten": "Bản tổng — dùng cấu hình (công ty A)",
+  "trang": 1,
+  "tongTrang": 1,
+  "kyVong": "Số BKLS: BKLS-2026-0101\nTên chủ lâm sản: CÔNG TY TNHH LÂM SẢN MẪU A\nĐịa chỉ chủ lâm sản: Số 12, đường Trần Phú, phường 3, thành phố Đông Hà, tỉnh Quảng Trị",
+  "mayGiaiMa": "Số BKLS: BKLS-2026-0101\nTên chủ lâm sản: CÔNG TY TNHH LÂM SẢN MẪU A\nĐịa chỉ chủ lâm sản: Số 12, đường Trần Phú, phường 3, thành phố Đông Hà, tỉnh Quảng Trị",
+  "khop": true
+ },
+ {
+  "mau": "M2",
+  "ten": "Bản từng xe — dùng cấu hình (công ty A)",
+  "trang": 1,
+  "tongTrang": 3,
+  "kyVong": "Số BKLS: BKLS-2026-0101-0001\nTên chủ lâm sản: CÔNG TY TNHH LÂM SẢN MẪU A\nĐịa chỉ chủ lâm sản: Số 12, đường Trần Phú, phường 3, thành phố Đông Hà, tỉnh Quảng Trị",
+  "mayGiaiMa": "Số BKLS: BKLS-2026-0101-0001\nTên chủ lâm sản: CÔNG TY TNHH LÂM SẢN MẪU A\nĐịa chỉ chủ lâm sản: Số 12, đường Trần Phú, phường 3, thành phố Đông Hà, tỉnh Quảng Trị",
+  "khop": true
+ },
+ {
+  "mau": "M2",
+  "ten": "Bản từng xe — dùng cấu hình (công ty A)",
+  "trang": 2,
+  "tongTrang": 3,
+  "kyVong": "Số BKLS: BKLS-2026-0101-0002\nTên chủ lâm sản: CÔNG TY TNHH LÂM SẢN MẪU A\nĐịa chỉ chủ lâm sản: Số 12, đường Trần Phú, phường 3, thành phố Đông Hà, tỉnh Quảng Trị",
+  "mayGiaiMa": "Số BKLS: BKLS-2026-0101-0002\nTên chủ lâm sản: CÔNG TY TNHH LÂM SẢN MẪU A\nĐịa chỉ chủ lâm sản: Số 12, đường Trần Phú, phường 3, thành phố Đông Hà, tỉnh Quảng Trị",
+  "khop": true
+ },
+ {
+  "mau": "M2",
+  "ten": "Bản từng xe — dùng cấu hình (công ty A)",
+  "trang": 3,
+  "tongTrang": 3,
+  "kyVong": "Số BKLS: BKLS-2026-0101-0003\nTên chủ lâm sản: CÔNG TY TNHH LÂM SẢN MẪU A\nĐịa chỉ chủ lâm sản: Số 12, đường Trần Phú, phường 3, thành phố Đông Hà, tỉnh Quảng Trị",
+  "mayGiaiMa": "Số BKLS: BKLS-2026-0101-0003\nTên chủ lâm sản: CÔNG TY TNHH LÂM SẢN MẪU A\nĐịa chỉ chủ lâm sản: Số 12, đường Trần Phú, phường 3, thành phố Đông Hà, tỉnh Quảng Trị",
+  "khop": true
+ },
+ {
+  "mau": "M3",
+  "ten": "Bản tổng — dùng dữ liệu trên mẫu (cấu hình trống)",
+  "trang": 1,
+  "tongTrang": 1,
+  "kyVong": "Số BKLS: BKLS-2026-0102\nTên chủ lâm sản: CÔNG TY TNHH HOÀNG ANH KHÔI\nĐịa chỉ chủ lâm sản: Thửa đất số 1182,tờ bản đồ số 38, thôn Thạch Nham Tây, xã Bà Nà, TP Đà Nẵng, Việt Nam.",
+  "mayGiaiMa": "Số BKLS: BKLS-2026-0102\nTên chủ lâm sản: CÔNG TY TNHH HOÀNG ANH KHÔI\nĐịa chỉ chủ lâm sản: Thửa đất số 1182,tờ bản đồ số 38, thôn Thạch Nham Tây, xã Bà Nà, TP Đà Nẵng, Việt Nam.",
+  "khop": true
+ },
+ {
+  "mau": "M4",
+  "ten": "Bản từng xe — dùng dữ liệu trên mẫu (cấu hình trống)",
+  "trang": 1,
+  "tongTrang": 3,
+  "kyVong": "Số BKLS: BKLS-2026-0102-0001\nTên chủ lâm sản: CÔNG TY TNHH HOÀNG ANH KHÔI\nĐịa chỉ chủ lâm sản: Thửa đất số 1182,tờ bản đồ số 38, thôn Thạch Nham Tây, xã Bà Nà, TP Đà Nẵng, Việt Nam.",
+  "mayGiaiMa": "Số BKLS: BKLS-2026-0102-0001\nTên chủ lâm sản: CÔNG TY TNHH HOÀNG ANH KHÔI\nĐịa chỉ chủ lâm sản: Thửa đất số 1182,tờ bản đồ số 38, thôn Thạch Nham Tây, xã Bà Nà, TP Đà Nẵng, Việt Nam.",
+  "khop": true
+ },
+ {
+  "mau": "M4",
+  "ten": "Bản từng xe — dùng dữ liệu trên mẫu (cấu hình trống)",
+  "trang": 2,
+  "tongTrang": 3,
+  "kyVong": "Số BKLS: BKLS-2026-0102-0002\nTên chủ lâm sản: CÔNG TY TNHH HOÀNG ANH KHÔI\nĐịa chỉ chủ lâm sản: Thửa đất số 1182,tờ bản đồ số 38, thôn Thạch Nham Tây, xã Bà Nà, TP Đà Nẵng, Việt Nam.",
+  "mayGiaiMa": "Số BKLS: BKLS-2026-0102-0002\nTên chủ lâm sản: CÔNG TY TNHH HOÀNG ANH KHÔI\nĐịa chỉ chủ lâm sản: Thửa đất số 1182,tờ bản đồ số 38, thôn Thạch Nham Tây, xã Bà Nà, TP Đà Nẵng, Việt Nam.",
+  "khop": true
+ },
+ {
+  "mau": "M4",
+  "ten": "Bản từng xe — dùng dữ liệu trên mẫu (cấu hình trống)",
+  "trang": 3,
+  "tongTrang": 3,
+  "kyVong": "Số BKLS: BKLS-2026-0102-0003\nTên chủ lâm sản: CÔNG TY TNHH HOÀNG ANH KHÔI\nĐịa chỉ chủ lâm sản: Thửa đất số 1182,tờ bản đồ số 38, thôn Thạch Nham Tây, xã Bà Nà, TP Đà Nẵng, Việt Nam.",
+  "mayGiaiMa": "Số BKLS: BKLS-2026-0102-0003\nTên chủ lâm sản: CÔNG TY TNHH HOÀNG ANH KHÔI\nĐịa chỉ chủ lâm sản: Thửa đất số 1182,tờ bản đồ số 38, thôn Thạch Nham Tây, xã Bà Nà, TP Đà Nẵng, Việt Nam.",
+  "khop": true
+ },
+ {
+  "mau": "M5",
+  "ten": "Bản tổng — công ty B (khác tên/địa chỉ, dấu tiếng Việt đủ loại)",
+  "trang": 1,
+  "tongTrang": 1,
+  "kyVong": "Số BKLS: BKLS-2026-0201\nTên chủ lâm sản: DOANH NGHIỆP TƯ NHÂN ĐỖ QUYÊN & CON\nĐịa chỉ chủ lâm sản: Thôn Nghĩa Hòa, xã Hương Thủy, huyện Phú Vang, thành phố Huế",
+  "mayGiaiMa": "Số BKLS: BKLS-2026-0201\nTên chủ lâm sản: DOANH NGHIỆP TƯ NHÂN ĐỖ QUYÊN & CON\nĐịa chỉ chủ lâm sản: Thôn Nghĩa Hòa, xã Hương Thủy, huyện Phú Vang, thành phố Huế",
+  "khop": true
+ }
+]

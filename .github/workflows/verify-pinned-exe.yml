@@ -78,7 +78,7 @@ jobs:
           function Get-Tok { [regex]::Match((Get-Content $tokFile -Raw), "HAK_DOCS_TOKEN='([0-9a-f]{32})'").Groups[1].Value }
           function Run-Group($name, [string[]]$scripts, [hashtable]$extraEnv) {
             "=== $name ==="
-            $fx = Join-Path ([IO.Path]::GetTempPath()) ('hak-pin-fx-' + [guid]::NewGuid().ToString('N'))
+            $fx = Join-Path ([IO.Path]::GetTempPath()) ('hak-native-fx-' + [guid]::NewGuid().ToString('N'))
             New-Item -ItemType Directory -Path $fx | Out-Null
             $env:HAK_DATA_DIR = $fx
             $seed = Start-Process -FilePath $exe -ArgumentList '--serve' -PassThru -WindowStyle Hidden
