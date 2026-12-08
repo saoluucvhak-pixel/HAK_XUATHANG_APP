@@ -29,7 +29,7 @@ Tài liệu kỹ thuật, KHÔNG phải biên bản ký. Agent không ký thay K
 | BKLS-01 | Xuất Word/PDF, số liệu, đơn vị, làm tròn, 250 xe | `bkls-units-templates.test.cjs`, `e2e-native-bkls.cjs` | 4882e44 | PASS (unit+CI) | ☐ |
 | BKLS-02 | Ngắt tiến trình khi xuất (5 điểm dừng × docx/pdf), tệp khóa thật; đĩa đầy MÔ PHỎNG | `--selftest-atomic-save` | accept-windows | PASS (khóa thật) / PARTIAL (đĩa đầy chỉ mô phỏng) | ☐ |
 | TPL-01 | Mẫu in không có ghi chú kỹ thuật/AI/phiên bản | máy quét mẫu (9 mẫu + BKLS + Mẫu 01) | 4882e44 | PASS | ☐ |
-| TPL-02 | Mã QR trong Mẫu 01/BKLS | xem mục 4 | — | **CHỜ PHÊ DUYỆT NGHIỆP VỤ** | ☐ |
+| TPL-02 | Mã QR trên BKLS Word/PDF (Số BKLS, Tên chủ, Địa chỉ chủ) | `qr.test`, `bkls-qr-export.test`, e2e-native-bkls (mục 4) | CI + giải mã độc lập, 300 dpi | **PASS (CI/giải mã máy)**; quét thiết bị thật: NOT_RUN; xác nhận ánh xạ/định dạng: chờ kế toán/pháp chế | ☐ |
 | OWN-01 | Kiểm kê quyền sở hữu chỉ đọc | `--ownership-inventory`, `qa-inventory-readonly.ps1` | CI fixture; bản sao production NOT_RUN | PARTIAL | ☐ |
 | BAK-01 | Backup/restore tháng/toàn bộ | `e2e-month-backup`, `e2e-backup-ui`, `backup-integrity` | accept-windows | PASS (CI) | ☐ |
 | UPG-01 | Nâng cấp từ production 2.27.1 đã kích hoạt, giữ giấy phép, rollback | `upgrade-production.yml` (fixture) | run 47968859487 (fixture) | fixture PASS; production **BLOCKED_ENV** | ☐ |
@@ -45,10 +45,16 @@ Giới hạn production đã biết: không có máy Windows 10 kích hoạt th�
 | LIC-2 | Gói sinh mã yêu cầu HAK4 thật trên máy QA (mục 5) | Cấp HAKA4 + `.haksetup` cho đúng mã yêu cầu | HAKA4 + `.haksetup` qua kênh riêng được xác thực | Kích hoạt đúng máy QA; nâng cấp giữ giấy phép | Chủ sở hữu → License Center |
 Không gửi mã yêu cầu/phản hồi lên GitHub.
 
-## 4. Mã QR trong mẫu — phân loại và đề nghị phê duyệt (MỘT yêu cầu)
-**Sự thật đã kiểm:** Mẫu 01/BKLS (TT 84/2025/TT-BNNMT) có chú thích (3): “Mã phản hồi nhanh (QR) tích hợp vào Bảng kê lâm sản chứa đựng thông tin hồ sơ lâm sản mua bán/chuyển giao quyền sở hữu liền kề trước đó hoặc phương án khai thác gỗ (nếu có)”. Hình trong mẫu là ảnh TĨNH giống nhau cho mọi lần xuất (SHA-256 `1156bdf2…e3c4`, ghi nhận trong HUONG_DAN_2.9.2: “hình có sẵn của mẫu hiện hành, không phải QR động chứa dữ liệu hồ sơ mới”), có chữ “Mã QR(3)” đè giữa. Dữ liệu QR đúng nghĩa là hồ sơ lâm sản trước đó/phương án khai thác — **nguồn bên ngoài ứng dụng** ⇒ phân loại **C** (không tự sinh). Chưa giải mã máy được hình (không có bộ giải mã).
-**Phương án A/C đã chuẩn bị, KHÔNG áp vào mẫu:** bỏ hình khỏi bản xuất, giữ nguyên mọi nội dung khác. Đối chiếu trước/sau bằng LibreOffice (cùng dữ liệu mẫu): `docs/so-sanh-qr/BKLS_truoc.png` ↔ `BKLS_sau.png`, `Mau01_truoc.png` ↔ `Mau01_sau.png`; số trang không đổi (BKLS 2 trang, Mẫu 01 5 trang); chỉ còn một khoảng trắng nhỏ ở vị trí cũ.
-**Yêu cầu phê duyệt duy nhất (kế toán/pháp chế):** chọn một trong (1) bỏ hình giữ chỗ khỏi bản xuất chính thức; (2) giữ hình hiện hành như mẫu HAK hiện hành; (3) cung cấp nguồn dữ liệu QR hồ sơ lâm sản để triển khai phương án B (sinh + giải mã + quét A4). Đến khi có quyết định: sản phẩm giữ hành vi hiện tại (đã ghi trong hướng dẫn 2.9.2); kiểm thử xuất khẳng định hình có mặt và nguyên vẹn (SHA-256), không khẳng định là QR hợp lệ.
+## 4. Mã QR trong mẫu — Phương án B đã triển khai theo quyết định của chủ lâm sản
+**Quyết định (chủ lâm sản):** nội dung QR = **Số BKLS, Tên chủ lâm sản, Địa chỉ chủ lâm sản** (đã chỉnh: không có địa chỉ rừng trồng). Hình tĩnh cũ (SHA-256 `1156bdf2…e3c4`) **không còn xuất ra**; thay bằng QR sinh từ dữ liệu thật của từng bản.
+**Định dạng nội dung (UTF-8, 3 dòng):** `Số BKLS: <số in trên bản>` / `Tên chủ lâm sản: <g.tenChu>` / `Địa chỉ chủ lâm sản: <g.diaChiChu>`. Bản từng xe dùng đúng số riêng của xe (`<số>-0001`, …); bản tổng dùng số của lô. Dữ liệu trống ⇒ dòng để trống (không bịa); quá dài (> sức chứa phiên bản 20, mức sửa lỗi M) ⇒ báo lỗi tiếng Việt, không sinh QR giả.
+**Cách làm:** `app/js/qr.js` (bộ sinh ISO/IEC 18004, byte mode, mức M, phiên bản 1–20, không phụ thuộc ngoài), `app/js/bkls.js` (thay ảnh trong gói Word, mỗi xe một ảnh PNG riêng; ô ảnh vuông ≈ 2,5 cm, không méo; mô tả ảnh thay chữ “automatically generated” của mẫu).
+**Bằng chứng (đánh giá riêng từng mức):**
+- Bộ sinh ↔ bộ giải mã ĐỘC LẬP (`tests/helpers/qr-decode.cjs`, kiểm hội chứng Reed–Solomon) ↔ ma trận do thư viện reportlab sinh: `tests/qr.test.cjs` (4 ca).
+- Word xuất thật (DOMParser trình duyệt thật, mã sản phẩm): giải mã từng ảnh QR trong .docx, khớp số/tên/địa chỉ in trên văn bản (tổng 1 QR; từng xe 3 QR số riêng): `tests/bkls-qr-export.test.cjs`.
+- Word → PDF (LibreOffice) → ảnh A4 300 dpi → giải mã: 4/4 trang khớp; số trang không đổi (tổng 1, 3 xe = 3 trang); không cắt/méo (xem ảnh trang trong biên bản KCS).
+- Ứng dụng thật (HAKDocs.exe, Edge, CI Windows): `tools/e2e-native-bkls.cjs` giải mã QR từ Word và từ PDF in, đối chiếu văn bản.
+**Giới hạn nói rõ:** chưa quét bằng điện thoại/đầu đọc thật (mô-đun ≈ 0,38 mm ở 2,5 cm; phiên bản 10, 57×57) — cần KCS quét thử trên bản in thực tế; ánh xạ “địa chỉ chủ lâm sản” = địa chỉ công ty bên xuất trong cấu hình (`g.diaChiChu`) và định dạng nội dung cần chủ lâm sản/kế toán xác nhận. Mẫu 01 trống (`HAK.BklsForm01`) là biểu mẫu để điền tay, không phải bản xuất dữ liệu ⇒ giữ nguyên. Mẫu người dùng tải lên (thẻ mã điền) không đổi.
 
 ## 5. Gói Windows 10 QA — MỘT phiên cách ly (BLOCKED_ENV đến khi có máy)
 Chạy trước trên CI (đã đạt, fixture): nâng cấp, chuyển công ty, giấy phép THỬ, backup/restore, kiểm kê trên bản sao fixture. Cần máy thật cho: SmartScreen, nâng cấp từ 2.27.1 đã kích hoạt, cài lùi, Save dialog, kiểm kê bản sao được phép.
