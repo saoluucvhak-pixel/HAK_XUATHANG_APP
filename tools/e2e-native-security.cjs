@@ -9,8 +9,8 @@ const base = process.env.HAK_DB_URL || 'http://127.0.0.1:' + Number(process.env.
 const token = process.env.HAK_DB_EXTERNAL_TOKEN;
 assert.ok(token, 'Cần HAKDocs.exe thật (HAK_DB_EXTERNAL_TOKEN).');
 
-async function http(pathname, body, session) {
-  const headers = { 'X-HAK-Client': 'documents-v1', 'X-HAK-Token': token, 'Content-Type': 'application/json' };
+async function http(pathname, body, session, startupToken = token) {
+  const headers = { 'X-HAK-Client': 'documents-v1', 'X-HAK-Token': startupToken, 'Content-Type': 'application/json' };
   if (session) headers['X-HAK-Session'] = session;
   const r = await fetch(base + pathname, {
     method: body === undefined ? 'GET' : 'POST',
@@ -43,6 +43,14 @@ const rows = async (table, where, s, cols) =>
   (await ok('đọc ' + table, http('/db/query', { table, ...(where ? { where } : {}), ...(cols ? { cols } : {}) }, s), 200)).json.rows;
 
 async function main() {
+  const previousToken = process.env.HAK_DB_PREVIOUS_TOKEN;
+  if (previousToken) {
+    assert.ok(/^[a-f0-9]{32}$/.test(previousToken), 'Có token của HAKDocs trước khi khởi động lại');
+    assert.ok(token !== previousToken, 'Khởi động lại phải cấp token mới');
+    const previous = await ok('Từ chối token của lần khởi động trước', http('/db/status', undefined, undefined, previousToken), 403);
+    assert.equal(previous.json.error.code, 'token');
+    await ok('Token của phiên khởi động hiện tại hợp lệ', http('/db/status'), 200);
+  }
   const adminHak = await login('qa_admin', 'hak');
   const adminDh = await login('qa_admin', 'dh');
   await ok('Dữ liệu hak', tx([rec('sec-hak', 'hak'), dat('sec-hak', 'gz:HAK')], adminHak), 200);
@@ -373,6 +381,16 @@ async function main() {
     200
   );
   assert.equal((await rows('audit_log', { entity_id: 'audit-forge-3' }, adminHak))[0].company_id, 'dh');
+  await ok(
+    'Audit: lô append của quản trị lưu danh tính và công ty đang làm việc',
+    tx([audit('audit-batch-actor', { actor: null }), audit('audit-batch-company', { actor: 'qa_entry', company_id: 'hak' })], adminDh),
+    200
+  );
+  for (const entityId of ['audit-batch-actor', 'audit-batch-company']) {
+    const [row] = await rows('audit_log', { entity_id: entityId }, adminDh);
+    assert.equal(row?.actor, 'qa_admin');
+    assert.equal(row?.company_id, 'dh');
+  }
   const edit = await tx([{ op: 'put', table: 'audit_log', row: { seq: 1, at: 1, action: 'x' } }], adminHak);
   assert.ok(edit.status >= 400, 'Audit: không sửa được nhật ký (nhận ' + edit.status + ')');
   assert.notEqual((await rows('audit_log', { seq: 1 }, adminHak))[0]?.action, 'x', 'Audit: dòng cũ không đổi');

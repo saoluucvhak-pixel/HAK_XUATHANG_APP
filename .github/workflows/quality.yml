@@ -604,8 +604,10 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw 'Chuyển tài khoản A→B, đổi công ty, đăng xuất khi đang ghi qua giao diện lỗi' }
             node tools/e2e-sqlite.cjs tools/e2e-native-flows.cjs
             if ($LASTEXITCODE -ne 0) { throw 'Nghiệp vụ qua phiên native lỗi' }
+            $env:HAK_DB_PREVIOUS_TOKEN = $seedTok
             node tools/e2e-native-security.cjs
             if ($LASTEXITCODE -ne 0) { throw 'Bảo mật dữ liệu native (H1–H3) lỗi' }
+            Remove-Item Env:HAK_DB_PREVIOUS_TOKEN
             node tools/e2e-sqlite.cjs tools/e2e-native-bkls.cjs
             if ($LASTEXITCODE -ne 0) { throw 'Xuất BKLS Word/PDF qua phiên native lỗi' }
           } finally { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; Remove-Item -Recurse -Force $fx -ErrorAction SilentlyContinue }
