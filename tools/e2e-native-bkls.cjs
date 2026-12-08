@@ -64,46 +64,70 @@ const docxText = async (f) =>
   (await (await JSZip.loadAsync(fs.readFileSync(f))).file('word/document.xml').async('string'))
     .replace(/<[^>]+>/g, ' ')
     .replace(/\s+/g, ' ');
-// Hình mã QR của mẫu hiện hành (đã duyệt bằng mắt, xem hồ sơ): xuất ra phải còn nguyên ảnh (cùng SHA-256), được tham chiếu trong tài liệu.
-const QR_SHA = '1156bdf29c0b39fe0718b5899b1e868a5af7ce2610419031d613e2b52e5fe3c4';
+// Mã QR trên BKLS (chủ lâm sản duyệt nội dung): Số BKLS, Tên chủ lâm sản, Địa chỉ chủ lâm sản — SINH TỪ DỮ LIỆU THẬT của từng bản.
+// Bộ giải mã là bộ ĐỘC LẬP trong tests/helpers (không dùng mã sản phẩm). Không khẳng định đã quét bằng điện thoại thật.
+const { scanGray, pngToGray } = require('../tests/helpers/qr-raster.cjs');
 async function docxQr(f) {
   const z = await JSZip.loadAsync(fs.readFileSync(f));
-  const media = Object.keys(z.files).filter((n) => /^word\/media\//.test(n));
-  const shas = [];
-  for (const n of media)
-    shas.push(
-      require('node:crypto')
-        .createHash('sha256')
-        .update(await z.file(n).async('nodebuffer'))
-        .digest('hex')
-    );
   const doc = await z.file('word/document.xml').async('string');
   const rels = await z.file('word/_rels/document.xml.rels').async('string');
   const embedded = [...doc.matchAll(/r:embed="([^"]+)"/g)].map((m) => m[1]);
-  const targets = embedded.map(
-    (id) =>
-      (rels.match(new RegExp('Id="' + id + '"[^>]*Target="([^"]+)"')) ||
-        rels.match(new RegExp('Target="([^"]+)"[^>]*Id="' + id + '"')) ||
-        [])[1]
-  );
-  return { media: media.length, hasQr: shas.includes(QR_SHA), referenced: targets.length > 0 && targets.every(Boolean) };
+  const texts = [];
+  let referenced = embedded.length > 0;
+  for (const id of embedded) {
+    const t = (rels.match(new RegExp('Id="' + id + '"[^>]*Target="([^"]+)"')) ||
+      rels.match(new RegExp('Target="([^"]+)"[^>]*Id="' + id + '"')) ||
+      [])[1];
+    const file = t && z.file('word/' + t);
+    if (!file) {
+      referenced = false;
+      continue;
+    }
+    try {
+      texts.push(scanGray(pngToGray(await file.async('nodebuffer'))).text);
+    } catch (e) {
+      texts.push('LỖI GIẢI MÃ: ' + e.message.split('\n')[0]);
+    }
+  }
+  return { count: embedded.length, referenced, texts };
 }
-async function pdfImages(f) {
+// Ảnh nhúng trong PDF (bản in): lấy điểm ảnh từ pdfjs, đổi sang độ xám và giải mã QR.
+async function pdfQr(f) {
   const doc = await pdfjs.getDocument({
     data: new Uint8Array(fs.readFileSync(f)),
     useSystemFonts: true,
     isEvalSupported: false,
     verbosity: 0,
   }).promise;
-  const ops = pdfjs.OPS;
-  let n = 0;
+  const ops = pdfjs.OPS,
+    out = [];
   for (let i = 1; i <= doc.numPages; i++) {
-    const list = await (await doc.getPage(i)).getOperatorList();
-    n += list.fnArray.filter(
-      (x) => x === ops.paintImageXObject || x === ops.paintInlineImageXObject || x === ops.paintImageMaskXObject
-    ).length;
+    const page = await doc.getPage(i);
+    const list = await page.getOperatorList();
+    for (let k = 0; k < list.fnArray.length; k++) {
+      if (list.fnArray[k] !== ops.paintImageXObject && list.fnArray[k] !== ops.paintInlineImageXObject) continue;
+      let img = list.argsArray[k][0];
+      if (typeof img === 'string') img = await new Promise((res) => page.objs.get(img, res));
+      if (!img || !img.data || !img.width || Math.abs(img.width - img.height) > 2) continue;
+      const w = img.width,
+        h = img.height,
+        px = new Uint8Array(w * h),
+        d = img.data;
+      const bpp = d.length / (w * h);
+      if (bpp === 4 || bpp === 3) for (let j = 0; j < w * h; j++) px[j] = Math.round((d[j * bpp] + d[j * bpp + 1] + d[j * bpp + 2]) / 3);
+      else if (bpp === 1) px.set(d);
+      else {
+        const stride = Math.ceil(w / 8); // 1 bit/điểm
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) px[y * w + x] = (d[y * stride + (x >> 3)] >> (7 - (x & 7))) & 1 ? 255 : 0;
+      }
+      try {
+        out.push(scanGray({ width: w, height: h, data: px }).text);
+      } catch (e) {
+        out.push('LỖI GIẢI MÃ: ' + e.message.split('\n')[0]);
+      }
+    }
   }
-  return n;
+  return out;
 }
 let pdfjs = null;
 const pdfText = async (f) => {
@@ -244,10 +268,14 @@ async function main() {
     check(/HOÀNG ANH KHÔI/i.test(a) && a.includes('0401447476'), 'hak: đúng tên và mã số thuế công ty bên xuất');
     check(/BKLS/.test(a), 'hak: có số BKLS');
     const qr1 = await docxQr(files[0]);
-    check(
-      qr1.hasQr && qr1.referenced,
-      'hak: Word xuất ra còn hình mã QR của mẫu (cùng SHA-256) và được tham chiếu (' + qr1.media + ' ảnh)'
-    );
+    const soIn = (a.match(/Số\(1\):\s*(\S+)/) || [])[1];
+    check(qr1.count === 1 && qr1.referenced, 'hak: Word xuất ra có đúng 1 hình QR và được tham chiếu (' + qr1.count + ' ảnh)');
+    const qt = qr1.texts[0] || '';
+    check(!!soIn && qt.startsWith('Số BKLS: ' + soIn + '\n'), 'hak: QR giải mã ra đúng Số BKLS in trên văn bản (' + soIn + ')');
+    const qName = (qt.match(/Tên chủ lâm sản: (.*)\n/) || [])[1] || '',
+      qAddr = (qt.match(/Địa chỉ chủ lâm sản: (.*)$/) || [])[1] || '';
+    check(/HOÀNG ANH KHÔI/i.test(qName) && a.includes(qName), 'hak: QR giải mã ra đúng Tên chủ lâm sản như văn bản (' + qName + ')');
+    check(qAddr.length > 0 && a.includes(qAddr), 'hak: QR giải mã ra đúng Địa chỉ chủ lâm sản như văn bản (' + qAddr + ')');
 
     step('2) Quản trị tải mẫu dùng mã điền lên, chọn mẫu đó, xuất lại và đối chiếu');
     const tpl1 = await tagsDocx('MAUMOT');
@@ -278,8 +306,12 @@ async function main() {
     check(pdfOk, 'PDF hak: 60,00 tấn và đủ 3 xe');
     check(!pdf.text.includes('51C-33333') && !B_PLATES.some((p) => pdf.text.includes(p)), 'PDF hak: không có phiếu 0 và không có xe dh');
     check(pdf.pages >= 1 && pdf.pages <= 3, 'PDF hak: số trang hợp lý (' + pdf.pages + ')');
-    const pdfImgs = await pdfImages(pf);
-    check(pdfImgs >= 1, 'PDF hak: có hình (mã QR) trong bản in (' + pdfImgs + ' ảnh)');
+    const pdfQrs = await pdfQr(pf);
+    check(pdfQrs.length >= 1, 'PDF hak: có hình QR trong bản in (' + pdfQrs.length + ' ảnh)');
+    check(
+      pdfQrs.length >= 1 && pdfQrs.every((t) => t === qt),
+      'PDF hak: QR trong bản in giải mã đúng như QR của Word (' + pdfQrs.map((t) => t.split('\n')[0]).join(' | ') + ')'
+    );
 
     // ---------- Công ty dh (nhập liệu chỉ có quyền xem/chọn mẫu) ----------
     step('4) Người nhập liệu công ty dh: thấy mẫu dùng chung, KHÔNG quản lý được mẫu');

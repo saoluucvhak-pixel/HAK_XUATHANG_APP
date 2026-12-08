@@ -24,6 +24,7 @@
   const loadScript = (src) => HAK.UI.loadScript(src); // bộ nạp dùng chung (ui.js)
   async function ensureAssets(needPdf) {
     if (!HAK.BklsAssets) await loadScript('js/bkls-assets.js');
+    if (!HAK.Qr) await loadScript('js/qr.js');
     if (needPdf && !(root.jspdf && root.jspdf.jsPDF)) await loadScript('libs/jspdf.umd.min.js');
   }
   function b64ToBuf(b64) {
@@ -338,6 +339,82 @@
     return { head, rows, lines: rows.length };
   }
 
+  /* ================= Mã QR "Mã QR(3)": sinh từ dữ liệu thật của từng bản ================= */
+  // Nội dung QR (chủ lâm sản duyệt): Số BKLS, Tên chủ lâm sản, Địa chỉ chủ lâm sản — mỗi mục một dòng, UTF-8.
+  const QR_SIZE_EMU = 900000; // ≈ 2,5 cm vuông (ảnh tĩnh cũ: 722025 × 666369)
+  const QR_SCALE = 4,
+    QR_QUIET = 4;
+  const oneLine = (v) =>
+    String(v == null ? '' : v)
+      .replace(/\s+/g, ' ')
+      .trim();
+  function qrPayload(soBkls, g) {
+    return [
+      'Số BKLS: ' + oneLine(soBkls),
+      'Tên chủ lâm sản: ' + oneLine(g && g.tenChu),
+      'Địa chỉ chủ lâm sản: ' + oneLine(g && g.diaChiChu),
+    ].join('\n');
+  }
+  function qrPng(soBkls, g) {
+    if (!HAK.Qr) throw new Error('Thiếu bộ sinh mã QR (js/qr.js) — không thể xuất BKLS có mã QR.');
+    const text = qrPayload(soBkls, g);
+    let q;
+    try {
+      q = HAK.Qr.encode(text);
+    } catch (e) {
+      if (e && e.name === 'RangeError')
+        throw new Error(
+          'Không tạo được mã QR: Số BKLS, tên chủ lâm sản, địa chỉ chủ lâm sản quá dài (' +
+            text.length +
+            ' ký tự). Hãy rút gọn rồi xuất lại.'
+        );
+      throw e;
+    }
+    return HAK.Qr.png(q, QR_SCALE, QR_QUIET);
+  }
+  /** Id quan hệ của ảnh QR tĩnh trong file mẫu (mẫu có đúng 1 ảnh) — null nếu không có. */
+  async function qrRelIdOf(zip) {
+    const f = zip.file('word/_rels/document.xml.rels');
+    if (!f) return null;
+    const rels = (await f.async('string')).match(/<Relationship\b[^>]*\/>/g) || [];
+    const imgs = rels.filter((r) => /relationships\/image"/.test(r) && /Target="media\/[^"]+"/.test(r));
+    if (imgs.length !== 1) return null;
+    return (imgs[0].match(/\bId="([^"]+)"/) || [])[1] || null;
+  }
+  /** Trong XML của một bản (tổng hoặc 1 xe): trỏ ảnh QR sang ảnh mới, đặt ô ảnh vuông, đổi mô tả. */
+  function qrRewireXml(xml, oldId, newId) {
+    const sq = String(QR_SIZE_EMU);
+    return xml.replace(/<w:drawing>(?:(?!<\/w:drawing>)[\s\S])*<\/w:drawing>/g, (d) => {
+      if (d.indexOf('r:embed="' + oldId + '"') < 0) return d;
+      return d
+        .replace('r:embed="' + oldId + '"', 'r:embed="' + newId + '"')
+        .replace(/cx="\d+" cy="\d+"/g, 'cx="' + sq + '" cy="' + sq + '"')
+        .replace(/ descr="[^"]*"/g, ' descr="Mã QR: số BKLS, tên chủ lâm sản, địa chỉ chủ lâm sản"');
+    });
+  }
+  /** Ghi các ảnh QR mới (id → PNG) vào gói Word, bỏ ảnh tĩnh cũ. */
+  async function qrWriteParts(zip, oldId, images) {
+    let rels = await zip.file('word/_rels/document.xml.rels').async('string');
+    const old = rels.match(new RegExp('<Relationship\\b[^>]*\\bId="' + oldId + '"[^>]*/>'));
+    const oldTarget = old && (old[0].match(/Target="([^"]+)"/) || [])[1];
+    if (old) rels = rels.replace(old[0], '');
+    let add = '';
+    images.forEach((png, id) => {
+      zip.file('word/media/' + id + '.png', png);
+      add +=
+        '<Relationship Id="' +
+        id +
+        '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/' +
+        id +
+        '.png"/>';
+    });
+    zip.file('word/_rels/document.xml.rels', rels.replace('</Relationships>', add + '</Relationships>'));
+    if (oldTarget) zip.remove('word/' + oldTarget);
+    const ct = await zip.file('[Content_Types].xml').async('string');
+    if (!/Extension="png"/i.test(ct))
+      zip.file('[Content_Types].xml', ct.replace(/(<Types\b[^>]*>)/, '$1<Default Extension="png" ContentType="image/png"/>'));
+  }
+
   /* ================= đọc dòng tĩnh của file mẫu ================= */
   async function readSnapshot(templateBuf) {
     const zip = await JSZip.loadAsync(templateBuf);
@@ -610,6 +687,11 @@
     let s = new XMLSerializer().serializeToString(xmlDoc);
     const d = splitDoc(s);
     s = d.header + compactBody(d.body) + END_P + d.sectPr + d.footer; // vừa 1 trang (xem compactBody)
+    const qrOld = await qrRelIdOf(zip);
+    if (qrOld) {
+      s = qrRewireXml(s, qrOld, 'rIdHAKQR0');
+      await qrWriteParts(zip, qrOld, new Map([['rIdHAKQR0', qrPng(lot.soBkls, ctx.g)]]));
+    }
     if (!s.startsWith('<?xml')) s = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n' + s;
     zip.file('word/document.xml', s);
     return zip.generateAsync({ type: 'blob', mimeType: DOCX_MIME, compression: 'DEFLATE', compressionOptions: { level: 6 } });
@@ -773,6 +855,8 @@
     const newNums = [];
     const lvlOv = lvls.map((l) => '<w:lvlOverride w:ilvl="' + l + '"><w:startOverride w:val="1"/></w:lvlOverride>').join('');
 
+    const qrOld = await qrRelIdOf(zip),
+      qrImages = new Map();
     const parts = [];
     const a = from || 0,
       b = to === undefined ? lot.trips.length : to,
@@ -784,6 +868,11 @@
         if (values[k] == null) continue;
         const sp = spliceMap[k];
         rec = rec.replace(sp.originalXml, () => sp.prefix + escapeXmlText(values[k]) + sp.suffix);
+      }
+      if (qrOld) {
+        const qid = 'rIdHAKQR' + (i - a);
+        qrImages.set(qid, qrPng(soRiengOf(lot, i), ctx.g));
+        rec = qrRewireXml(rec, qrOld, qid);
       }
       if (renum && i > a) {
         const map = {};
@@ -803,6 +892,7 @@
     parts.length = 0;
     if (!s.startsWith('<?xml')) s = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n' + s;
     zip.file('word/document.xml', s);
+    if (qrOld) await qrWriteParts(zip, qrOld, qrImages);
     if (renum && newNums.length) zip.file('word/numbering.xml', numXml.replace('</w:numbering>', newNums.join('') + '</w:numbering>'));
     // Mức nén 3 (thay vì 6): file hàng nghìn trang nén nhanh gấp ~2 lần, dung lượng chỉ lớn hơn ~20%.
     return zip.generateAsync({ type: 'blob', mimeType: DOCX_MIME, compression: 'DEFLATE', compressionOptions: { level: 3 } });
@@ -1123,6 +1213,7 @@
     tripValues,
     docxTotal,
     docxPerVehicle,
+    qrPayload,
     buildPdf,
     /** Số BKLS riêng của xe thứ i (0-based) trong bộ số `soBkls` — đúng số in trên bản từng xe (báo cáo Xuất hàng dùng lại). */
     tripNo: (soBkls, i) => soRiengOf({ soBkls }, i),
