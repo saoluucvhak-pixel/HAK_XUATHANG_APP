@@ -284,13 +284,14 @@ static class DenialAudit{
  internal static void Reset(){lock(Wins){Wins.Clear();Hourly.Clear();}}
  /* Trả true khi sự kiện đã được ghi HOẶC được gộp có chủ đích; false khi không ghi được (người gọi vẫn từ chối thao tác). */
  internal static bool Record(HakDb db,string user,string company,string role,string perm,string seq,bool failForTest=false){
+  string wkey=null;long[] prevW=null;long[] hrow=null;
   try{
    if(db==null||String.IsNullOrEmpty(user)||String.IsNullOrEmpty(company))return false;
    if(!Perms.Contains(perm))perm="unknown";
    if(role!="admin"&&role!="entry"&&role!="view")role="unknown";
    if(user.Length>64)user=user.Substring(0,64);
    if(company.Length>64)company=company.Substring(0,64);
-   long now=Clock(),repeats=0;string wkey=null;long[] prevW=null;long[] hrow=null;
+   long now=Clock(),repeats=0;
    lock(Wins){
     long[] h;if(!Hourly.TryGetValue(user,out h)||now-h[0]>=HourMs){h=new long[]{now,0};Hourly[user]=h;}
     long[] w;string wk=user+"|"+company+"|"+perm;Wins.TryGetValue(wk,out w);
