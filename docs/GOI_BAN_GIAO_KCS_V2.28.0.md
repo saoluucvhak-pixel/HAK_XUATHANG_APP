@@ -6,15 +6,15 @@ Tài liệu kỹ thuật, KHÔNG phải biên bản ký. Agent không ký thay K
 | Mục | Giá trị |
 |---|---|
 | Nhánh / PR | `claude/intelligent-brahmagupta-utz19c` / #95 (Issue #94) |
-| Source SHA mã sản phẩm | `5e8a12f2b2fa5591537ef8db322455487dd66242` |
+| Source SHA mã sản phẩm | `99631cbe9ef49cb31fc86b3f27495308d529282a` |
 | HEAD hồ sơ | `de6e6f32f4a10bfadf2d6cfea897f15dd08d8175` — khác `4882e44` chỉ ở `docs/DOI_CHIEU_BANG_CHUNG_P0-3.md` và `verify-build-artifact.yml` (RUN_ID); không đụng mã sản phẩm ⇒ EXE vẫn hợp lệ, không dựng lại |
 | EXE | `HAK_QuanLyXuatHang_Setup_v2.27.1.exe` (nhãn 2.27.1 trong BUILD_INFO; số phiên bản KHÔNG đổi theo quyết định) |
-| SHA-256 EXE | `9d97b7ed01ba27274423be9422565b451c6d33a0d568b3968563df457b7b13e2` |
-| Dựng | Setup run 47978467237 / job 147181663623 / artifact 16132235349, `publish=false`, head_sha = `5e8a12f` |
+| SHA-256 EXE | `394bcff0d5b80f25afcddaa48c08046d6a76b65b84df28fc6e5a8ee5ea30d364` |
+| Dựng | Setup run 47986192984 / job 147207128173 / artifact 16135221491, `publish=false`, head_sha = `99631cb` |
 | Lockfile SHA-256 | `c9528f71f42ae1a867ef0cffa0b7e51bc9d1535249847733f35def628145d9c5` |
-| Kiểm chứng | verify run 47979015293: SHA-256 = SHA256SUMS = BUILD_INFO; BUILD_INFO.commit = head_sha; attestation nguồn gốc khớp; Authenticode `NotSigned` |
+| Kiểm chứng | verify run 48001004515: SHA-256 = SHA256SUMS = BUILD_INFO; BUILD_INFO.commit = head_sha; attestation nguồn gốc khớp; Authenticode `NotSigned` |
 | CI HEAD `de6e6f3` | push 47971803027, 47971807526; PR 47971813130 — mỗi run 5/5 job success (accept-windows, smoke, test 18/20/22) |
-| CI mã sản phẩm `5e8a12f` | run 47978455641 5/5 success; nâng cấp fixture run 47978470000 success (EXE cũ `0c2813ac…` của `4882e44` bị thay, không dùng) |
+| CI mã sản phẩm `99631cb` | push 47986194166 5/5 success; nâng cấp fixture 47986196138 success (EXE cũ `0c2813ac…`, `9d97b7ed…` bị thay, không dùng) |
 | Mốc đối chiếu 2.27.1 | artifact 16118119789, SHA-256 `9b03169fdfd3352d81509c2c6dad089b464898d33323d5304bf0da77b34eb51d` (nguồn a2dab30) — chỉ để so sánh, không chuyển PASS |
 
 ## 2. Ma trận tiêu chí (mỗi dòng: yêu cầu → test → bằng chứng → trạng thái → KCS)
@@ -54,6 +54,7 @@ Không gửi mã yêu cầu/phản hồi lên GitHub.
 - Word xuất thật (DOMParser trình duyệt thật, mã sản phẩm): giải mã từng ảnh QR trong .docx, khớp số/tên/địa chỉ in trên văn bản (tổng 1 QR; từng xe 3 QR số riêng): `tests/bkls-qr-export.test.cjs`.
 - Word → PDF (LibreOffice) → ảnh A4 300 dpi → giải mã: 4/4 trang khớp; số trang không đổi (tổng 1, 3 xe = 3 trang); không cắt/méo (xem ảnh trang trong biên bản KCS).
 - Ứng dụng thật (HAKDocs.exe, Edge, CI Windows): `tools/e2e-native-bkls.cjs` giải mã QR từ Word và từ PDF in, đối chiếu văn bản.
+**Giá trị in = giá trị trong QR:** tên/địa chỉ chủ lấy từ cấu hình; nếu cấu hình trống thì lấy đúng dòng đang in từ mẫu.
 **Giới hạn nói rõ:** chưa quét bằng điện thoại/đầu đọc thật (mô-đun ≈ 0,38 mm ở 2,5 cm; phiên bản 10, 57×57) — cần KCS quét thử trên bản in thực tế; ánh xạ “địa chỉ chủ lâm sản” = địa chỉ công ty bên xuất trong cấu hình (`g.diaChiChu`) và định dạng nội dung cần chủ lâm sản/kế toán xác nhận. Mẫu 01 trống (`HAK.BklsForm01`) là biểu mẫu để điền tay, không phải bản xuất dữ liệu ⇒ giữ nguyên. Mẫu người dùng tải lên (thẻ mã điền) không đổi.
 
 ## 5. Gói Windows 10 QA — MỘT phiên cách ly (BLOCKED_ENV đến khi có máy)

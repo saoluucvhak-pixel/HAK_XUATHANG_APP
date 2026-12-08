@@ -271,3 +271,18 @@ Mã sản phẩm đổi: `app/js/qr.js` (mới), `app/js/bkls.js`, `app/index.ht
 Bằng chứng QR trên ứng dụng thật (accept-windows, `tools/e2e-native-bkls.cjs`): Word có đúng 1 QR được tham chiếu; QR giải mã (bộ giải mã độc lập) = Số BKLS `001/2026/BKLS` + tên + địa chỉ in trên văn bản; PDF in có 1 QR giải mã đúng như Word. Máy phát triển thêm: Word→PDF→ảnh A4 300 dpi, 4/4 trang giải mã khớp, số trang không đổi.
 
 Còn NOT_RUN: quét bằng điện thoại/đầu đọc thật; xác nhận ánh xạ “địa chỉ chủ lâm sản” = địa chỉ công ty bên xuất và định dạng nội dung (kế toán/pháp chế); KCS độc lập.
+
+## 20. Ứng viên hiện hành sau sửa nội dung QR (nguồn 99631cb)
+
+Sửa: QR lấy đúng tên/địa chỉ chủ lâm sản ĐANG IN trên bản (cấu hình trống thì dùng dòng của mẫu, không để trống). Đổi `app/js/bkls.js` ⇒ dựng lại; **EXE `9d97b7ed…` (mục 19) bị thay thế, không dùng**.
+
+| Mục | Giá trị |
+|---|---|
+| Commit nguồn | `99631cbe9ef49cb31fc86b3f27495308d529282a` |
+| CI HAK quality | push 47986194166 (5/5: accept-windows 147207125646, smoke, test 18/20/22), push 47986190682, PR 47986200476 – success |
+| Dựng bộ cài (publish=false) | run 47986192984 / job 147207128173 / artifact 16135221491 |
+| SHA-256 EXE | `394bcff0d5b80f25afcddaa48c08046d6a76b65b84df28fc6e5a8ee5ea30d364` |
+| Nâng cấp từ fixture | run 47986196138 – success (job 147207137661) – không phải bằng chứng production |
+| Kiểm chứng artifact | run 48001004515 – SHA khớp SHA256SUMS + BUILD_INFO, BUILD_INFO.commit = 99631cb, attestation khớp, Authenticode `NotSigned` |
+
+Test mới: cấu hình không có tên/địa chỉ chủ ⇒ QR = đúng dòng “Tên chủ lâm sản(4)/Địa chỉ(6)” in từ mẫu (`tests/bkls-qr-export.test.cjs`, ca 4). Còn NOT_RUN như mục 19.
