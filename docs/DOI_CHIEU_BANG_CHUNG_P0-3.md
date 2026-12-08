@@ -169,3 +169,32 @@ Mã C# đã đổi (DenialAudit tự ghi, hoàn tác chỗ giữ khi ghi lỗi),
 | Kiểm chứng artifact | run 47954211321 – SHA-256 khớp SHA256SUMS và BUILD_INFO; attestation nguồn gốc khớp; Authenticode `NotSigned` |
 
 Còn NOT_RUN: Windows 10 QA kích hoạt thật, SmartScreen, hộp thoại Lưu, nâng cấp/cài lùi production, kiểm kê bản sao thật, A→B→C→A qua giao diện, xem ảnh nhúng bằng mắt, chữ ký KCS, duyệt mẫu kế toán/pháp chế, duyệt ký/phát hành.
+
+## 15. Ca bổ sung trên Windows CI (nguồn 115bc80) và mức bằng chứng
+
+Mốc đối chiếu 2.27.1 giữ nguyên: artifact 16118119789, SHA-256 `9b03169fdfd3352d81509c2c6dad089b464898d33323d5304bf0da77b34eb51d` (nguồn a2dab30). Đây là mốc ĐỐI CHIẾU, không phải ứng viên 2.28.0; không chuyển PASS giữa hai EXE. Khi chốt ứng viên 2.28.0 sẽ ghim SHA mới và chạy lại các ca phụ thuộc bộ cài.
+
+### 15.1 Giấy phép hết hạn bằng hồ sơ QA + nhật ký từ chối
+- Hồ sơ QA: giấy phép THỬ (khóa thử sinh tại chỗ, không phải khóa HAK), công ty `dh` hết hạn giữa phiên; tài khoản giả `qa_viewer` được cấp thêm `dh` chỉ trong bước này (`HAK_FIXTURE_VIEW_DH=1`, chỉ khi `HAK_NATIVE_TEST_FIXTURE=1`).
+- Kiểm (`tools/e2e-native-license.cjs`, pha A): khi hết hạn — ghi nghiệp vụ bị 403 (quản trị, người xem); đọc/sao lưu vẫn mở; người xem báo từ chối → HAKDocs vẫn ghi đúng 1 dòng PERMISSION_DENIED (công ty `dh`, `at` do native đặt, không lấy `at=1` của giao diện); trộn nghiệp vụ vào đường nhật ký tối thiểu → 403 và không có bản ghi nghiệp vụ nào được thêm; chưa có giấy phép → người xem không đăng nhập được `dh`.
+- Mức bằng chứng: CI Windows, HAKDocs.exe thật, giấy phép thử. KHÔNG phải giấy phép production.
+
+### 15.2 Chuyển công ty qua giao diện
+- `tools/e2e-native-ui-abca.cjs` (Edge, HAKDocs.exe thật, kho native giả 3 công ty): A→B→C→A (hak→dh→qn→hak) và HAK→ĐẠI HIỆP→HAK. Mỗi bước: mã phiên mới, mọi mã cũ trả 401, công ty phiên khớp, mã cũ không còn trong bộ nhớ trình duyệt, chỉ thấy dữ liệu công ty đó, bản nháp đúng nội dung, ghi chéo công ty không tạo bản ghi ở công ty khác.
+- Phạm vi: fixture giả; không thay Windows 10 QA kích hoạt.
+
+### 15.3 Hai mức bằng chứng ghi riêng (tệp bị khóa ≠ đĩa đầy)
+| Tình huống | Cách thực hiện | Mức bằng chứng |
+|---|---|---|
+| Tệp đích bị khóa | Khóa thật bằng hệ điều hành trên Windows (`FileShare.None`), chạy lưu | Thực: bản cũ còn nguyên (băm trước = sau) |
+| Đĩa đầy | Mô phỏng: chèn `IOException` tại điểm ghi/thay thế | Mô phỏng: chỉ chứng minh xử lý lỗi và bản cũ nguyên vẹn; CHƯA phải đĩa đầy thật |
+
+### 15.4 Ba hình mã QR trong mẫu — kết quả xem bằng mắt
+Trích từ gói mẫu đóng sẵn (khớp SHA-256 đã ghim trong `tests/bkls-units-templates.test.cjs`):
+| Hình | SHA-256 | Quan sát |
+|---|---|---|
+| BKLS `word/media/image1.jpeg` | `1156bdf2…e3c4` | Khung vuông họa tiết QR, ở giữa chữ “Mã QR⁽³⁾” (hình giữ chỗ theo mẫu, chú thích số 3) |
+| Mẫu 01 `hak-current-qr.jpeg` | `1156bdf2…e3c4` | Cùng tệp với hình BKLS (trùng SHA-256) |
+| Mẫu 01 `image1.jpeg` | `f34e9588…f7aa49` | Khung nhỏ cùng kiểu “Mã QR⁽³⁾” |
+- Người xem: agent (ảnh đọc được bằng mắt, không có bộ giải mã QR trong môi trường). KHÔNG giải mã bằng máy, nên chưa khẳng định hình quét được; theo quan sát đây là hình giữ chỗ có chữ che giữa, không phải mã quét được. Việc quyết định giữ nguyên hay thay bằng mã thật thuộc kế toán/pháp chế/KCS — chưa được duyệt.
+- Kiểm xuất (`tools/e2e-native-bkls.cjs`): Word xuất từ dữ liệu mẫu còn ảnh cùng SHA-256 và được tham chiếu; PDF bản in có ≥ 1 ảnh.
