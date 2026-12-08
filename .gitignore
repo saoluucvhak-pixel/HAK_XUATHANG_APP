@@ -4,6 +4,8 @@ node_modules/
 qa-before/
 qa-app.html
 qa-fixture.js
+/qa-report.html
+/pyzbar-*.whl
 _evidence*/
 
 .claude-flow/

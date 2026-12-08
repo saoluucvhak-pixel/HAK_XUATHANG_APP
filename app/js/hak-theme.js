@@ -7,7 +7,9 @@
     document.documentElement.dataset.hakTheme = name;
     try {
       if (HAK.Store) HAK.Store.set('hak.design.theme', name); // qua HAK.Store: vào kv của SQLite / IndexedDB (không bị hydrate xóa)
-    } catch (e) {}
+    } catch {
+      console.warn('[HAK] Không lưu được tùy chọn giao diện.');
+    }
     const select = document.getElementById('hakDesignTheme');
     if (select) select.value = name;
   }

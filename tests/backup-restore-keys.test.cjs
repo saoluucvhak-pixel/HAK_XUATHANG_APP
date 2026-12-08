@@ -24,6 +24,7 @@ test('Mẫu nhập Excel và tùy chọn báo cáo đi vòng sao lưu → máy t
   HAK.DB = { put: async () => {}, getAll: async () => [] };
   HAK.UI = { toast() {} };
   HAK.Store = mk();
+  require(require('node:path').join(__dirname, '..', 'app/js/backup-pack.js'));
   require(require('node:path').join(__dirname, '..', 'app/js/backup.js'));
   HAK.Store.set('hak.config.v1', { companies: [{ id: 'c1', name: 'A' }] });
   HAK.Store.set('hak.report.manual', { r1: false, r2: false });

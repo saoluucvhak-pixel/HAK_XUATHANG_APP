@@ -224,7 +224,7 @@ test('document forms use selected child quantities and roles; archived snapshot 
     debounce: (x) => x,
     todayISO: () => '2026-10-17',
   };
-  for (const f of ['pages-modals.js', 'pages-contract.js', 'pages-filter.js', 'pages-bkls.js', 'pages.js'])
+  for (const f of ['pages-modals.js', 'pages-contract.js', 'pages-filter.js', 'pages-bkls.js', 'pages-docs.js', 'pages.js'])
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../app/js/' + f), 'utf8'), h.ctx);
   const a = h.H.Pages._contractValues('uythac', h.K.contract('a')).v,
     b = h.H.Pages._contractValues('uythac', h.K.contract('b')).v;

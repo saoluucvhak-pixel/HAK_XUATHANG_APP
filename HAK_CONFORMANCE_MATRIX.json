@@ -743,30 +743,38 @@
     {
       "id": "LC-06",
       "title": "Migration v1 trùng MST khác tên",
-      "status": "NOT_STARTED",
-      "evidence": [],
-      "note": "Phạm vi License Center (danh mục công ty theo MST) chưa được giao nâng cấp"
+      "status": "PASS",
+      "evidence": [
+        "tools/e2e-issuer.cjs"
+      ],
+      "note": "Di trú v1 giữ bản gốc, gộp cùng MST khi dữ liệu ngoài tên nhất quán và chuẩn hóa mã chi nhánh."
     },
     {
       "id": "LC-07",
       "title": "MST sai/thiếu hoặc xung đột: cách ly, xử lý thủ công",
-      "status": "NOT_STARTED",
-      "evidence": [],
-      "note": "Như LC-06"
+      "status": "PASS",
+      "evidence": [
+        "tools/e2e-issuer.cjs"
+      ],
+      "note": "Hồ sơ sai MST hoặc xung đột được cách ly và không có trong danh sách cấp phép."
     },
     {
       "id": "LC-08",
       "title": "Đổi tên cùng MST giữ lịch sử",
-      "status": "NOT_STARTED",
-      "evidence": [],
-      "note": "Như LC-06"
+      "status": "PASS",
+      "evidence": [
+        "tools/e2e-issuer.cjs"
+      ],
+      "note": "Đổi tên cùng MST giữ lịch sử tên trước."
     },
     {
       "id": "LC-09",
       "title": "Import lại không nhân bản; hỏng/oversize không ghi đè",
-      "status": "NOT_STARTED",
-      "evidence": [],
-      "note": "Như LC-06"
+      "status": "PASS",
+      "evidence": [
+        "tools/e2e-issuer.cjs"
+      ],
+      "note": "Nhập lại không nhân bản. Tệp hỏng hoặc quá lớn không ghi đè dữ liệu."
     },
     {
       "id": "LC-10",
@@ -913,59 +921,67 @@
     {
       "id": "LC-25",
       "title": "Tự khóa, khóa tay, reload: cần xác thực lại",
-      "status": "NOT_STARTED",
-      "evidence": [],
-      "note": "Công cụ cấp phép chưa có tự khóa khóa vault"
+      "status": "PASS",
+      "evidence": [
+        "tools/e2e-issuer.cjs"
+      ],
+      "note": "Kiểm khóa tay, tải lại và xóa mã sau khi hết thời gian không hoạt động."
     },
     {
       "id": "LC-26",
       "title": "Re-auth cho reset/export vault/đổi password/batch",
       "status": "PARTIAL",
       "evidence": [
+        "tools/e2e-issuer.cjs",
         "tools/e2e-recovery-html.cjs"
       ],
-      "note": "Đã có cho cấp khôi phục; chưa cho export vault / đổi mật khẩu / cấp hàng loạt"
+      "note": "Đã xác thực lại khi cấp khôi phục, tải bản sao khóa và đổi mật khẩu. Cấp hàng loạt chưa thuộc luồng hiện hành."
     },
     {
       "id": "LC-27",
       "title": "Đổi mật khẩu vault giữ fingerprint",
-      "status": "NOT_STARTED",
-      "evidence": [],
-      "note": "Chưa có chức năng"
+      "status": "PASS",
+      "evidence": [
+        "tools/e2e-issuer.cjs"
+      ],
+      "note": "Bản sao sau đổi mật khẩu giữ khóa công khai. Mật khẩu cũ bị từ chối."
     },
     {
       "id": "LC-28",
       "title": "Restore .hakkey cũ hợp lệ; sai pass/key/file lỗi bị chặn",
-      "status": "IMPLEMENTED",
+      "status": "PASS",
       "evidence": [
-        "tools/HAK-CapPhep-MoiApp.html"
+        "tools/e2e-issuer.cjs"
       ],
-      "note": "Mã có sẵn; chưa có test"
+      "note": "Khôi phục bản sao hợp lệ, từ chối mật khẩu sai và tệp hỏng."
     },
     {
       "id": "LC-29",
       "title": "Không sinh key mới âm thầm khi mất browser storage",
-      "status": "IMPLEMENTED",
+      "status": "PASS",
       "evidence": [
-        "tools/HAK-CapPhep-MoiApp.html"
+        "tools/e2e-issuer.cjs"
       ],
-      "note": "Phải bấm tạo khóa; chưa có test"
+      "note": "Trình duyệt mới yêu cầu thao tác tạo khóa hoặc nạp bản sao rõ ràng."
     },
     {
       "id": "LC-30",
       "title": "Sổ phát hành có journal; lỗi ghi sổ không báo thành công",
       "status": "PARTIAL",
       "evidence": [
+        "tools/e2e-issuer.cjs",
         "tools/e2e-recovery-html.cjs"
       ],
-      "note": "Sổ RECOVERY có; chưa có sổ cho kích hoạt / gia hạn"
+      "note": "Lỗi ghi sổ khôi phục ngăn công bố phản hồi. Chưa có sổ kích hoạt hoặc gia hạn."
     },
     {
       "id": "LC-31",
       "title": "Nhiều tab/thao tác ký đồng thời không ghi đè lịch sử",
-      "status": "NOT_STARTED",
-      "evidence": [],
-      "note": "Chưa có"
+      "status": "PASS",
+      "evidence": [
+        "tools/e2e-issuer.cjs"
+      ],
+      "note": "Kiểm hai thao tác cùng tab và xung đột khóa ký giữa các tab Chromium. Nhật ký khôi phục chỉ được ghi một lần."
     },
     {
       "id": "LC-32",

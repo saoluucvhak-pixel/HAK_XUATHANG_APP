@@ -36,7 +36,9 @@ function boot(over) {
   global.HAK.CustomsModel = require('../app/js/customs-model.js');
   global.HAK.ContractModel = require('../app/js/contract-model.js');
   Object.assign(HAK, (over && over(calls)) || {});
+  delete require.cache[require.resolve('../app/js/backup-pack.js')];
   delete require.cache[require.resolve('../app/js/backup.js')];
+  require('../app/js/backup-pack.js');
   require('../app/js/backup.js');
   return { store, calls, idb };
 }

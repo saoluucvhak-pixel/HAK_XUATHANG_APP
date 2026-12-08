@@ -135,7 +135,9 @@ test('L-03: tự sao lưu ghi lỗi giữa chừng → không để lại tệp 
     getAll: async () => [],
   };
 
+  delete require.cache[require.resolve('../app/js/backup-pack.js')];
   delete require.cache[require.resolve('../app/js/backup.js')];
+  require('../app/js/backup-pack.js');
   require('../app/js/backup.js');
 
   files.set('HAK_TuDong_20261101_0800.zip', { buf: Buffer.from('good1'), mtime: 1000 });

@@ -1,5 +1,11 @@
 # Nhật ký thay đổi
 
+## Chưa phát hành
+
+- Siết chính sách nạp script và áp dụng giao diện ngay khi mở ứng dụng.
+- HAKDocs cấp mã cục bộ mới mỗi lần máy chủ khởi động. Mã hết hạn sau 24 giờ. Xác minh nhật ký ghi đúng tài khoản từ phiên native.
+- Hoàn thiện khóa tự động, tải bản sao khóa có xác thực và danh mục theo mã số thuế trong công cụ License Center ngoại tuyến.
+
 ## 2.28.0
 
 - Tích hợp đăng nhập native, chuyển tài khoản hiện có và giữ quyền theo công ty. HAKDocs kiểm tra quyền và chủ sở hữu của dữ liệu khi đọc hoặc ghi.

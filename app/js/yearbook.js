@@ -83,13 +83,17 @@
     needsReload = false;
   try {
     workingYear = +H.Store.get('hak.workingYear', 0) || workingYear;
-  } catch (e) {}
+  } catch {
+    console.warn('[HAK] Không đọc được năm làm việc đã lưu.');
+  }
   function setYear(y) {
     if (!Number.isInteger(+y) || y < 1900 || y > 2200) throw Error('Năm không hợp lệ.');
     workingYear = +y;
     try {
       H.Store.set('hak.workingYear', +y); // qua HAK.Store: bền trên SQLite / IndexedDB và có trong sao lưu
-    } catch (e) {}
+    } catch {
+      console.warn('[HAK] Không lưu được năm làm việc.');
+    }
     const el = document.getElementById('hakWorkingYear');
     if (el) el.value = y;
   }

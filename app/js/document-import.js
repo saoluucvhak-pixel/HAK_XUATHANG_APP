@@ -618,7 +618,9 @@
           done.push(x.label);
           x.check.checked = false;
           x.check.parentNode.classList.add('text-success');
-        } catch (e) {}
+        } catch {
+          console.warn('[HAK] Không tự điền được trường từ tài liệu hợp đồng.');
+        }
       });
     if (done.length)
       review.insertBefore(
@@ -752,7 +754,9 @@
             done.push(x.label);
             x.check.checked = false;
             x.check.parentNode.classList.add('text-success');
-          } catch (e) {}
+          } catch {
+            console.warn('[HAK] Không tự điền được trường từ tài liệu nhập.');
+          }
         });
       if (done.length) {
         review.insertBefore(

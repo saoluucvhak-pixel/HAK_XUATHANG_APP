@@ -118,6 +118,13 @@ class HAKDocs {
     check("tối đa 120 dòng/giờ/người dùng (thêm "+added+" trong 250 lần báo)",added==120);
     check("người dùng khác không bị ảnh hưởng bởi giới hạn",DenialAudit.Record(db,"other","hak","view","biz.write","")&&last().Contains("role=view"));
     check("seq không phải số bị bỏ",DenialAudit.SeqOf("seq=abc; x")==""&&DenialAudit.SeqOf("seq=1234567890123")=="123456789");
+    var appendRow=new Dictionary<string,object>{{"at",t},{"actor","client-value"},{"company_id","dh"},{"action","selftest-append"},{"entity","auth"}};
+    var appendOps=new object[]{new Dictionary<string,object>{{"op","append"},{"table","audit_log"},{"row",appendRow}}};
+    var session=new DbSession{User="entry1",Role="entry",Scope=new List<string>{"hak"}};
+    BindAuditActor(appendOps,session);
+    db.Tx(appendOps,session.Scope);
+    var saved=db.SqlRows("SELECT actor,company_id FROM audit_log WHERE action='selftest-append'",new List<object>())[0];
+    check("append lấy tác nhân và công ty từ phiên",(string)saved["actor"]=="entry1"&&(string)saved["company_id"]=="hak");
    }
    DenialAudit.Reset();
    check("không có cơ sở dữ liệu: trả false, không ném (thao tác vẫn bị từ chối ở nơi gọi)",!DenialAudit.Record(null,"u","hak","view","biz.write","1"));
@@ -1689,10 +1696,11 @@ class DbSession{public List<string> Scope;public string User;public DateTime Exp
       resp=new Dictionary<string,object>{{"results",denyResults}};
      }
      else if(path=="/db/tx"){
-      AuthRecordGuard(db,ses,Get(data,"ops",null));
-      if(ses.Role!=null)BindAuditActor(Get(data,"ops",null),ses);
+      var ops=Get(data,"ops",null);
+      AuthRecordGuard(db,ses,ops);
+      if(ses.Role!=null)BindAuditActor(ops,ses);
       HakDb.AuditActor=ses.Role!=null?ses.User:null;
-      try{resp=new Dictionary<string,object>{{"results",db.Tx(Get(data,"ops",null),ses.Scope)}};}finally{HakDb.AuditActor=null;}
+      try{resp=new Dictionary<string,object>{{"results",db.Tx(ops,ses.Scope)}};}finally{HakDb.AuditActor=null;}
       // M3: quyền được thu hồi tại native ngay khi quản trị lưu hồ sơ tài khoản, không chờ trình duyệt gọi đồng bộ.
       if(ses.Role!=null&&TouchesAuthRecord(Get(data,"ops",null))){
        try{int sc;NativeAccounts.Value.Sync(sk,GetDb,out sc,true);if(sc!=200)SecLog("autosync",path,sc,"not-applied");}
@@ -1829,41 +1837,83 @@ class DbSession{public List<string> Scope;public string User;public DateTime Exp
  }
  /* Mã bảo vệ: HAKDocs ghi vào native\hakdocs-token.js (app nạp bằng thẻ script). Trang web bên ngoài (iframe sandbox cũng có Origin "null") không đọc được file này nên không gọi được OCR / hộp Lưu / mở thư mục. */
  static string TokenFile {get{return Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"hakdocs-token.js");}}
- static string cachedToken=null;
- static bool tokenFileOk=false;   // Không ghi được file mã: từ chối mọi thao tác được bảo vệ.
- /* M5: mỗi lần mở app (khi chưa có HAKDocs đang chạy) sinh mã bảo vệ ngẫu nhiên mới 128 bit; tắt HAKDocs thì xóa tệp mã. Mã không được ghi vào nhật ký. */
- static string NewToken(string file){
-  var bytes=new byte[16];using(var rng=System.Security.Cryptography.RandomNumberGenerator.Create())rng.GetBytes(bytes);
-  var t=BitConverter.ToString(bytes).Replace("-","").ToLowerInvariant();
-  File.WriteAllText(file,"window.HAK_DOCS_TOKEN='"+t+"';\r\n",new UTF8Encoding(false));
-  return t;
+ static readonly TimeSpan StartupTokenTtl=TimeSpan.FromHours(24);
+ sealed class StartupToken {
+  readonly string value;
+  readonly Stopwatch age=Stopwatch.StartNew();
+  internal StartupToken(string value){this.value=value;}
+  internal bool Active {get{return age.Elapsed<StartupTokenTtl;}}
+  internal bool Matches(string given){return Matches(given,age.Elapsed);}
+  internal bool Matches(string given,TimeSpan elapsed){
+   if(elapsed>=StartupTokenTtl||given==null||given.Length!=value.Length)return false;
+   int diff=0;for(int i=0;i<value.Length;i++)diff|=value[i]^given[i];
+   return diff==0;
+  }
  }
- static void RotateToken(){try{cachedToken=NewToken(TokenFile);tokenFileOk=true;}catch{cachedToken=null;tokenFileOk=false;}}
+ static volatile StartupToken startupToken;
+ // Chỉ tiến trình phục vụ giữ mutex mới ghi mã. Luôn thay tệp còn sót sau khi lần chạy trước dừng đột ngột.
+ static string NewToken(string file){
+  var bytes=new byte[16];using(var rng=RandomNumberGenerator.Create())rng.GetBytes(bytes);
+  var token=BitConverter.ToString(bytes).Replace("-","").ToLowerInvariant();
+  var temp=file+".tmp";
+  try{
+   File.WriteAllText(temp,"window.HAK_DOCS_TOKEN='"+token+"';\r\n",new UTF8Encoding(false));
+   if(File.Exists(file))File.Replace(temp,file,null);else File.Move(temp,file);
+  }finally{if(File.Exists(temp))File.Delete(temp);}
+  return token;
+ }
  static bool TokenRotationSelfTest(){
   string dir=Path.Combine(Path.GetTempPath(),"hak-token-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(dir);
   try{
-   string f=Path.Combine(dir,"hakdocs-token.js");
-   string a=NewToken(f),b=NewToken(f);
+   string file=Path.Combine(dir,"hakdocs-token.js");
+   string oldValue=NewToken(file),newValue=NewToken(file);
+   var token=new StartupToken(newValue);
    var re=new System.Text.RegularExpressions.Regex("^[0-9a-f]{32}$");
-   if(!re.IsMatch(a)||!re.IsMatch(b)||a==b)return false;
-   var m=System.Text.RegularExpressions.Regex.Match(File.ReadAllText(f),"HAK_DOCS_TOKEN='([0-9a-f]{32})'");
-   return m.Success&&m.Groups[1].Value==b&&File.ReadAllText(f).IndexOf(a,StringComparison.Ordinal)<0;
-  }catch{return false;}
-  finally{try{Directory.Delete(dir,true);}catch{}}
+   return re.IsMatch(oldValue)&&re.IsMatch(newValue)&&File.ReadAllText(file)=="window.HAK_DOCS_TOKEN='"+newValue+"';\r\n"&&
+    token.Matches(newValue,StartupTokenTtl-TimeSpan.FromTicks(1))&&!token.Matches(oldValue,TimeSpan.Zero)&&
+    !token.Matches(newValue,StartupTokenTtl)&&!token.Matches(newValue,StartupTokenTtl+TimeSpan.FromSeconds(1));
+  }finally{Directory.Delete(dir,true);}
  }
- static string EnsureToken(){
-  if(cachedToken!=null)return cachedToken;
-  try{if(File.Exists(TokenFile)){var m=System.Text.RegularExpressions.Regex.Match(File.ReadAllText(TokenFile),"HAK_DOCS_TOKEN='([0-9a-f]{32})'");if(m.Success){cachedToken=m.Groups[1].Value;tokenFileOk=true;return cachedToken;}}}catch{}
-  var bytes=new byte[16];using(var rng=System.Security.Cryptography.RandomNumberGenerator.Create())rng.GetBytes(bytes);
-  var t=BitConverter.ToString(bytes).Replace("-","").ToLowerInvariant();
-  try{File.WriteAllText(TokenFile,"window.HAK_DOCS_TOKEN='"+t+"';\r\n",new UTF8Encoding(false));tokenFileOk=true;}catch{tokenFileOk=false;}
-  cachedToken=t;return t;
- }
- static bool TokenOk(string given){var want=EnsureToken();if(!tokenFileOk)return false;if(given==null||given.Length!=want.Length)return false;int diff=0;for(int i=0;i<want.Length;i++)diff|=want[i]^given[i];return diff==0;}
+ static bool TokenOk(string given){var token=startupToken;return token!=null&&token.Matches(given);}
  /* Đọc bỏ phần thân yêu cầu trước khi trả lỗi: đóng kết nối khi còn dữ liệu chưa đọc làm Windows gửi RST → trình duyệt chỉ thấy "Failed to fetch" thay vì lỗi 403 rõ ràng. */
  static void DrainBody(Stream s,Dictionary<string,string> h){int n;if(h.ContainsKey("Content-Length")&&Int32.TryParse(h["Content-Length"],out n)&&n>0){var buf=new byte[65536];long left=Math.Min((long)n,64L*1024*1024);try{while(left>0){int r=s.Read(buf,0,(int)Math.Min((long)buf.Length,left));if(r<=0)break;left-=r;}}catch{}}}
  static async Task Reply(Stream s,int code,object data,bool cors){byte[] bytes;try{bytes=Encoding.UTF8.GetBytes(Json.Serialize(data));}catch(InvalidOperationException){code=500;bytes=Encoding.UTF8.GetBytes("{\"error\":{\"code\":\"too-large\",\"message\":\"Kết quả vượt 45 MB. Hãy truy vấn theo từng phần (limit / offset).\"}}");}var head="HTTP/1.1 "+code+" "+(code==200?"OK":"Error")+"\r\nContent-Type: application/json; charset=utf-8\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Length: "+bytes.Length+"\r\n"+(cors?"Access-Control-Allow-Origin: null\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type, X-HAK-Client, X-HAK-Token, X-HAK-Session\r\nAccess-Control-Allow-Private-Network: true\r\n":"")+"\r\n";var h=Encoding.ASCII.GetBytes(head);await s.WriteAsync(h,0,h.Length);await s.WriteAsync(bytes,0,bytes.Length);}
- static void Serve(){using(var single=new Mutex(false,"Local\\HAK.WindowsOCR.31879")){if(!single.WaitOne(0))return;EnsureToken(); /* L10: chỉ tiến trình giữ khóa đơn mới đọc/ghi mã bảo vệ */try{var listener=new TcpListener(IPAddress.Loopback,Port);listener.Start(512);DateTime last=DateTime.UtcNow;while(DateTime.UtcNow-last<TimeSpan.FromHours(24)){if(!listener.Server.Poll(200000,System.Net.Sockets.SelectMode.SelectRead))continue;var c=listener.AcceptTcpClient();last=DateTime.UtcNow;Task.Run(async()=>{try{await Handle(c);}catch{c.Close();}});}listener.Stop();}finally{try{File.Delete(TokenFile);cachedToken=null;}catch{}single.ReleaseMutex();}}}
+ static void Serve(){
+  using(var single=new Mutex(false,"Local\\HAK.WindowsOCR.31879")){
+   try{if(!single.WaitOne(0))return;}catch(AbandonedMutexException){/* mutex đã thuộc phiên này */}
+   var listener=new TcpListener(IPAddress.Loopback,Port);
+   var requests=new List<Task>();
+   try{
+    var token=new StartupToken(NewToken(TokenFile));
+    startupToken=token;
+    listener.Start(512);
+    while(token.Active){
+     if(!listener.Server.Poll(200000,SelectMode.SelectRead))continue;
+     if(!token.Active)break;
+     var client=listener.AcceptTcpClient();
+     requests.RemoveAll(request=>request.IsCompleted);
+     requests.Add(Task.Run(async()=>{try{await Handle(client);}catch{client.Close();}}));
+    }
+   }finally{
+    listener.Stop();
+    // Hết hạn thì ngừng nhận yêu cầu mới; giao dịch đang chạy được hoàn tất trước khi thoát.
+    try{Task.WaitAll(requests.ToArray());}
+    finally{startupToken=null;try{File.Delete(TokenFile);}finally{single.ReleaseMutex();}}
+   }
+  }
+ }
+ static bool ServerListening(){
+  try{
+   using(var client=new TcpClient()){
+    var pending=client.BeginConnect(IPAddress.Loopback,Port,null,null);
+    using(var done=pending.AsyncWaitHandle){
+     if(!done.WaitOne(200))return false;
+     client.EndConnect(pending);
+     return true;
+    }
+   }
+  }catch(SocketException){return false;}
+ }
  internal static string PasswordHex(byte[] bytes){return BitConverter.ToString(bytes).Replace("-","").ToLowerInvariant();}
  internal static bool VerifyPasswordRecord(string secret,string salt,string hash,string alg,int iterations){
   if(secret==null||String.IsNullOrEmpty(salt)||salt.Length>256||secret.Length>4096||hash==null||!System.Text.RegularExpressions.Regex.IsMatch(hash,@"^[0-9a-f]{64}\z"))return false;
@@ -2810,17 +2860,22 @@ class DbSession{public List<string> Scope;public string User;public DateTime Exp
   if(args.Length>0&&args[0]=="--status"){Console.WriteLine(Json.Serialize(Status()));return 0;}
   if(args.Length>=3&&args[0]=="--ocr"){var result=Read(ParseFile(args[1]),args.Length>3?Int32.Parse(args[3]):1,args.Length>4?Int32.Parse(args[4]):0,"",args.Length>5?args[5]:"document").GetAwaiter().GetResult();File.WriteAllText(args[2],Json.Serialize(result),new UTF8Encoding(false));return 0;}
   if(args.Length>0&&args[0]=="--serve"){Serve();return 0;}
-  bool serverRunning=false;
-  try{using(var probe=new System.Net.Sockets.TcpClient()){var ar=probe.BeginConnect(IPAddress.Loopback,Port,null,null);serverRunning=ar.AsyncWaitHandle.WaitOne(300)&&probe.Connected;}}catch{}
-  /* L10: hai lần mở app gần nhau không được cùng sinh mã mới: tuần tự hóa bằng khóa mở app; chỉ đổi mã khi chưa có máy chủ nào chạy hay đang khởi động. */
+  // Nhiều cửa sổ dùng máy chủ đang chạy; trình mở app không đọc lại hoặc thay đổi mã.
   using(var launch=new Mutex(false,"Local\\HAK.Launch.31879")){
-   bool got=false;try{got=launch.WaitOne(15000);}catch(AbandonedMutexException){got=true;}
+   try{if(!launch.WaitOne(15000))return 1;}catch(AbandonedMutexException){/* mutex đã thuộc phiên này */}
    try{
-    bool starting=false;Mutex held;if(Mutex.TryOpenExisting("Local\\HAK.WindowsOCR.31879",out held)){held.Dispose();starting=true;}
-    if(serverRunning||starting)EnsureToken();else RotateToken();
-    Process.Start(new ProcessStartInfo(Process.GetCurrentProcess().MainModule.FileName,"--serve"){UseShellExecute=false,CreateNoWindow=true,WindowStyle=ProcessWindowStyle.Hidden});
-    for(int w=0;w<60;w++){bool up=false;try{using(var pr=new System.Net.Sockets.TcpClient()){var a2=pr.BeginConnect(IPAddress.Loopback,Port,null,null);up=a2.AsyncWaitHandle.WaitOne(200)&&pr.Connected;}}catch{}if(up)break;Thread.Sleep(100);}
-   }finally{if(got)try{launch.ReleaseMutex();}catch{}}
+    if(!ServerListening()){
+     using(var server=Process.Start(new ProcessStartInfo(Process.GetCurrentProcess().MainModule.FileName,"--serve"){UseShellExecute=false,CreateNoWindow=true,WindowStyle=ProcessWindowStyle.Hidden})){
+      bool up=false;
+      for(int w=0;w<60;w++){
+       if(ServerListening()){up=true;break;}
+       if(server.HasExited)break;
+       Thread.Sleep(100);
+      }
+      if(!up){Console.Error.WriteLine("Không khởi động được HAKDocs. Hãy mở lại ứng dụng bằng lối tắt HAK.");return 1;}
+     }
+    }
+   }finally{launch.ReleaseMutex();}
   }
   Process.Start(new ProcessStartInfo(Path.Combine(Root,"index.html")){UseShellExecute=true});return 0;
  }catch(Exception e){if(args.Length>=3&&args[0]=="--ocr")try{File.WriteAllText(args[2],Json.Serialize(new{error=e.ToString()}),new UTF8Encoding(false));}catch{}Console.Error.WriteLine(e.ToString());return 1;}}

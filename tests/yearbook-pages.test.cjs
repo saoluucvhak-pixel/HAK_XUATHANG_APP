@@ -30,7 +30,16 @@ test('opening a saved year restores form fields and certificate rows without an 
   };
   const ctx = { window, document: { createElement: () => node('', 'OPTION') }, console, Set, Map, Date, JSON, Math };
   vm.createContext(ctx);
-  for (const file of ['excel.js', 'generator.js', 'pages-modals.js', 'pages-contract.js', 'pages-filter.js', 'pages-bkls.js', 'pages.js']) {
+  for (const file of [
+    'excel.js',
+    'generator.js',
+    'pages-modals.js',
+    'pages-contract.js',
+    'pages-filter.js',
+    'pages-bkls.js',
+    'pages-docs.js',
+    'pages.js',
+  ]) {
     let source = fs.readFileSync(require.resolve('../app/js/' + file), 'utf8');
     if (file === 'pages.js') source = source.replace('  HAK.Pages = {', '  renderFilter=()=>{};updateSummary=()=>{};HAK.Pages = {');
     vm.runInContext(source, ctx);

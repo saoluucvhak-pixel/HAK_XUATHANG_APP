@@ -25,6 +25,7 @@ HAK.DB = { put: async () => {}, getAll: async () => [] };
 HAK.UI = { toast() {} };
 global.location = { hash: '' };
 global.document = { querySelector: () => null, querySelectorAll: () => [], getElementById: () => null, addEventListener() {} };
+require('../app/js/backup-pack.js');
 require('../app/js/backup.js');
 
 const INNER = 'HAK_SaoLuuToanBo.json';

@@ -100,7 +100,9 @@
       if (lastTrigger && document.contains(lastTrigger) && !lastTrigger.disabled) {
         try {
           lastTrigger.focus({ preventScroll: true });
-        } catch (err) {}
+        } catch {
+          console.warn('[HAK] Không trả được tiêu điểm sau khi đóng hộp thoại cài đặt.');
+        }
       }
     });
   }
