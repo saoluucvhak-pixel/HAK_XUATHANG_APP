@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
   push:
     branches: [claude/intelligent-brahmagupta-utz19c]
-    paths: ['installer/qa-artifact-pin.json']
+    paths: ['installer/qa-artifact-pin.json', '.github/workflows/verify-pinned-exe.yml']
 
 permissions:
   contents: read
@@ -56,10 +56,36 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: npm i --no-save playwright@1.63.0
+      - name: Mở app vừa cài và kích hoạt qua giao diện thật
+        shell: pwsh
+        env:
+          HAK_BROWSER_CHANNEL: msedge
+          HAK_TEST_LICENSE_BUNDLE: ${{ secrets.HAK_TEST_LICENSE_BUNDLE }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $env:RUNNER_TEMP ('hak-pinned-clean-' + [guid]::NewGuid().ToString('N'))
+          $env:HAK_DATA_DIR = Join-Path $root 'data'
+          $env:HAK_EVIDENCE_DIR = Join-Path $root 'evidence'
+          New-Item -ItemType Directory -Path $env:HAK_EVIDENCE_DIR -Force | Out-Null
+          $env:HAK_DB_ACTIVATE = '1'
+          $env:HAK_INSTALL_DIR = $env:HAK_PINNED_INSTALL
+          $env:NODE_OPTIONS = "--require $env:GITHUB_WORKSPACE/tools/pw-channel.cjs"
+          $p = Start-Process -FilePath $env:HAK_PINNED_EXE -ArgumentList '--serve' -PassThru -WindowStyle Hidden
+          try {
+            $up = $false
+            for ($i = 0; $i -lt 40 -and -not $up; $i++) { try { Invoke-RestMethod 'http://127.0.0.1:31879/status' -TimeoutSec 2 | Out-Null; $up = $true } catch { Start-Sleep -Milliseconds 500 } }
+            if (-not $up) { throw 'HAKDocs của bản cài sạch không trả lời' }
+            node tools/upgrade-prod/run.cjs clean
+            if ($LASTEXITCODE -ne 0) { throw 'Mở app và kích hoạt từ bản cài sạch không đạt' }
+          } finally {
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+          }
       - name: Nhóm e2e native trên HAKDocs.exe ĐÃ CÀI từ EXE đã ghim
         shell: pwsh
         env:
           HAK_BROWSER_CHANNEL: msedge
+          HAK_E2E_PROVISIONED_FIXTURE: "1"
         run: |
           $ErrorActionPreference = 'Stop'
           $exe = Join-Path $env:HAK_PINNED_INSTALL 'native\HAKDocs.exe'
@@ -104,6 +130,7 @@ jobs:
         shell: pwsh
         env:
           HAK_BROWSER_CHANNEL: msedge
+          HAK_E2E_PROVISIONED_FIXTURE: "1"
         run: |
           $ErrorActionPreference = 'Stop'
           $fx = Join-Path ([IO.Path]::GetTempPath()) ('hak-native-fx-' + [guid]::NewGuid().ToString('N'))

@@ -77,7 +77,7 @@ async function chooseCompanyIfAsked(page) {
 
 async function before(browser) {
   const { context, page } = await open(browser);
-  // 1. Kích hoạt giấy phép thật ở app production 2.27.1: thay yêu cầu đang chờ bằng yêu cầu đã được cấp phép rồi nhập mã + tệp như người dùng.
+  // Kích hoạt trên app đã cài qua giao diện, dùng yêu cầu QA đã được cấp phép.
   await page.locator('#liCode').waitFor({ timeout: 60000 });
   await page.evaluate(
     async (b) => {
@@ -93,7 +93,7 @@ async function before(browser) {
   await page.locator('#liCode').waitFor({ state: 'detached', timeout: 60000 });
   const lic = await page.evaluate(() => Object.keys((HAK.Store.get('hak.license.v1', {}) || {}).licenses || {}));
   assert.ok(lic.length === 1, 'Giấy phép phải được kích hoạt ở app 2.27.1');
-  step('Giấy phép thật được kích hoạt ở app production 2.27.1 (MST ' + lic[0] + ')');
+  step('Kích hoạt qua giao diện trên app đã cài; có đúng một giấy phép');
 
   // 2. Tạo tài khoản quản trị thử (cách người dùng thật làm), rồi dữ liệu thử.
   await page.locator('#auName').waitFor({ timeout: 60000 });
@@ -274,9 +274,9 @@ const diagnose = async () => {
     return c;
   };
   try {
-    if (phase === 'before') await before(browser);
+    if (phase === 'before' || phase === 'clean') await before(browser);
     else if (phase === 'after') await after(browser);
-    else throw new Error('Dùng: before | after');
+    else throw new Error('Dùng: before | clean | after');
     console.log('Pha ' + phase + ' đạt.');
   } catch (e) {
     await diagnose();

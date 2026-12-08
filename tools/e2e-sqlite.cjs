@@ -89,6 +89,11 @@ Module._load = function (request) {
           await c.addInitScript(() => {
             window.HAK_NATIVE_ENROLL = false;
           });
+        // Nhóm native dùng kho tài khoản đã nạp sẵn; bước cài sạch kiểm marker và kích hoạt thật riêng.
+        if (process.env.HAK_E2E_PROVISIONED_FIXTURE === '1')
+          await c.route('**/js/install-mode.js', (route) =>
+            route.fulfill({ contentType: 'application/javascript', body: 'window.HAK_INSTALL_MODE = null;' })
+          );
         await c.route('**/native/hakdocs-token.js', (r) =>
           r.fulfill({ contentType: 'application/javascript', body: "window.HAK_DOCS_TOKEN='" + TOKEN + "';" })
         );
