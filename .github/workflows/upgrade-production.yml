@@ -1,27 +1,16 @@
 name: Nâng cấp từ bản production 2.27.1 đã kích hoạt
 
-# Chạy tay (workflow_dispatch). Cài đúng bộ cài PRODUCTION v2.27.1 (kiểm SHA-256), kích hoạt giấy phép thật bằng secret HAK_TEST_LICENSE_BUNDLE,
-# tạo tài khoản + dữ liệu thử, nâng cấp bằng bộ cài ứng viên dựng từ chính commit này, rồi kiểm dữ liệu / tài khoản / giấy phép / phiên native.
-# Lần chạy tay: 3. Giấy phép và khóa chỉ nằm trong bộ nhớ của bước Node; log và artifact chỉ có hash, số bản ghi và kết quả ĐẠT/LỖI.
+# Cài bản phát hành v2.27.1 đã xác minh SHA-256, tạo dữ liệu thử rồi nâng cấp bằng EXE từ artifact đã ghim.
+# Log và artifact nghiệm thu chỉ có định danh tệp, hash, số bản ghi và kết quả.
 on:
   workflow_dispatch:
-    inputs:
-      candidate_run_id:
-        description: 'Tùy chọn: run "Build Windows setup" có artifact HAK_QuanLyXuatHang_Setup đã ghim. Có giá trị ⇒ dùng ĐÚNG EXE đó (kiểm SHA-256), KHÔNG dựng EXE khác.'
-        required: false
-        default: ''
-      candidate_sha256:
-        description: 'SHA-256 mong đợi của EXE trong artifact (bắt buộc khi có candidate_run_id)'
-        required: false
-        default: ''
-  # Cho phép chạy khi workflow mới chỉ có trên nhánh làm việc (chưa gộp vào main): đẩy một thay đổi vào chính tệp này là chạy.
   push:
     branches: [claude/intelligent-brahmagupta-utz19c]
-    paths: ['.github/workflows/upgrade-production.yml']
+    paths: ['installer/qa-artifact-pin.json']
 
 permissions:
   contents: read
-  actions: read   # tải artifact của run khác (candidate_run_id)
+  actions: read   # tải artifact của run dựng đã ghim
 
 jobs:
   upgrade:
@@ -29,6 +18,27 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - name: Đọc run dựng đã ghim
+        id: pin
+        shell: pwsh
+        run: |
+          $pin = Get-Content installer/qa-artifact-pin.json -Raw | ConvertFrom-Json
+          if ([string]$pin.run_id -notmatch '^\d+$') { throw 'Run ID không hợp lệ' }
+          "run_id=$($pin.run_id)" >> $env:GITHUB_OUTPUT
+      - name: Tải bộ cài ứng viên từ artifact đã ghim
+        uses: actions/download-artifact@v4
+        with:
+          name: HAK_QuanLyXuatHang_Setup
+          run-id: ${{ steps.pin.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: pinned
+      - name: Kiểm SHA-256 và phiên bản EXE đã ghim
+        shell: pwsh
+        run: |
+          $pin = Get-Content installer/qa-artifact-pin.json -Raw | ConvertFrom-Json
+          $exe = & ./installer/verify-qa-artifact.ps1 -Directory pinned -RunId $pin.run_id -ExpectedCommit $pin.commit -ExpectedSha256 $pin.sha256 -ExpectedVersion $pin.version
+          "HAK_CANDIDATE_SETUP=$($exe.FullName)" >> $env:GITHUB_ENV
+          "HAK_CANDIDATE_VERSION=$($pin.version)" >> $env:GITHUB_ENV
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -41,45 +51,6 @@ jobs:
         run: |
           if (-not $env:HAK_TEST_LICENSE_BUNDLE) { throw 'Thiếu secret HAK_TEST_LICENSE_BUNDLE. Thêm secret rồi chạy lại.' }
           'Secret có mặt (' + $env:HAK_TEST_LICENSE_BUNDLE.Length + ' ký tự).'
-      - name: Tải bộ cài ứng viên từ artifact đã ghim (không dựng EXE khác)
-        if: ${{ inputs.candidate_run_id != '' }}
-        uses: actions/download-artifact@v4
-        with:
-          name: HAK_QuanLyXuatHang_Setup
-          run-id: ${{ inputs.candidate_run_id }}
-          github-token: ${{ github.token }}
-          path: pinned
-      - name: Kiểm SHA-256 EXE đã ghim
-        if: ${{ inputs.candidate_run_id != '' }}
-        shell: pwsh
-        env:
-          EXPECTED: ${{ inputs.candidate_sha256 }}
-        run: |
-          if (-not $env:EXPECTED) { throw 'Thiếu candidate_sha256' }
-          $exe = Get-ChildItem pinned -Filter 'HAK_QuanLyXuatHang_Setup_v*.exe' | Select-Object -First 1
-          if (-not $exe) { throw 'Artifact không có EXE' }
-          $h = (Get-FileHash -Algorithm SHA256 $exe.FullName).Hash.ToLowerInvariant()
-          if ($h -ne $env:EXPECTED.ToLowerInvariant()) { throw "SHA-256 EXE trong artifact ($h) khác SHA đã ghim" }
-          "HAK_CANDIDATE_SETUP=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          "Dùng đúng EXE đã ghim: $($exe.Name) SHA-256 $h"
-      - name: Dựng HAKDocs.exe và bộ cài ứng viên từ commit này
-        if: ${{ inputs.candidate_run_id == '' }}
-        timeout-minutes: 15
-        shell: pwsh
-        run: |
-          & ./installer/native/build.ps1
-          if (-not (Test-Path app/native/HAKDocs.exe)) { throw 'HAKDocs.exe was not built' }
-          choco install nsis -y --no-progress
-          Copy-Item app installer/app -Recurse
-          Set-Content -Path installer/app/native/hakdocs-token.js -Value "window.HAK_DOCS_TOKEN='';" -Encoding ascii
-          Copy-Item installer/icon/app.ico installer/app/app.ico
-          $mk = @("${env:ProgramFiles(x86)}\NSIS\makensis.exe", "$env:ProgramFiles\NSIS\makensis.exe", 'C:\ProgramData\chocolatey\lib\nsis\tools\makensis.exe') | Where-Object { Test-Path $_ } | Select-Object -First 1
-          if (-not $mk) { $mk = (Get-Command makensis -ErrorAction Stop).Source }
-          Push-Location installer
-          try { & $mk setup.nsi; if ($LASTEXITCODE -ne 0) { throw 'makensis failed' } } finally { Pop-Location }
-          $cand = Resolve-Path installer/HAK_QuanLyXuatHang_Setup.exe
-          "HAK_CANDIDATE_SETUP=$cand" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          'Bộ cài ứng viên SHA-256: ' + (Get-FileHash -Algorithm SHA256 $cand).Hash.ToLowerInvariant()
       - name: Tải bộ cài production 2.27.1 và kiểm SHA-256
         timeout-minutes: 5
         shell: pwsh
@@ -138,6 +109,9 @@ jobs:
           $bc = Join-Path $env:HAK_UPGRADE_INSTALL 'native\BouncyCastle.Cryptography.dll'
           if (-not (Test-Path $bc)) { throw 'Thiếu thư viện Ed25519 sau nâng cấp' }
           $version = (Select-String -Path (Join-Path $env:HAK_UPGRADE_INSTALL 'js\version.js') -Pattern "HAK.VERSION = '([^']+)'").Matches[0].Groups[1].Value
+          if ($version -cne $env:HAK_CANDIDATE_VERSION) { throw "Ứng dụng nâng cấp mang phiên bản $version" }
+          $info = Get-Content pinned/BUILD_INFO.json -Raw | ConvertFrom-Json
+          if ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -ine $info.hakDocsSha256) { throw 'HAKDocs.exe sau nâng cấp không khớp BUILD_INFO' }
           $after = [ordered]@{ version = $version; hakDocsSha256 = (Get-FileHash -Algorithm SHA256 $exe).Hash.ToLowerInvariant(); bouncyCastleSha256 = (Get-FileHash -Algorithm SHA256 $bc).Hash.ToLowerInvariant(); candidateSetupSha256 = (Get-FileHash -Algorithm SHA256 $env:HAK_CANDIDATE_SETUP).Hash.ToLowerInvariant() }
           $after | ConvertTo-Json | Set-Content (Join-Path $env:HAK_UPGRADE_EVIDENCE 'install-after.json')
           $before = Get-Content (Join-Path $env:HAK_UPGRADE_EVIDENCE 'install-before.json') -Raw | ConvertFrom-Json

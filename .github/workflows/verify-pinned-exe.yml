@@ -1,24 +1,13 @@
 name: Kiểm cổng native trên EXE đã ghim
 
-# Chạy tay. Tải ĐÚNG bộ cài từ artifact của một lượt "Build Windows setup", kiểm SHA-256 + BUILD_INFO.commit, cài im lặng vào thư mục tạm,
+# Tải bộ cài đã ghim từ artifact của một lượt "Build Windows setup", kiểm SHA-256 + BUILD_INFO.commit, cài im lặng vào thư mục tạm,
 # rồi chạy nhóm e2e native (đăng nhập, lỗi truyền, chuyển tài khoản, nghiệp vụ, bảo mật, xuất BKLS có QR, giấy phép/hết hạn, chuyển công ty A→B→C)
 # với HAKDocs.exe ĐÃ CÀI từ bộ cài đó — không dựng HAKDocs.exe khác. Dữ liệu giả (kho DPAPI giả, giấy phép thử); không phải máy kích hoạt thật.
 on:
   workflow_dispatch:
-    inputs:
-      run_id:
-        description: 'ID run "Build Windows setup" chứa artifact HAK_QuanLyXuatHang_Setup'
-        required: false
-      expected_sha256:
-        description: 'SHA-256 mong đợi của EXE'
-        required: false
-      expected_commit:
-        description: 'Commit nguồn mong đợi trong BUILD_INFO.json'
-        required: true
-  # Workflow mới chưa có trên nhánh mặc định thì không dispatch được qua API: đẩy thay đổi vào chính tệp này là chạy, với giá trị ghim mặc định bên dưới.
   push:
     branches: [claude/intelligent-brahmagupta-utz19c]
-    paths: ['.github/workflows/verify-pinned-exe.yml']
+    paths: ['installer/qa-artifact-pin.json']
 
 permissions:
   contents: read
@@ -30,41 +19,43 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      - name: Đọc run dựng đã ghim
+        id: pin
+        shell: pwsh
+        run: |
+          $pin = Get-Content installer/qa-artifact-pin.json -Raw | ConvertFrom-Json
+          if ([string]$pin.run_id -notmatch '^\d+$') { throw 'Run ID không hợp lệ' }
+          "run_id=$($pin.run_id)" >> $env:GITHUB_OUTPUT
+      - uses: actions/download-artifact@v4
+        with:
+          name: HAK_QuanLyXuatHang_Setup
+          run-id: ${{ steps.pin.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: pinned
+      - name: Kiểm SHA-256, BUILD_INFO và cài im lặng đúng EXE đã ghim
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $pin = Get-Content installer/qa-artifact-pin.json -Raw | ConvertFrom-Json
+          $exe = & ./installer/verify-qa-artifact.ps1 -Directory pinned -RunId $pin.run_id -ExpectedCommit $pin.commit -ExpectedSha256 $pin.sha256 -ExpectedVersion $pin.version
+          $install = Join-Path $env:RUNNER_TEMP 'pinned-app'
+          $setup = Start-Process -FilePath $exe.FullName -ArgumentList "/S /D=$install" -Wait -PassThru -WindowStyle Hidden
+          if ($setup.ExitCode -ne 0) { throw "Cài đặt lỗi (mã $($setup.ExitCode))" }
+          $dx = Join-Path $install 'native\HAKDocs.exe'
+          $info = Get-Content pinned/BUILD_INFO.json -Raw | ConvertFrom-Json
+          if ((Get-FileHash -LiteralPath $dx -Algorithm SHA256).Hash -ine $info.hakDocsSha256) { throw 'HAKDocs.exe đã cài không khớp BUILD_INFO' }
+          $version = (Select-String -Path (Join-Path $install 'js\version.js') -Pattern "HAK.VERSION = '([^']+)'").Matches[0].Groups[1].Value
+          if ($version -cne $pin.version) { throw "Ứng dụng đã cài mang phiên bản $version" }
+          $appUrl = [Uri]::new((Join-Path $install 'index.html')).AbsoluteUri
+          "HAK_PINNED_INSTALL=$install" >> $env:GITHUB_ENV
+          "HAK_PINNED_EXE=$dx" >> $env:GITHUB_ENV
+          "HAK_PINNED_TOKEN=$(Join-Path $install 'native\hakdocs-token.js')" >> $env:GITHUB_ENV
+          "HAK_APP_URL=$appUrl" >> $env:GITHUB_ENV
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - run: npm ci
       - run: npm i --no-save playwright@1.63.0
-      - uses: actions/download-artifact@v4
-        with:
-          name: HAK_QuanLyXuatHang_Setup
-          run-id: ${{ inputs.run_id || '47986192984' }}
-          github-token: ${{ github.token }}
-          path: pinned
-      - name: Kiểm SHA-256, BUILD_INFO và cài im lặng đúng EXE đã ghim
-        shell: pwsh
-        env:
-          EXPECTED_SHA: ${{ inputs.expected_sha256 || '394bcff0d5b80f25afcddaa48c08046d6a76b65b84df28fc6e5a8ee5ea30d364' }}
-          EXPECTED_COMMIT: ${{ inputs.expected_commit || '99631cbe9ef49cb31fc86b3f27495308d529282a' }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $exe = Get-ChildItem pinned -Filter 'HAK_QuanLyXuatHang_Setup_v*.exe' | Select-Object -First 1
-          if (-not $exe) { throw 'Artifact không có EXE' }
-          $h = (Get-FileHash -Algorithm SHA256 $exe.FullName).Hash.ToLowerInvariant()
-          if ($h -ne $env:EXPECTED_SHA.ToLowerInvariant()) { throw "SHA-256 EXE ($h) khác SHA đã ghim" }
-          $info = Get-Content pinned/BUILD_INFO.json -Raw | ConvertFrom-Json
-          if ($info.commit -ne $env:EXPECTED_COMMIT) { throw "BUILD_INFO.commit ($($info.commit)) khác commit đã ghim" }
-          if ($info.installer.sha256.ToLowerInvariant() -ne $h) { throw 'BUILD_INFO.installer.sha256 không khớp EXE' }
-          "EXE đã ghim: $($exe.Name) SHA-256 $h, commit $($info.commit), chữ ký: $((Get-AuthenticodeSignature $exe.FullName).Status)"
-          $install = Join-Path $env:RUNNER_TEMP 'pinned-app'
-          $setup = Start-Process -FilePath $exe.FullName -ArgumentList "/S /D=$install" -Wait -PassThru -WindowStyle Hidden
-          if ($setup.ExitCode -ne 0) { throw "Cài đặt lỗi (mã $($setup.ExitCode))" }
-          $dx = Join-Path $install 'native\HAKDocs.exe'
-          if (-not (Test-Path $dx)) { throw 'Không thấy HAKDocs.exe sau khi cài' }
-          "HAK_PINNED_INSTALL=$install" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          "HAK_PINNED_EXE=$dx" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          "HAK_PINNED_TOKEN=$(Join-Path $install 'native\hakdocs-token.js')" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          "HAKDocs.exe đã cài SHA-256 " + (Get-FileHash -Algorithm SHA256 $dx).Hash.ToLowerInvariant()
       - name: Nhóm e2e native trên HAKDocs.exe ĐÃ CÀI từ EXE đã ghim
         shell: pwsh
         env:

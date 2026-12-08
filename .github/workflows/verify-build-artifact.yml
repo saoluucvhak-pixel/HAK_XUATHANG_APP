@@ -1,18 +1,13 @@
 name: Kiểm chứng artifact bộ cài
 
-# Chạy tay: tải artifact của một lần "Build Windows setup" trên runner, so SHA-256 bộ cài với SHA256SUMS.txt và BUILD_INFO.json,
+# Tải artifact đã ghim của một lần "Build Windows setup" trên runner, so SHA-256 bộ cài với SHA256SUMS.txt và BUILD_INFO.json,
 # in Run ID / Artifact ID / commit. Không dựng lại bộ cài, không phát hành, không ghi gì vào repo.
 on:
   workflow_dispatch:
-    inputs:
-      run_id:
-        description: Run ID của "Build Windows setup" cần kiểm chứng
-        required: false
-        type: string
-  # Workflow mới chưa có trên main nên không gọi được bằng API: đẩy thay đổi vào chính tệp này là chạy (run mặc định bên dưới).
   push:
     branches: [claude/intelligent-brahmagupta-utz19c]
-    paths: ['.github/workflows/verify-build-artifact.yml']
+    paths: ['installer/qa-artifact-pin.json']
+
 permissions:
   contents: read
   actions: read
@@ -21,13 +16,15 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
+      - uses: actions/checkout@v4
       - name: Tải và kiểm chứng
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ inputs.run_id || '47986192984' }}
         run: |
           $ErrorActionPreference = 'Stop'
+          $pin = Get-Content installer/qa-artifact-pin.json -Raw | ConvertFrom-Json
+          $env:RUN_ID = [string]$pin.run_id
           if ($env:RUN_ID -notmatch '^\d+$') { throw 'run_id không hợp lệ' }
           $run = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:RUN_ID" | ConvertFrom-Json
           "Run ID: $($run.id) | workflow: $($run.name) | head_sha: $($run.head_sha) | branch: $($run.head_branch) | status: $($run.status)/$($run.conclusion) | event: $($run.event)"
@@ -37,22 +34,9 @@ jobs:
           New-Item -ItemType Directory -Path dl | Out-Null
           gh run download $env:RUN_ID --repo $env:GITHUB_REPOSITORY --name HAK_QuanLyXuatHang_Setup --dir dl
           if ($LASTEXITCODE -ne 0) { throw 'Không tải được artifact' }
-          Get-ChildItem dl | ForEach-Object { "Tệp: $($_.Name) $($_.Length) byte" }
-          $info = Get-Content dl/BUILD_INFO.json -Raw | ConvertFrom-Json
-          "--- BUILD_INFO.json ---"
-          Get-Content dl/BUILD_INFO.json -Raw
-          "--- SHA256SUMS.txt ---"
-          Get-Content dl/SHA256SUMS.txt -Raw
-          $exe = Get-ChildItem dl -Filter 'HAK_QuanLyXuatHang_Setup_v*.exe' | Select-Object -First 1
-          $actual = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLower()
-          "SHA-256 tính lại của $($exe.Name): $actual"
-          $line = (Get-Content dl/SHA256SUMS.txt | Select-Object -First 1)
-          $listed = ($line -split '\s+')[0].ToLower()
-          if ($actual -ne $listed) { throw "SHA256SUMS.txt không khớp: $listed" }
-          if ($actual -ne ([string]$info.installer.sha256).ToLower()) { throw 'BUILD_INFO.installer.sha256 không khớp' }
-          if ($info.installer.bytes -ne $exe.Length) { throw 'BUILD_INFO.installer.bytes không khớp' }
-          if ($info.commit -and $info.commit -ne $run.head_sha) { throw 'BUILD_INFO.commit khác head_sha của run' }
-          "KẾT QUẢ: ĐẠT — SHA-256 EXE khớp SHA256SUMS.txt và BUILD_INFO.json"
+          if ($run.head_sha -cne $pin.commit -or $run.conclusion -ne 'success') { throw 'Run dựng không khớp mốc ghim hoặc chưa đạt' }
+          $exe = & ./installer/verify-qa-artifact.ps1 -Directory dl -RunId $pin.run_id -ExpectedCommit $pin.commit -ExpectedSha256 $pin.sha256 -ExpectedVersion $pin.version
+          $actual = $pin.sha256
           # Xác thực NGUỒN GỐC (provenance) bằng attestation đã đăng của workflow dựng — khác với chữ ký số Windows (Authenticode).
           $att = gh attestation verify $exe.FullName -R $env:GITHUB_REPOSITORY --format json 2>&1
           if ($LASTEXITCODE -ne 0) { $att | Select-Object -First 20; throw 'Không xác minh được attestation nguồn gốc của EXE (không có hoặc không khớp).' }
