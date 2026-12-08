@@ -44,8 +44,16 @@ const pdfText = async (f) => {
     isEvalSupported: false,
     verbosity: 0,
   }).promise;
-  let t = '';
-  for (let i = 1; i <= doc.numPages; i++) t += (await (await doc.getPage(i)).getTextContent()).items.map((x) => x.str).join(' ') + '\n';
+  const pages = [];
+  for (let i = 1; i <= doc.numPages; i++) {
+    const page = await doc.getPage(i);
+    pages.push(
+      (await page.getTextContent()).items
+        .map((x) => x.str)
+        .join(' ')
+        .replace(/\s+/g, ' ')
+    );
+  }
   return pages;
 };
 (async () => {
