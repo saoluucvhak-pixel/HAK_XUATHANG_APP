@@ -21,7 +21,9 @@ function boot(failSnapshot) {
   HAK.DB = { put: async () => {}, getAll: async () => [] };
   HAK.UI = { toast() {} };
   global.document = { querySelector: () => null, querySelectorAll: () => [], getElementById: () => null, addEventListener() {} };
+  delete require.cache[require.resolve('../app/js/backup-pack.js')];
   delete require.cache[require.resolve('../app/js/backup.js')];
+  require('../app/js/backup-pack.js');
   require('../app/js/backup.js');
   return { store };
 }

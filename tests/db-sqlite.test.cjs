@@ -692,6 +692,7 @@ test('sao lưu toàn bộ và theo tháng từ chối đợt thiếu tệp cân 
   await boot(true);
   require('../app/js/records.js');
   require('../app/js/backup-month.js');
+  require('../app/js/backup-pack.js');
   require('../app/js/backup.js');
   HAK.Store = { keys: () => [] };
   await DB.put('batches', { id: 'missing-xlsx', fileName: 'missing.xlsx' });

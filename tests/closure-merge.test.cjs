@@ -87,7 +87,9 @@ test('luồng phục hồi thực tế: Gói cấu hình (packApply) vào máy �
   global.HAK.Auth = { packIn: () => null };
   global.document = { querySelector: () => null, querySelectorAll: () => [], getElementById: () => null, addEventListener() {} };
   global.navigator = global.navigator || {};
+  delete require.cache[require.resolve('../app/js/backup-pack.js')];
   delete require.cache[require.resolve('../app/js/backup.js')];
+  require('../app/js/backup-pack.js');
   require('../app/js/backup.js');
   const pack = (catalog) => ({ app: 'hak-bienban-pack', config: { companies: [], warehouses: [] }, catalog, tpl: {}, gsync: {}, auth: {} });
   store.set('hak.catalog.v1', JSON.stringify(closed1())); // máy này: đang đóng (bản cũ)

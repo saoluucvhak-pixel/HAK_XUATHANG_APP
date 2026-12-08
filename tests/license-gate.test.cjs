@@ -81,7 +81,7 @@ test('điểm ghi nội bộ có kiểm tra: danh mục, Google Sheet, sao lưu/
     ['gsync.js', 'push'],
     ['gsync.js', 'pushSheets'],
     ['backup.js', 'restoreFile'],
-    ['backup.js', 'packApply'],
+    ['backup-pack.js', 'packApply'],
     ['backup.js', 'undoRestore'],
   ])
     assert.match(

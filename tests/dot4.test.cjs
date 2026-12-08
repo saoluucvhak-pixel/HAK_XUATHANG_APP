@@ -43,7 +43,9 @@ function bootEnv() {
     todayISO: () => '2026-02-20',
   };
   global.document = { querySelector: () => null, querySelectorAll: () => [], getElementById: () => null, addEventListener() {} };
+  delete require.cache[require.resolve('../app/js/backup-pack.js')];
   delete require.cache[require.resolve('../app/js/backup.js')];
+  require('../app/js/backup-pack.js');
   require('../app/js/backup.js');
   return { store };
 }
@@ -257,7 +259,9 @@ test('N-06: Settings.hasUnsaved và Pages.hasUnsaved kiểm tra thay đổi chư
   require('../app/js/pages-contract.js');
   require('../app/js/pages-filter.js');
   require('../app/js/pages-bkls.js');
+  delete require.cache[require.resolve('../app/js/pages-docs.js')];
   delete require.cache[require.resolve('../app/js/pages.js')];
+  require('../app/js/pages-docs.js');
   require('../app/js/pages.js');
 
   assert.equal(HAK.Settings.hasUnsaved(), false);

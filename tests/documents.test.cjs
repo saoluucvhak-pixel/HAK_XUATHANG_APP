@@ -49,6 +49,7 @@ function backupHarness() {
   };
   const root = { HAK, crypto: require('node:crypto').webcrypto },
     ctx = { window: root, document: {}, console, Blob, Uint8Array, TextEncoder, setTimeout, clearTimeout };
+  vm.runInNewContext(fs.readFileSync(require.resolve('../app/js/backup-pack.js'), 'utf8'), ctx);
   vm.runInNewContext(fs.readFileSync(require.resolve('../app/js/backup.js'), 'utf8'), ctx);
   return { HAK, data, keys };
 }
