@@ -907,7 +907,25 @@ jobs:
           $env:HAK_DB_EXTERNAL_TOKEN = [regex]::Match((Get-Content app/native/hakdocs-token.js -Raw), "HAK_DOCS_TOKEN='([0-9a-f]{32})'").Groups[1].Value
           $env:NODE_OPTIONS = "--require $env:GITHUB_WORKSPACE/tools/pw-channel.cjs"
           $extra = @()
+          # Chẩn đoán + vệ sinh môi trường (không đổi kiểm thử): đếm kết nối TCP tới cổng HAKDocs theo trạng thái; chờ tối đa 60 giây cho các kết nối TIME_WAIT
+          # của các bước trước tiêu hết trước khi chạy ca kế tiếp (Windows runner hết bộ đệm socket → net::ERR_NO_BUFFER_SPACE ở yêu cầu bất kỳ).
+          function Get-TcpCounts {
+            $lines = netstat -ano -p tcp | Select-String ':31879 '
+            $g = @{}
+            foreach ($l in $lines) { $st = ($l.ToString().Trim() -split '\s+')[3]; $g[$st] = 1 + [int]$g[$st] }
+            return $g
+          }
+          function Wait-TcpQuiet([string]$label) {
+            $t0 = Get-Date
+            do {
+              $c = Get-TcpCounts
+              if ([int]$c['TIME_WAIT'] -lt 300) { break }
+              Start-Sleep -Seconds 3
+            } while (((Get-Date) - $t0).TotalSeconds -lt 60)
+            "[tcp] trước $label : " + (($c.GetEnumerator() | Sort-Object Name | ForEach-Object { $_.Name + '=' + $_.Value }) -join ' ') + ' ; chờ ' + [int]((Get-Date) - $t0).TotalSeconds + ' giây'
+          }
           foreach ($t in 'e2e-sqlite-backup', 'e2e-persist-keys', 'e2e-company-scope', 'e2e-backup-ui', 'e2e-month-backup') {
+            Wait-TcpQuiet $t
             node tools/e2e-sqlite.cjs "tools/$t.cjs"
             if ($LASTEXITCODE -ne 0) { $extra += $t }
           }

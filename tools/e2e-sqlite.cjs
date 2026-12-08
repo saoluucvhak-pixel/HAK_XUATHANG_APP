@@ -109,9 +109,21 @@ Module._load = function (request) {
               console.log('[e2e-sqlite] console.' + m.type() + ': ' + m.text().slice(0, 300));
           });
           pg.on('pageerror', (e) => console.log('[e2e-sqlite] pageerror: ' + String(e.message).slice(0, 300)));
-          pg.on('requestfailed', (r) =>
-            console.log('[e2e-sqlite] request lỗi: ' + r.method() + ' ' + r.url().slice(0, 120) + ' ' + (r.failure() || {}).errorText)
-          );
+          pg.on('requestfailed', (r) => {
+            console.log('[e2e-sqlite] request lỗi: ' + r.method() + ' ' + r.url().slice(0, 120) + ' ' + (r.failure() || {}).errorText);
+            if (process.platform === 'win32') {
+              // Chẩn đoán an toàn: chỉ số đếm kết nối TCP theo trạng thái tới cổng HAKDocs.
+              try {
+                const out = require('node:child_process').execSync('netstat -ano -p tcp', { encoding: 'utf8' });
+                const g = {};
+                for (const l of out.split(/\r?\n/))
+                  if (l.includes(':31879 ')) g[l.trim().split(/\s+/)[3]] = (g[l.trim().split(/\s+/)[3]] || 0) + 1;
+                console.log('[e2e-sqlite] [tcp] ' + JSON.stringify(g));
+              } catch (e) {
+                /* chẩn đoán không bắt buộc */
+              }
+            }
+          });
           pg.on('requestfinished', (r) => {
             if (!/\/db\//.test(r.url())) return;
             stats.n++;
