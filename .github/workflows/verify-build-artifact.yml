@@ -1,40 +1,119 @@
-name: Kiểm chứng artifact bộ cài
-
-# Tải artifact đã ghim của một lần "Build Windows setup" trên runner, so SHA-256 bộ cài với SHA256SUMS.txt và BUILD_INFO.json,
-# in Run ID / Artifact ID / commit. Không dựng lại bộ cài, không phát hành, không ghi gì vào repo.
+name: Replace the internal 2.28.0 assets with the accepted EXE
 on:
   workflow_dispatch:
-  push:
-    branches: [claude/intelligent-brahmagupta-utz19c]
-    paths: ['installer/qa-artifact-pin.json']
-
 permissions:
-  contents: read
   actions: read
+  contents: write
+  pull-requests: read
 jobs:
-  verify:
-    runs-on: windows-latest
-    timeout-minutes: 15
+  promote:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RELEASE_ID: '474304678'
+      ARTIFACT_ID: '16246067236'
+      BUILD_RUN: '48223246533'
+      PR_RUN: '48231047870'
+      PR_HEAD: 77edb1fecece7a7c29a9032fc3484c28ca4a1383
+      SOURCE: f68e854331462d93725cc129d34301e63122098b
+      PRIOR_SOURCE: d61470445b3624699a9d07ed26ab290f22763806
+      EXE: HAK_QuanLyXuatHang_Setup_v2.28.0.exe
+      EXE_SHA: 4007a0336c6d841e0392f4584bbec1d064262f9c40b6ab68c93edb999009b86b
+      ZIP_SHA: 150b7aedc09919ac1dc556c48dc0ad5b57479664c44067154820e1de558e74f0
     steps:
-      - uses: actions/checkout@v4
-      - name: Tải và kiểm chứng
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Verify merge, successful CI and the exact installer ZIP
+        shell: bash
         run: |
-          $ErrorActionPreference = 'Stop'
-          $pin = Get-Content installer/qa-artifact-pin.json -Raw | ConvertFrom-Json
-          $env:RUN_ID = [string]$pin.run_id
-          if ($env:RUN_ID -notmatch '^\d+$') { throw 'run_id không hợp lệ' }
-          $run = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:RUN_ID" | ConvertFrom-Json
-          "Run ID: $($run.id) | workflow: $($run.name) | head_sha: $($run.head_sha) | branch: $($run.head_branch) | status: $($run.status)/$($run.conclusion) | event: $($run.event)"
-          if ($run.conclusion -ne 'success') { throw 'Run chưa thành công' }
-          $arts = (gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:RUN_ID/artifacts" | ConvertFrom-Json).artifacts
-          foreach ($a in $arts) { "Artifact ID: $($a.id) | name: $($a.name) | size: $($a.size_in_bytes) | expired: $($a.expired) | digest: $($a.digest)" }
-          New-Item -ItemType Directory -Path dl | Out-Null
-          gh run download $env:RUN_ID --repo $env:GITHUB_REPOSITORY --name HAK_QuanLyXuatHang_Setup --dir dl
-          if ($LASTEXITCODE -ne 0) { throw 'Không tải được artifact' }
-          if ($run.head_sha -cne $pin.commit -or $run.conclusion -ne 'success') { throw 'Run dựng không khớp mốc ghim hoặc chưa đạt' }
-          $exe = & ./installer/verify-qa-artifact.ps1 -Directory dl -RunId $pin.run_id -ExpectedCommit $pin.commit -ExpectedSha256 $pin.sha256 -ExpectedVersion $pin.version
-          $actual = $pin.sha256
-          "KẾT QUẢ: ĐẠT — BUILD_INFO và SHA-256 khớp EXE $($exe.Name) ($actual)"
+          set -euo pipefail
+          test "$GH_REPO" = saoluucvhak-pixel/HAK_XUATHANG_APP
+          test "$GITHUB_REF" = refs/heads/codex/promote-v2280-scope
+          gh api "repos/$GH_REPO/pulls/98" |
+            jq -e --arg head "$PR_HEAD" '.merged == true and .head.sha == $head and .base.ref == "main"' >/dev/null
+          gh api "repos/$GH_REPO/actions/runs/$PR_RUN" |
+            jq -e --arg head "$PR_HEAD" '.event == "pull_request" and .head_sha == $head and .conclusion == "success"' >/dev/null
+          gh api "repos/$GH_REPO/actions/artifacts/$ARTIFACT_ID" |
+            jq -e --argjson run "$BUILD_RUN" --arg digest "sha256:$ZIP_SHA" \
+              '.expired == false and .workflow_run.id == $run and .digest == $digest' >/dev/null
+          gh api "repos/$GH_REPO/actions/artifacts/$ARTIFACT_ID/zip" > artifact.zip
+          printf '%s  artifact.zip\n' "$ZIP_SHA" | sha256sum --check -
+          unzip -q artifact.zip -d bundle
+          cd bundle
+          sha256sum --check SHA256SUMS.txt
+          printf '%s  %s\n' "$EXE_SHA" "$EXE" | sha256sum --check -
+          jq -e --arg sha "$EXE_SHA" --arg name "$EXE" --arg run "$BUILD_RUN" --arg source "$SOURCE" \
+            '.version == "2.28.0" and .commit == $source and .runId == $run and .installer.bytes == 5177143 and
+             .installer.name == $name and .installer.sha256 == $sha' BUILD_INFO.json >/dev/null
+      - name: Stage, verify and replace the three internal release assets
+        shell: bash
+        working-directory: bundle
+        run: |
+          set -euo pipefail
+          release() { gh api "repos/$GH_REPO/releases/$RELEASE_ID"; }
+          rename() { gh api --method PATCH "repos/$GH_REPO/releases/assets/$1" -f "name=$2" --jq .name; }
+          canonical_id() { jq -r --arg name "$1" '.assets[] | select(.name == $name) | .id'; }
+          verify_asset() {
+            jq -e --arg name "$1" --arg digest "$2" --argjson size "$3" \
+              '.assets[] | select(.name == $name) | .state == "uploaded" and .digest == $digest and .size == $size'
+          }
+          files=("$EXE" BUILD_INFO.json SHA256SUMS.txt)
+          before="$(release)"
+          jq -e --arg prior "$PRIOR_SOURCE" --arg source "$SOURCE" \
+            '.draft and .published_at == null and .tag_name == "v2.28.0" and
+             (.target_commitish == $prior or .target_commitish == $source)' <<<"$before" >/dev/null
+          for file in "${files[@]}"; do
+            meta="$(release)"
+            digest="sha256:$(sha256sum "$file" | cut -d ' ' -f1)"
+            size="$(stat -c %s "$file")"
+            if verify_asset "$file" "$digest" "$size" <<<"$meta" >/dev/null; then continue; fi
+            staged="candidate-$ARTIFACT_ID-$file"
+            if ! verify_asset "$staged" "$digest" "$size" <<<"$meta" >/dev/null; then
+              test -z "$(canonical_id "$staged" <<<"$meta")"
+              gh api --method POST "https://uploads.github.com/repos/$GH_REPO/releases/$RELEASE_ID/assets?name=$staged" \
+                --header 'Content-Type: application/octet-stream' --input "$file" |
+                jq -e --arg digest "$digest" --argjson size "$size" '.state == "uploaded" and .digest == $digest and .size == $size'
+            fi
+          done
+          for file in "${files[@]}"; do
+            meta="$(release)"
+            digest="sha256:$(sha256sum "$file" | cut -d ' ' -f1)"
+            size="$(stat -c %s "$file")"
+            if verify_asset "$file" "$digest" "$size" <<<"$meta" >/dev/null; then continue; fi
+            staged="candidate-$ARTIFACT_ID-$file"
+            verify_asset "$staged" "$digest" "$size" <<<"$meta" >/dev/null
+            old="$(canonical_id "$file" <<<"$meta")"
+            if [[ -n "$old" ]]; then
+              test -z "$(canonical_id "previous-$ARTIFACT_ID-$file" <<<"$meta")"
+              rename "$old" "previous-$ARTIFACT_ID-$file"
+            fi
+            rename "$(canonical_id "$staged" <<<"$meta")" "$file"
+          done
+          meta="$(release)"
+          for file in "${files[@]}"; do
+            digest="sha256:$(sha256sum "$file" | cut -d ' ' -f1)"
+            verify_asset "$file" "$digest" "$(stat -c %s "$file")" <<<"$meta" >/dev/null
+          done
+          merge="$(gh api "repos/$GH_REPO/pulls/98" --jq .merge_commit_sha)"
+          cat > notes.md <<NOTES
+          ## HAK Quản lý xuất hàng 2.28.0
+
+          Bản Stable nội bộ theo HAK Master V4.0. Tải ba tệp trong mục Assets bằng tài khoản có quyền ghi trên kho.
+
+          - Tệp cài đặt $EXE, 5.177.143 byte.
+          - SHA-256 $EXE_SHA.
+          - Commit dựng $SOURCE, commit gộp vào main $merge.
+          - Giới hạn quyền cấp phép, OCR và lịch sử tải theo tài khoản và công ty. Khôi phục bỏ qua cấu hình Google Sheet khi thiếu quyền.
+          - Đã kiểm cài sạch, nâng cấp từ 2.27.1 đã kích hoạt, giữ dữ liệu và cài lùi. Quét QR bản giấy và backfill dữ liệu thực tế chưa có bằng chứng.
+
+          Sao lưu dữ liệu trong ứng dụng trước khi nâng cấp. Cài vào thư mục hiện tại để nâng cấp.
+
+          [CI PR #98](https://github.com/$GH_REPO/actions/runs/$PR_RUN) · [Build và artifact](https://github.com/$GH_REPO/actions/runs/$BUILD_RUN/artifacts/$ARTIFACT_ID) · [Kiểm EXE đã cài](https://github.com/$GH_REPO/actions/runs/48225014063) · [Nâng cấp 2.27.1](https://github.com/$GH_REPO/actions/runs/48223612988) · [Lượt cập nhật bản nội bộ](https://github.com/$GH_REPO/actions/runs/$GITHUB_RUN_ID)
+          NOTES
+          gh api --method PATCH "repos/$GH_REPO/releases/$RELEASE_ID" -f tag_name=v2.28.0 \
+            -f "target_commitish=$SOURCE" -F body=@notes.md --jq '{draft,tag_name,target_commitish}'
+          for file in "${files[@]}"; do
+            old="$(canonical_id "previous-$ARTIFACT_ID-$file" <<<"$meta")"
+            if [[ -n "$old" ]]; then gh api --method DELETE "repos/$GH_REPO/releases/assets/$old"; fi
+          done
+          release | jq -e --arg source "$SOURCE" '.draft and .published_at == null and .target_commitish == $source and (.assets | length) == 3'
