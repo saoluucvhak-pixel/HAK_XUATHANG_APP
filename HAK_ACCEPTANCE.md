@@ -13,7 +13,18 @@ Chuẩn áp dụng là [HAK Master V4.0](HAK_MASTER_V4.0.md). Hệ thống dùng
 
 Mốc lịch sử 2.28.0 trước đợt V4.0 ở [Issue #94](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/issues/94#issuecomment-7509382616). Chỉ sử dụng các kết quả lịch sử cho phần mã không thay đổi. Quét QR bản giấy là kiểm thử bổ sung. Microsoft SmartScreen và chữ ký Authenticode không phải cổng bắt buộc V4.0.
 
-## Ứng viên hardening 2.28.0
+## Ứng viên hardening sau sửa tự sao lưu SQLite
+
+| Bằng chứng | Kết quả |
+|---|---|
+| Commit dựng | d61470445b3624699a9d07ed26ab290f22763806 |
+| EXE | HAK_QuanLyXuatHang_Setup_v2.28.0.exe, 5174663 byte, SHA-256 49db5a538c2d1a9e91d13aa3d461d8a0ed5069762f3329667d463604f92128a8 |
+| Windows build QA | [48215317508](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/48215317508) đạt tự kiểm native, dựng NSIS, cài sạch, nâng cấp 2.27.1, gỡ và cài lùi. |
+| Đối chiếu độc lập | Đã tải lại [artifact 16242392893](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/48215317508/artifacts/16242392893) và đối chiếu SHA-256 ZIP, EXE, BUILD_INFO, SHA256SUMS và pin. |
+| Linux | verify 885/885, quality 0 lỗi và cảnh báo, quét portable đạt. E2E tự sao lưu SQLite đạt với trạng thái không có đường dẫn dữ liệu. |
+| Kiểm lại đúng artifact | Đang chạy. |
+
+## Bằng chứng hardening trước sửa tự sao lưu
 
 | Bằng chứng | Kết quả |
 |---|---|
