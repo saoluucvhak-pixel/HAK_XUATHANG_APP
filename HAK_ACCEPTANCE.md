@@ -15,7 +15,17 @@ Mốc lịch sử 2.28.0 trước đợt V4.0 ở [Issue #94](https://github.com
 
 ## Ứng viên siết quyền native và Google Sheet
 
-Bổ sung quyền đăng ký và danh sách giấy phép, khóa đăng nhập theo tài khoản, kiểm quyền OCR và tạo thư mục, lịch sử tải theo tài khoản và công ty. Khôi phục và gói cấu hình báo khi bỏ qua Google Sheet do thiếu quyền. Quét giấy và backfill trên dữ liệu thực tế vẫn chưa có bằng chứng. Các bằng chứng dưới đây thuộc ứng viên trước.
+Bổ sung quyền đăng ký và danh sách giấy phép, khóa đăng nhập theo tài khoản, kiểm quyền OCR và tạo thư mục, lịch sử tải theo tài khoản và công ty. Khôi phục và gói cấu hình báo khi bỏ qua Google Sheet do thiếu quyền. Quét giấy và backfill trên dữ liệu thực tế vẫn chưa có bằng chứng.
+
+| Bằng chứng | Kết quả |
+|---|---|
+| Commit dựng | f68e854331462d93725cc129d34301e63122098b |
+| Bộ cài | 2.28.0, 5.177.143 byte, SHA-256 `4007a0336c6d841e0392f4584bbec1d064262f9c40b6ab68c93edb999009b86b`. |
+| Build Windows QA | [48223246533](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/48223246533) đạt tự kiểm native, NSIS, cài sạch, nâng cấp và cài lùi. |
+| Đối chiếu độc lập | Đã tải lại [artifact 16246067236](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/48223246533/artifacts/16246067236), đối chiếu SHA-256 ZIP/EXE, BUILD_INFO, SHA256SUMS và pin. |
+| Ba cổng đối chiếu đúng EXE | Đang chạy dưới cấu hình pin mới. |
+
+Các bằng chứng lịch sử ở dưới thuộc các ứng viên trước.
 
 ## Bằng chứng lịch sử sau sửa tự sao lưu SQLite
 
