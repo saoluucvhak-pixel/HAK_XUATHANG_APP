@@ -60,6 +60,7 @@ jobs:
         shell: pwsh
         env:
           HAK_BROWSER_CHANNEL: msedge
+          HAK_VERIFY_DEFAULT_BACKUP: "1"
           HAK_TEST_LICENSE_BUNDLE: ${{ secrets.HAK_TEST_LICENSE_BUNDLE }}
         run: |
           $ErrorActionPreference = 'Stop'
@@ -80,28 +81,6 @@ jobs:
           } finally {
             Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
             Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
-          }
-      - name: Kiểm tự sao lưu SQLite trên HAKDocs đã cài
-        shell: pwsh
-        env:
-          HAK_BROWSER_CHANNEL: msedge
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $env:HAK_DATA_DIR = Join-Path $env:RUNNER_TEMP ('hak-pinned-backup-' + [guid]::NewGuid().ToString('N'))
-          $env:HAK_DB_ACTIVATE = '1'
-          $env:NODE_OPTIONS = "--require $env:GITHUB_WORKSPACE/tools/pw-channel.cjs"
-          $p = Start-Process -FilePath $env:HAK_PINNED_EXE -ArgumentList '--serve' -PassThru -WindowStyle Hidden
-          try {
-            $up = $false
-            for ($i = 0; $i -lt 40 -and -not $up; $i++) { try { Invoke-RestMethod 'http://127.0.0.1:31879/status' -TimeoutSec 2 | Out-Null; $up = $true } catch { Start-Sleep -Milliseconds 500 } }
-            if (-not $up) { throw 'HAKDocs không trả lời' }
-            $env:HAK_DB_EXTERNAL_TOKEN = [regex]::Match((Get-Content $env:HAK_PINNED_TOKEN -Raw), "HAK_DOCS_TOKEN='([0-9a-f]{32})'").Groups[1].Value
-            node tools/e2e-sqlite.cjs tools/e2e-sqlite-backup.cjs
-            if ($LASTEXITCODE -ne 0) { throw 'Tự sao lưu SQLite trên EXE ghim lỗi' }
-          } finally {
-            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
-            $p.WaitForExit(5000) | Out-Null
-            Remove-Item -LiteralPath $env:HAK_DATA_DIR -Recurse -Force -ErrorAction SilentlyContinue
           }
       - name: Chuẩn bị công cụ chỉ để tạo dữ liệu QA
         shell: pwsh

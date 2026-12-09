@@ -121,6 +121,38 @@ async function before(browser) {
   fs.writeFileSync(path.join(process.env.HAK_DATA_DIR, 'qa-upgrade-state.json'), JSON.stringify(state), { mode: 0o600 });
   fs.writeFileSync(path.join(evidenceDir, 'before.json'), JSON.stringify({ ids, counts: state.counts }, null, 1));
   step('Tạo tài khoản và ' + ids.length + ' bản ghi thử. Đã lưu số lượng bảng để đối chiếu.');
+  if (process.env.HAK_VERIFY_DEFAULT_BACKUP === '1') {
+    const defaults = path.join(process.env.HAK_DATA_DIR, 'backups');
+    fs.mkdirSync(defaults, { recursive: true });
+    const unmanaged = path.join(defaults, 'giu-nguyen.db');
+    fs.writeFileSync(unmanaged, 'fixture');
+    const results = await page.evaluate(async () => {
+      // Exercise the minimal status response on the already activated installer.
+      delete HAK.Storage.status.dataDir;
+      HAK.Backup.sqlSet({ ...HAK.Backup.sqlCfg(), dir: '', keep: 2 });
+      await HAK.Store.flush();
+      const backups = [];
+      for (let i = 1; i <= 3; i++) {
+        const r = await HAK.Backup.sqlRunNow({ name: 'HAK_SQLite_20261201-00000' + i + '.db' });
+        backups.push({ integrity: r.integrity, dir: r.dir });
+      }
+      return backups;
+    });
+    assert.equal(results.length, 3);
+    for (const item of results) {
+      assert.equal(item.integrity, 'ok');
+      assert.equal(path.resolve(item.dir), path.resolve(defaults));
+    }
+    assert.deepEqual(
+      fs
+        .readdirSync(defaults)
+        .filter((name) => /^HAK_SQLite_.*\.db$/.test(name))
+        .sort(),
+      ['HAK_SQLite_20261201-000002.db', 'HAK_SQLite_20261201-000003.db']
+    );
+    assert.equal(fs.readFileSync(unmanaged, 'utf8'), 'fixture');
+    step('SQLite tự chọn thư mục mặc định, kiểm toàn vẹn, xoay vòng và giữ tệp ngoài danh sách');
+  }
   await context.close();
 }
 
