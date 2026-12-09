@@ -117,13 +117,15 @@ async function before(browser) {
     [ids, companyId]
   );
   const state = { companyId, ids, tax: lic[0], counts: await counts(await page.evaluate(() => HAK.Storage.session)) };
-  fs.writeFileSync(path.join(evidenceDir, 'before.json'), JSON.stringify(state, null, 1));
-  step('Tài khoản thử, công ty ' + companyId + ', ' + ids.length + ' bản ghi thử; số bản ghi ghi vào before.json');
+  // License/company identifiers are needed for comparison only within this runner.
+  fs.writeFileSync(path.join(process.env.HAK_DATA_DIR, 'qa-upgrade-state.json'), JSON.stringify(state), { mode: 0o600 });
+  fs.writeFileSync(path.join(evidenceDir, 'before.json'), JSON.stringify({ ids, counts: state.counts }, null, 1));
+  step('Tạo tài khoản và ' + ids.length + ' bản ghi thử. Đã lưu số lượng bảng để đối chiếu.');
   await context.close();
 }
 
 async function after(browser) {
-  const prior = JSON.parse(fs.readFileSync(path.join(evidenceDir, 'before.json'), 'utf8'));
+  const prior = JSON.parse(fs.readFileSync(path.join(process.env.HAK_DATA_DIR, 'qa-upgrade-state.json'), 'utf8'));
   const { context, page, errors } = await open(browser);
   // Sau nâng cấp: không đòi kích hoạt lại; vào màn hình đăng nhập; chưa có kho native (bản 2.27.1 chưa có).
   assert.equal(await page.locator('#liCode').count(), 0, 'Giấy phép cũ vẫn dùng được sau nâng cấp (không đòi kích hoạt lại)');
@@ -230,21 +232,16 @@ async function after(browser) {
   const rows2 = await again.page.evaluate(() => HAK.DB.getAll('issued').then((r) => r.map((x) => x.id).sort()));
   for (const id of [...prior.ids, 'up-after']) assert.ok(rows2.includes(id), 'Dữ liệu còn sau khi mở lại: ' + id);
   const old = info.session;
+  const finalCounts = await counts(old);
   await again.page.locator('#btnLogout').click();
   await again.page.locator('#auPw').waitFor({ timeout: 60000 });
   assert.equal((await http('/db/native/session', undefined, old)).status, 401, 'Đăng xuất: phiên cũ bị thu hồi');
   assert.equal((await http('/db/query', { table: 'issued' }, old)).status, 401);
   step('Mở lại app: chặn dữ liệu trước đăng nhập, đăng nhập native, dữ liệu còn, đăng xuất thu hồi phiên');
+  assert.deepEqual(again.errors, []);
   await again.context.close();
   assert.deepEqual(errors, []);
-  fs.writeFileSync(
-    path.join(evidenceDir, 'after.json'),
-    JSON.stringify(
-      { companyId: prior.companyId, tax: prior.tax, ids: rows2, counts: await counts(await page.evaluate(() => HAK.Storage.session)) },
-      null,
-      1
-    )
-  );
+  fs.writeFileSync(path.join(evidenceDir, 'after.json'), JSON.stringify({ ids: rows2, counts: finalCounts }, null, 1));
 }
 
 let currentPage = null;
