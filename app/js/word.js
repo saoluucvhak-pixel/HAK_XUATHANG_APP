@@ -255,7 +255,11 @@
           try {
             return await fetch('http://127.0.0.1:31879/save-download', {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'X-HAK-Client': 'documents-v1', 'X-HAK-Token': window.HAK_DOCS_TOKEN || '' },
+              headers: window.HAK?.Storage?.nativeHeaders?.(true) || {
+                'Content-Type': 'application/json',
+                'X-HAK-Client': 'documents-v1',
+                'X-HAK-Token': window.HAK_DOCS_TOKEN || '',
+              },
               body: JSON.stringify({ name, base64: encoded }),
               signal: controller.signal,
             });

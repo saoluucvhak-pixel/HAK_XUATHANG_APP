@@ -5,7 +5,11 @@
   async function api(action, path) {
     const r = await fetch('http://127.0.0.1:31879/download-files', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-HAK-Client': 'documents-v1', 'X-HAK-Token': window.HAK_DOCS_TOKEN || '' },
+      headers: window.HAK?.Storage?.nativeHeaders?.(true) || {
+        'Content-Type': 'application/json',
+        'X-HAK-Client': 'documents-v1',
+        'X-HAK-Token': window.HAK_DOCS_TOKEN || '',
+      },
       body: JSON.stringify({ action, path }),
     });
     const result = await r.json();
@@ -116,7 +120,11 @@
         try {
           const response = await fetch('http://127.0.0.1:31879/downloads', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'X-HAK-Client': 'documents-v1', 'X-HAK-Token': window.HAK_DOCS_TOKEN || '' },
+            headers: window.HAK?.Storage?.nativeHeaders?.(true) || {
+              'Content-Type': 'application/json',
+              'X-HAK-Client': 'documents-v1',
+              'X-HAK-Token': window.HAK_DOCS_TOKEN || '',
+            },
             body: JSON.stringify({ action, name }),
             signal: controller.signal,
           });

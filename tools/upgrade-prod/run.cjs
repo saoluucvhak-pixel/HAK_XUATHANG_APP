@@ -47,9 +47,8 @@ async function http(pathname, body, session) {
   return { status: r.status, json };
 }
 const step = (text) => console.log('ĐẠT: ' + text);
-async function counts() {
-  // /db/status không cần phiên: bằng chứng số bản ghi từng bảng.
-  const r = await http('/db/status');
+async function counts(session) {
+  const r = await http('/db/status', undefined, session);
   assert.equal(r.status, 200);
   return r.json.counts;
 }
@@ -117,14 +116,48 @@ async function before(browser) {
     },
     [ids, companyId]
   );
-  const state = { companyId, ids, tax: lic[0], counts: await counts() };
-  fs.writeFileSync(path.join(evidenceDir, 'before.json'), JSON.stringify(state, null, 1));
-  step('Tài khoản thử, công ty ' + companyId + ', ' + ids.length + ' bản ghi thử; số bản ghi ghi vào before.json');
+  const state = { companyId, ids, tax: lic[0], counts: await counts(await page.evaluate(() => HAK.Storage.session)) };
+  // License/company identifiers are needed for comparison only within this runner.
+  fs.writeFileSync(path.join(process.env.HAK_DATA_DIR, 'qa-upgrade-state.json'), JSON.stringify(state), { mode: 0o600 });
+  fs.writeFileSync(path.join(evidenceDir, 'before.json'), JSON.stringify({ ids, counts: state.counts }, null, 1));
+  step('Tạo tài khoản và ' + ids.length + ' bản ghi thử. Đã lưu số lượng bảng để đối chiếu.');
+  if (process.env.HAK_VERIFY_DEFAULT_BACKUP === '1') {
+    const defaults = path.join(process.env.HAK_DATA_DIR, 'backups');
+    fs.mkdirSync(defaults, { recursive: true });
+    const unmanaged = path.join(defaults, 'giu-nguyen.db');
+    fs.writeFileSync(unmanaged, 'fixture');
+    const results = await page.evaluate(async () => {
+      // Exercise the minimal status response on the already activated installer.
+      delete HAK.Storage.status.dataDir;
+      HAK.Backup.sqlSet({ ...HAK.Backup.sqlCfg(), dir: '', keep: 2 });
+      await HAK.Store.flush();
+      const backups = [];
+      for (let i = 1; i <= 3; i++) {
+        const r = await HAK.Backup.sqlRunNow({ name: 'HAK_SQLite_20261201-00000' + i + '.db' });
+        backups.push({ integrity: r.integrity, dir: r.dir });
+      }
+      return backups;
+    });
+    assert.equal(results.length, 3);
+    for (const item of results) {
+      assert.equal(item.integrity, 'ok');
+      assert.equal(path.resolve(item.dir), path.resolve(defaults));
+    }
+    assert.deepEqual(
+      fs
+        .readdirSync(defaults)
+        .filter((name) => /^HAK_SQLite_.*\.db$/.test(name))
+        .sort(),
+      ['HAK_SQLite_20261201-000002.db', 'HAK_SQLite_20261201-000003.db']
+    );
+    assert.equal(fs.readFileSync(unmanaged, 'utf8'), 'fixture');
+    step('SQLite tự chọn thư mục mặc định, kiểm toàn vẹn, xoay vòng và giữ tệp ngoài danh sách');
+  }
   await context.close();
 }
 
 async function after(browser) {
-  const prior = JSON.parse(fs.readFileSync(path.join(evidenceDir, 'before.json'), 'utf8'));
+  const prior = JSON.parse(fs.readFileSync(path.join(process.env.HAK_DATA_DIR, 'qa-upgrade-state.json'), 'utf8'));
   const { context, page, errors } = await open(browser);
   // Sau nâng cấp: không đòi kích hoạt lại; vào màn hình đăng nhập; chưa có kho native (bản 2.27.1 chưa có).
   assert.equal(await page.locator('#liCode').count(), 0, 'Giấy phép cũ vẫn dùng được sau nâng cấp (không đòi kích hoạt lại)');
@@ -155,7 +188,7 @@ async function after(browser) {
   assert.equal(await page.evaluate(() => (HAK.Store.get('hak.e2e.upgrade', null) || {}).marker), 'truoc-nang-cap');
   const licAfter = await page.evaluate(() => Object.keys((HAK.Store.get('hak.license.v1', {}) || {}).licenses || {}));
   assert.deepEqual(licAfter, [prior.tax], 'Giấy phép còn nguyên sau nâng cấp');
-  const nowCounts = await counts();
+  const nowCounts = await counts(info.session);
   for (const [table, n] of Object.entries(prior.counts)) assert.ok(nowCounts[table] >= n, 'Số bản ghi bảng ' + table + ' không giảm');
   step('Dữ liệu, giấy phép và số bản ghi từng bảng còn nguyên sau nâng cấp');
 
@@ -183,7 +216,7 @@ async function after(browser) {
   assert.equal(reg.status, 200, 'Đăng ký giấy phép thật ở native: ' + JSON.stringify(reg.json && reg.json.error));
   assert.equal(reg.json.tax, prior.tax);
   assert.equal(reg.json.installationId, bundle.machine);
-  step('Native xác minh giấy phép HAK thật bằng khóa công khai production và ghi vào sổ DPAPI (MST ' + reg.json.tax + ')');
+  step('Native xác minh giấy phép bằng khóa công khai production và ghi vào sổ DPAPI');
   const bad = await http(
     '/db/native/license/register',
     {
@@ -231,17 +264,16 @@ async function after(browser) {
   const rows2 = await again.page.evaluate(() => HAK.DB.getAll('issued').then((r) => r.map((x) => x.id).sort()));
   for (const id of [...prior.ids, 'up-after']) assert.ok(rows2.includes(id), 'Dữ liệu còn sau khi mở lại: ' + id);
   const old = info.session;
+  const finalCounts = await counts(old);
   await again.page.locator('#btnLogout').click();
   await again.page.locator('#auPw').waitFor({ timeout: 60000 });
   assert.equal((await http('/db/native/session', undefined, old)).status, 401, 'Đăng xuất: phiên cũ bị thu hồi');
   assert.equal((await http('/db/query', { table: 'issued' }, old)).status, 401);
   step('Mở lại app: chặn dữ liệu trước đăng nhập, đăng nhập native, dữ liệu còn, đăng xuất thu hồi phiên');
+  assert.deepEqual(again.errors, []);
   await again.context.close();
   assert.deepEqual(errors, []);
-  fs.writeFileSync(
-    path.join(evidenceDir, 'after.json'),
-    JSON.stringify({ companyId: prior.companyId, tax: prior.tax, ids: rows2, counts: await counts() }, null, 1)
-  );
+  fs.writeFileSync(path.join(evidenceDir, 'after.json'), JSON.stringify({ ids: rows2, counts: finalCounts }, null, 1));
 }
 
 let currentPage = null;

@@ -197,7 +197,9 @@ async function run(base, token, log) {
         ],
         admin
       );
-      const counts = (await call('GET', '/db/status')).body.counts;
+      const counts = Object.fromEntries(
+        await Promise.all(['kv', 'issued'].map(async (table) => [table, (await q({ table, count: true, limit: 0 }, admin)).body.total]))
+      );
       const bad = await call('POST', '/db/activate', { expected: { kv: counts.kv + 1 } }, admin);
       eq([bad.status, bad.body.error.code], [400, 'bad-request']);
       eq(bad.body.error.diff[0].table, 'kv');
@@ -211,7 +213,11 @@ async function run(base, token, log) {
       eq((await call('GET', '/db/status')).body.active, null);
       eq((await q({ table: 'kv', where: { key: 'k1' } }, admin)).body.rows.length, 1, 'quay lui không xóa dữ liệu');
       eq((await call('POST', '/db/reset', {}, admin)).status, 200);
-      const after = (await call('GET', '/db/status')).body.counts;
+      const after = Object.fromEntries(
+        await Promise.all(
+          ['kv', 'issued', 'contracts'].map(async (table) => [table, (await q({ table, count: true, limit: 0 }, admin)).body.total])
+        )
+      );
       eq([after.kv, after.issued, after.contracts], [0, 0, 0], 'reset xóa dữ liệu nghiệp vụ');
     }
   );

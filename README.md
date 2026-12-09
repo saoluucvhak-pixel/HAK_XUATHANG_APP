@@ -31,7 +31,7 @@
 - [Schema và kế hoạch chuyển đổi dữ liệu](docs/PARENT_CHILD_SCHEMA_V3.md)
 - [Thiết kế HAK và Smart Filter](docs/HAK_DESIGN_SMART_FILTER.md)
 
-Ứng dụng offline: mở app/native/HAKDocs.exe trên Windows 64-bit để bật OCR Windows và mở giao diện.
+Trên Windows 64-bit, mở ứng dụng đã cài bằng lối tắt HAK để bật OCR. Khi làm việc từ mã nguồn, chạy installer/native/build.ps1 để dựng HAKDocs.exe.
 
 ## Sổ hồ sơ theo năm (2.10.0)
 

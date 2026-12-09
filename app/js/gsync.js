@@ -25,12 +25,15 @@
   const esc = (s) => HAK.UI.esc(s);
 
   /** Toàn bộ cấu hình { cos: {cid: {url, token, last}} }; lần đầu chạy bản v2.6.3: chuyển cấu hình 1 Sheet cũ sang công ty HAK. */
+  const canConfigure = () => {
+    const native = HAK.NativeSession;
+    if (native?.state === 'active') return native.account?.role === 'admin' && native.account?.primary === true;
+    return !HAK.Storage?.bootstrapOnly && (!HAK.Auth?.can || HAK.Auth.can('config.paths'));
+  };
   function all() {
+    if (!canConfigure()) return { cos: {} };
     let d = HAK.Store.get(KEY, null);
-    if (!d || typeof d.cos !== 'object') {
-      d = { cos: {} };
-      HAK.Store.set(KEY, d);
-    }
+    if (!d || !d.cos || typeof d.cos !== 'object') d = { cos: {} };
     // Chuyển 1 lần: chưa cấu hình công ty nào + có cấu hình 1 Sheet cũ (v1) → gán cho HAK (Thủy xác nhận Sheet XUATHANG_DN hiện tại là của HAK)
     if (!d.migV1 && !Object.keys(d.cos).length) {
       const old = HAK.Store.get(KEY_V1, null);
@@ -268,6 +271,7 @@
   }
   function assertCanSend(startedIn) {
     assertSyncContext(startedIn);
+    if (!canConfigure()) throw new Error('Cần quản trị bản cài để đồng bộ dữ liệu với Google Sheet.');
     if (HAK.LicenseGate) HAK.LicenseGate.assertWritable();
     if (HAK.Auth?.authorize) HAK.Auth.authorize('biz.write');
   }
@@ -278,7 +282,7 @@
   async function pushSheets(cid, sheets) {
     if (HAK.LicenseGate) HAK.LicenseGate.assertWritable(); // giấy phép hết hạn: chặn ghi (D1)
     if (HAK.Auth && HAK.Auth.authorize) HAK.Auth.authorize('biz.write'); // quyền theo vai trò (B4)
-    if (!configured(cid)) return { skipped: true };
+    if (!canConfigure() || !configured(cid)) return { skipped: true };
     const startedIn = syncContext();
     const pg = await call({ action: 'ping' }, cid);
     assertSyncContext(startedIn);
@@ -342,6 +346,7 @@
   async function push(sheets, onStep, coOf) {
     if (HAK.LicenseGate) HAK.LicenseGate.assertWritable(); // giấy phép hết hạn: chặn ghi (D1)
     if (HAK.Auth && HAK.Auth.authorize) HAK.Auth.authorize('biz.write'); // quyền theo vai trò (B4)
+    if (!canConfigure()) throw new Error('Cần quản trị bản cài để đồng bộ dữ liệu với Google Sheet.');
     const startedIn = syncContext();
     const dh = sheets.find((s) => s.name === 'NL_DH_XB'),
       pc = sheets.find((s) => s.name === 'NL_PC_XH');
@@ -560,6 +565,10 @@
   function render() {
     const box = $('#gsyncBody');
     if (!box) return;
+    if (!canConfigure()) {
+      box.textContent = 'Cấu hình và đồng bộ Google Sheet dành cho quản trị bản cài.';
+      return;
+    }
     box.innerHTML =
       '<div class="small mb-2">Mỗi công ty <b>1 file Google Sheet riêng</b> — mỗi lô đi về Sheet của công ty <b>bên xuất</b> của lô. Cài cho từng công ty:</div>' +
       '<ol class="small mb-3 ps-3">' +

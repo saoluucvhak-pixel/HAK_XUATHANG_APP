@@ -2,6 +2,12 @@
 
 ## Chưa phát hành
 
+- HAKDocs chọn thư mục sao lưu SQLite mặc định, kể cả khi phản hồi trạng thái trước đăng nhập không có đường dẫn dữ liệu.
+
+- Bảo vệ khóa quản trị, Google Sheet và các tác vụ OCR/lưu tệp ở lớp native. Trạng thái SQLite trước đăng nhập chỉ có thông tin tối thiểu.
+- Tách HAKDocs thành các tệp partial và biên dịch Windows từ mã nguồn. Gỡ helper cũ và tiện ích mở khóa/xóa dữ liệu khỏi cây app.
+- Dựng bộ cài ứng viên cùng phiên bản 2.28.0, kiểm nâng cấp từ 2.27.1 và xác nhận ba cổng kiểm tra trên đúng artifact trong hồ sơ nghiệm thu.
+
 - Siết chính sách nạp script và áp dụng giao diện ngay khi mở ứng dụng.
 - HAKDocs cấp mã cục bộ mới mỗi lần máy chủ khởi động. Mã hết hạn sau 24 giờ. Xác minh nhật ký ghi đúng tài khoản từ phiên native.
 - Hoàn thiện khóa tự động, tải bản sao khóa có xác thực và danh mục theo mã số thuế trong công cụ License Center ngoại tuyến.

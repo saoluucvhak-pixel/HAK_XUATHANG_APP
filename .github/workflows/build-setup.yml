@@ -2,6 +2,11 @@ name: Build Windows setup
 on:
   workflow_dispatch:
     inputs:
+      publish:
+        description: Dựng gói QA. Chỉ chấp nhận false.
+        required: false
+        type: boolean
+        default: false
       previous_production_tag:
         description: Phiên bản production làm nguồn thử nâng cấp (ví dụ v2.27.1)
         required: false
@@ -13,6 +18,10 @@ jobs:
   setup:
     runs-on: windows-latest
     steps:
+      - name: Require QA build
+        if: inputs.publish
+        shell: pwsh
+        run: throw 'Workflow này chỉ dựng artifact QA.'
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -67,29 +76,20 @@ jobs:
         run: |
           $dir = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString())
           New-Item -ItemType Directory -Path $dir | Out-Null
-          Copy-Item app/native/HAKDocs.exe $dir
+          Copy-Item app/native/HAKDocs.exe, app/native/BouncyCastle.Cryptography.dll $dir
           New-Item -ItemType Directory -Path (Join-Path $dir 'hakdocs-token.js') | Out-Null
           $env:HAK_DATA_DIR = Join-Path $dir 'data'
           $p = Start-Process -FilePath (Join-Path $dir 'HAKDocs.exe') -ArgumentList '--serve' -PassThru -WindowStyle Hidden
           try {
-            $up = $false
-            for ($i = 0; $i -lt 20 -and -not $up; $i++) {
-              Start-Sleep -Milliseconds 500
-              try { $up = (Invoke-WebRequest http://127.0.0.1:31879/status -TimeoutSec 2).StatusCode -eq 200 } catch { }
-            }
-            if (-not $up) { throw 'HAKDocs status endpoint did not start' }
-            $headers = @{ 'X-HAK-Client' = 'documents-v1'; 'X-HAK-Token' = ('0' * 32) }
-            $r = Invoke-WebRequest http://127.0.0.1:31879/db/status -Headers $headers -SkipHttpErrorCheck
-            if ($r.StatusCode -ne 403) { throw "Expected protected status to return 403, got $($r.StatusCode)" }
-          } finally { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
-      - name: Verify native backup and restore on the production helper
+            if (-not $p.WaitForExit(15000) -or $p.ExitCode -eq 0) { throw 'HAKDocs phải dừng nếu không ghi được token khởi động' }
+            $listening = $false
+            try { Invoke-WebRequest http://127.0.0.1:31879/status -TimeoutSec 2 | Out-Null; $listening = $true } catch {}
+            if ($listening) { throw 'Không được mở cổng khi không ghi được token' }
+            Write-Host 'PASS HAKDocs dừng an toàn khi không ghi được token'
+          } finally { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; Remove-Item $dir -Recurse -Force }
+      - name: Run native self-tests on the production helper
         shell: pwsh
-        run: |
-          foreach ($check in '--selftest-backup-manifest-restore', '--selftest-sqlite-restore-cutover') {
-            $result = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList $check -Wait -PassThru
-            if ($result.ExitCode -ne 0) { throw "$check failed with exit $($result.ExitCode)" }
-            Write-Host "PASS $check"
-          }
+        run: ./installer/native/test.ps1
       - name: Build setup.exe
         shell: pwsh
         run: |

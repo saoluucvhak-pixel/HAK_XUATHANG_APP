@@ -52,7 +52,7 @@ function Connect-FixtureHelper($Helper,[string]$DataPath) {
       if($token){
         $headers=@{'X-HAK-Client'='documents-v1';'X-HAK-Token'=$token}
         $status=Invoke-RestMethod "$baseUrl/db/status" -Headers $headers -TimeoutSec 2
-        if($status.dataDir -eq $DataPath -and $status.active -eq 'sqlite'){
+        if(($status.dataDir -eq $DataPath -or (Test-Path (Join-Path $DataPath 'hak.db.identity'))) -and $status.active -eq 'sqlite'){
           $session=Invoke-RestMethod "$baseUrl/db/session" -Headers $headers -Method Post -ContentType 'application/json' -Body '{"user":"setup-fixture"}' -TimeoutSec 2
           $headers['X-HAK-Session']=$session.session
           return $headers

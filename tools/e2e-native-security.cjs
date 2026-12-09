@@ -191,6 +191,43 @@ async function main() {
   await ok('L10: dọn khóa thử', tx([{ op: 'del', table: 'kv', key: raceKey }], adminHak), 200);
   // ===== M2: đổi nguồn dữ liệu và khóa cấu hình =====
   const install = await login('qa_install');
+  const anonymousStatus = (await ok('P0: thông tin SQLite trước đăng nhập', http('/db/status'), 200)).json;
+  assert.deepEqual(Object.keys(anonymousStatus).sort(), ['active', 'app', 'backend', 'schema']);
+  const adminStatus = (await ok('P0: thông tin SQLite của quản trị bản cài', http('/db/status', undefined, install), 200)).json;
+  assert.ok(adminStatus.file && adminStatus.dataDir && adminStatus.counts);
+  await ok('P0: danh sách tải yêu cầu đăng nhập', http('/download-files', { action: 'list' }), 401);
+  await ok('P0: danh sách tải hoạt động với phiên đã đăng nhập', http('/download-files', { action: 'list' }, entry), 200);
+  const restrictedKeys = ['hak.gsync.v2', 'hak.tpl.guikho', 'hak.yearbook.v1', 'hak.autobk', 'hak.backup.last'];
+  for (const [role, session] of [
+    ['entry', entry],
+    ['view', viewer],
+  ]) {
+    for (const key of restrictedKeys.slice(0, -1))
+      await ok('P0: ' + role + ' không có quyền cấu hình ' + key, tx([kvput(key, {})], session), 403);
+  }
+  await ok('P0: phiên khởi động không sửa mốc sao lưu', tx([kvput('hak.backup.last', 1)], boot.session), 403);
+  const sheetFixture = { cos: { dh: { url: 'https://script.google.com/', token: 'placeholder-qa-only' } } };
+  await ok('P0: quản trị chính lưu cấu hình tích hợp thử', tx([kvput('hak.gsync.v2', sheetFixture)], install), 200);
+  assert.equal((await rows('kv', { key: 'hak.gsync.v2' }, install)).length, 1);
+  for (const session of [boot.session, entry, viewer, adminHak]) {
+    const result = await ok(
+      'P0: cấu hình tích hợp ngoài quyền được loại trước khi đếm',
+      http(
+        '/db/query',
+        {
+          table: 'kv',
+          where: { key: 'hak.gsync.v2' },
+          cols: ['val'],
+          count: true,
+        },
+        session
+      ),
+      200
+    );
+    assert.deepEqual(result.json.rows, []);
+    assert.equal(result.json.total, 0);
+  }
+  await ok('P0: dọn cấu hình tích hợp thử', tx([{ op: 'del', table: 'kv', key: 'hak.gsync.v2' }], install), 200);
   await ok('M2: người nhập liệu không reset được', http('/db/reset', {}, entry), 403);
   await ok('M2: quản trị phụ không reset được', http('/db/reset', {}, adminHak), 403);
   await ok('M2: quản trị chính reset thiếu mật khẩu xác nhận', http('/db/reset', {}, install), 400);
@@ -418,6 +455,28 @@ async function main() {
     });
   assert.equal(await rawGet('evil.example:31879'), 403, 'M5: Host lạ (DNS rebinding) bị từ chối');
   assert.equal(await rawGet(new URL(base).host), 401, 'M5: Host cục bộ hợp lệ đi tiếp tới kiểm tra phiên');
+  // Không gửi token hoặc phiên. Kiểm rằng kiểm tra Host áp dụng cả trước kiểm tra thông tin đăng nhập.
+  const hostStatus = (pathname, hostHeader) =>
+    new Promise((resolve, reject) => {
+      const target = new URL(pathname, base);
+      const request = require('node:http').request(
+        target,
+        { setHost: false, headers: hostHeader ? { Host: hostHeader } : {} },
+        (response) => {
+          let body = '';
+          response.on('data', (chunk) => (body += chunk));
+          response.on('end', () => resolve([response.statusCode, JSON.parse(body).error.code]));
+          response.on('error', reject);
+        }
+      );
+      request.on('error', reject);
+      request.end();
+    });
+  for (const pathname of ['/ocr', '/downloads', '/db/status']) {
+    for (const host of [null, 'invalid.example']) {
+      assert.deepEqual(await hostStatus(pathname, host), [403, 'host']);
+    }
+  }
   if (process.env.HAK_DATA_DIR) {
     const fs = require('node:fs');
     const log = fs.readFileSync(require('node:path').join(process.env.HAK_DATA_DIR, 'security.log'), 'utf8');

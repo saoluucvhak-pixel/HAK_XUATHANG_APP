@@ -4,7 +4,6 @@
 const { test } = require('node:test'),
   assert = require('node:assert/strict'),
   fs = require('node:fs'),
-  os = require('node:os'),
   path = require('node:path');
 
 global.window = global;
@@ -130,7 +129,7 @@ function blockWrites(fn) {
 }
 
 test('ZIP có tên mục nguy hiểm: ứng dụng chỉ đọc đúng mục dữ liệu theo tên, không ghi gì ra đĩa', async () => {
-  const before = fs.readdirSync(os.tmpdir()).length;
+  // Other test workers write to the shared temp directory. Only count writes attempted by this reader.
   for (const bad of HOSTILE) {
     const buf = await zipWith([bad], { app: 'x', v: 2, marker: 'ok' });
     const { r, e, hits } = await blockWrites(() => HAK.Backup.readJson(fileOf(buf)));
@@ -138,8 +137,6 @@ test('ZIP có tên mục nguy hiểm: ứng dụng chỉ đọc đúng mục d�
     assert.ok(!e, 'đọc được mục hợp lệ dù có mục lạ: ' + (e && e.message));
     assert.equal(r.marker, 'ok');
   }
-  assert.equal(fs.readdirSync(os.tmpdir()).length, before, 'không tạo tệp mới trong thư mục tạm');
-  assert.ok(!fs.existsSync(path.resolve(os.tmpdir(), '../evil.txt')) && !fs.existsSync(path.resolve(process.cwd(), '../evil.txt')));
 });
 
 test('ZIP: mục dữ liệu đặt dưới đường dẫn lạ không được nhận nhầm; "../" bị JSZip làm sạch trước khi ứng dụng thấy; thiếu mục dữ liệu → từ chối tiếng Việt', async () => {

@@ -313,6 +313,13 @@ function createServer(opt) {
             .replace(/^\.+/, '')
             .slice(0, 80);
         if (body.dir === undefined || body.dir === null || body.dir === '') {
+          if (body.useDefaultDir === true)
+            return reply(
+              res,
+              200,
+              backupToDir(db, { ...body, dir: path.join(dataDir, 'backups') }, clean, path.join(dataDir, '.backup-retention.key')),
+              cors
+            );
           // như trước: tệp trong <data-dir>/backups với tên đã lọc
           const name = clean(body.name || 'hak-' + new Date().toISOString().replace(/[:.]/g, '-'));
           return reply(res, 200, db.backup(path.join(dataDir, 'backups', name.endsWith('.db') ? name : name + '.db')), cors);

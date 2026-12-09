@@ -1,4 +1,4 @@
-/* E2E tự sao lưu SQLite (quy tắc 35) — CHỈ chạy qua máy chủ SQLite tham chiếu: node tools/e2e-sqlite.cjs tools/e2e-sqlite-backup.cjs
+/* E2E tự sao lưu SQLite (quy tắc 35). Chạy với SQLite tham chiếu hoặc HAKDocs cài từ EXE QA: node tools/e2e-sqlite.cjs tools/e2e-sqlite-backup.cjs
  * Khẳng định: (1) tới hạn → mở app sao lưu một lần (thư mục mặc định <dữ liệu>/backups), tệp HAK_SQLite_*.db đạt integrity_check; chưa tới hạn → KHÔNG chạy lại;
  * (2) nút "Sao lưu SQLite ngay" luôn chạy; (3) xoay vòng giữ đúng N bản, chỉ xóa HAK_SQLite_*.db; (4) thư mục không ghi được → lỗi tiếng Việt, ghi vào trạng thái "lần chạy gần nhất",
  * sao lưu cũ không mất; (5) sao lưu SQLite KHÔNG chứa cấu hình tự sao lưu của máy (khóa hak.sqlbk.v1). Dữ liệu giả lập. */
@@ -6,7 +6,7 @@ const { chromium } = require('playwright');
 const fs = require('node:fs'),
   path = require('node:path'),
   os = require('node:os');
-const APP = 'file://' + path.resolve(__dirname, '../app/index.html');
+const APP = process.env.HAK_APP_URL || 'file://' + path.resolve(__dirname, '../app/index.html');
 const DATA = process.env.HAK_E2E_DATA_DIR;
 const failures = [];
 const check = (c, m) => {
@@ -60,17 +60,17 @@ async function login(p) {
   const defaultDir = path.join(DATA, 'backups');
   const cfg0 = await p.evaluate(() => HAK.Backup.sqlCfg());
   check(cfg0.on && cfg0.freq === 'day' && cfg0.keep === 30, 'cấu hình mặc định: bật, mỗi ngày, giữ 30');
-  check(
-    (await p.evaluate(() => HAK.Backup.sqlDir())).replace(/[\\/]+/g, '/') === defaultDir.replace(/[\\/]+/g, '/'),
-    'thư mục mặc định = <thư mục dữ liệu>/backups'
-  );
+  // Status tối thiểu không cung cấp đường dẫn. Kiểm nhánh này cả với SQLite tham chiếu.
+  await p.evaluate(() => delete HAK.Storage.status.dataDir);
+  check((await p.evaluate(() => HAK.Backup.sqlDir())) === '', 'không cần đọc đường dẫn dữ liệu từ trạng thái SQLite');
 
   console.log('1) Tới hạn → tự sao lưu một lần; chưa tới hạn → không chạy lại');
   const r1 = await p.evaluate(async () => {
     const r = await HAK.Backup.sqlTick();
-    return r ? { ok: true, integrity: r.integrity, path: r.path } : { ok: false };
+    return r ? { ok: true, integrity: r.integrity, dir: r.dir } : { ok: false };
   });
   check(r1.ok && r1.integrity === 'ok', 'sqlTick lần đầu: đã sao lưu, integrity_check đạt');
+  check(String(r1.dir || '').replace(/[\\/]+/g, '/') === defaultDir.replace(/[\\/]+/g, '/'), 'HAKDocs chọn đúng thư mục backups mặc định');
   const f1 = listBk(defaultDir);
   check(
     f1.length === 1 && fs.statSync(path.join(defaultDir, f1[0])).size > 0,

@@ -22,7 +22,7 @@ Phần đã kiểm chứng (Linux, Node + Chromium thật, dữ liệu mẫu): l
 | Commit (cục bộ, chưa push) | 12 commit từ `8fb2ed1` đến commit cuối của nhánh (`git log origin/main..HEAD`); mã nguồn cuối `a71e916` |
 | Phiên bản | `app/js/version.js` = `installer/setup.nsi` = **2.22.0** (chưa phát hành; gộp vào main sẽ tự đăng Release) |
 | Gói dựng ở Linux | `dist/nghiem-thu-2.22.0/` (bị `.gitignore`): `HAK_Portable_v2.22.0.zip` SHA-256 `da7948bf…3812`, `HAK_QuanLyXuatHang_Setup_v2.22.0.exe` SHA-256 `2363b6cd…396f` (dựng lại sau các thay đổi phiên bản hồ sơ / giao diện); kê khai đầy đủ ở `MANIFEST.txt`, `SHA256SUMS.txt` |
-| **Giới hạn của gói** | `app/native/HAKDocs.exe` trong kho là bản dựng **cũ (44 KB, chưa có SQLite)**. Bộ cài chính thức dựng lại bằng `installer/native/build.ps1` trên Windows. Gói Linux **không dùng được để thử SQLite**; chỉ để đối chiếu nội dung app và SHA-256 |
+| **Giới hạn của gói** | Bộ cài Windows biên dịch HAKDocs.exe từ mã nguồn bằng `installer/native/build.ps1` trên Windows. Gói Linux **không dùng được để thử SQLite**; chỉ để đối chiếu nội dung app và SHA-256 |
 | Actions trên commit | **Chưa có** (chưa đẩy nhánh). Commit nền `d10bb9d` có CI xanh |
 
 ## 2. Kết quả từng ca
