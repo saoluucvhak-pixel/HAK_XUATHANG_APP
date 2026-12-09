@@ -23,7 +23,11 @@ Bổ sung quyền đăng ký và danh sách giấy phép, khóa đăng nhập th
 | Bộ cài | 2.28.0, 5.177.143 byte, SHA-256 `4007a0336c6d841e0392f4584bbec1d064262f9c40b6ab68c93edb999009b86b`. |
 | Build Windows QA | [48223246533](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/48223246533) đạt tự kiểm native, NSIS, cài sạch, nâng cấp và cài lùi. |
 | Đối chiếu độc lập | Đã tải lại [artifact 16246067236](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/48223246533/artifacts/16246067236), đối chiếu SHA-256 ZIP/EXE, BUILD_INFO, SHA256SUMS và pin. |
-| Ba cổng đối chiếu đúng EXE | Đang chạy dưới cấu hình pin mới. |
+| Linux | Verify (888/888 và smoke), quality (0 lỗi, 0 cảnh báo, 0 vòng phụ thuộc), đóng gói portable và quét Recovery đều đạt. E2E issuer, backup-ui-sqlite, sqlite-backup, roles, license-multi, bkls-readback và gsync-parity đạt. UI audit 168 lượt, 0 lỗi script, 0 vi phạm. |
+| verify-build-artifact | [48223605220](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/48223605220) đạt. |
+| upgrade-production | [48223612988](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/48223612988) đạt nâng cấp 2.27.1 đã kích hoạt trên đúng EXE. |
+| verify-pinned-exe | [48223609137](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/48223609137) đạt trên đúng EXE. [48223712952](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/48223712952) đạt ca nhập gói và khôi phục bằng quản trị phụ; bài đổi công ty phía sau bị timeout. [48225014063](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/48225014063) đạt toàn bộ trên đúng EXE, gồm cả hai ca trong các phiên trình duyệt riêng. |
+| Giấy phép với khóa QA | [48224777828](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/48224777828) đạt Windows native với khóa sinh riêng cho bài kiểm. Kiểm giới hạn đăng ký, lọc danh sách, gia hạn, hết hạn và sổ hỏng. |
 
 Các bằng chứng lịch sử ở dưới thuộc các ứng viên trước.
 
@@ -64,3 +68,47 @@ Quét QR bản giấy và backfill trên dữ liệu thực tế chưa có bằn
 - Windows runner đã đạt cài sạch, gỡ/cài lại, nâng cấp từ EXE phát hành 2.27.1, từ chối cài vào thư mục không hợp lệ và cài lùi giữ bản ghi thử, databaseId và tính toàn vẹn SQLite. [Run 48150778226 · job 147777015718](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/48150778226/job/147777015718)
 - Kiểm thử độc lập bằng cách đọc lại kết quả xuất từ mã ứng viên: 879 unit test, 27 ca nghiệm thu phát hành và ca đối chiếu màn hình/Excel/Word/PDF đã đạt cục bộ. Nghiệp vụ BKLS đối chiếu đủ số phiếu, tổng và từng xe. Rà trực quan 12 mẫu PDF A4 trên 24 trang. Hai mẫu biên bản giữ chữ ký trên trang nội dung và BKLS từng xe giữ mỗi xe một trang. Máy giải mã đúng 5 QR trong nhóm mẫu hiện hành. Ca quét giấy bằng điện thoại chưa chạy.
 - Kết luận CI của nhánh tích hợp và nhật ký từng job nằm ở [checks của PR #95](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/95/checks). Repository công khai. Workflow dựng ghi artifact và không đăng GitHub Release. Bộ cài chỉ dành cho phân phối nội bộ.
+
+## Dọn 9 nhánh remote cũ
+
+Đã đối chiếu với `main` tại `ca93a7f`. Tag được đề xuất trỏ tới `origin/handoff/v33-consolidated-20261202` chỉ bao phủ năm trong sáu nhánh bàn giao. `handoff/license-center-rc1` và hai nhánh `native-credential-*` còn commit ngoài cả tag đề xuất lẫn `main`. Các PR #91–#93 đang dùng ba nhánh native. Trước khi dọn toàn bộ, cần lưu các đầu nhánh còn riêng và xử lý ba PR đó. Chưa tạo tag hoặc xóa nhánh trong đợt này.
+
+Các lệnh dưới đây đối chiếu lại dữ liệu trước khi xóa. Bước xóa sẽ dừng nếu còn đầu nhánh chưa được lưu hoặc còn PR đang mở.
+
+```bash
+set -euo pipefail
+git fetch --prune origin '+refs/heads/*:refs/remotes/origin/*'
+archive=archive/handoff-v33-20261202
+git tag -a "$archive" origin/handoff/v33-consolidated-20261202 -m "HAK V3.3 handoff"
+git push origin "refs/tags/$archive"
+
+branches=(
+  hak/v2.28.0-native-credential-store
+  hak/v2.28.0-native-credential-validation
+  hak/v2.28.0-native-login-core
+  handoff/acceptance-execution-v1-20261201
+  handoff/data-ownership-v1-20261201
+  handoff/license-center-rc1
+  handoff/o04-recovery-20261202
+  handoff/v33-consolidated-20261202
+  handoff/xuathang-v33-acceptance-20261201
+)
+open_refs="$(gh pr list --state open --limit 100 --json headRefName,baseRefName --jq '.[]|.headRefName,.baseRefName')"
+leases=()
+refs=()
+for branch in "${branches[@]}"; do
+  tip="$(git rev-parse "refs/remotes/origin/$branch")"
+  if printf '%s\n' "$open_refs" | rg -Fxq "$branch"; then
+    printf 'Còn PR mở dùng %s\n' "$branch" >&2
+    exit 1
+  fi
+  if ! git merge-base --is-ancestor "$tip" origin/main &&
+     ! git merge-base --is-ancestor "$tip" "$archive"; then
+    printf 'Còn commit riêng trên %s\n' "$branch" >&2
+    exit 1
+  fi
+  leases+=("--force-with-lease=refs/heads/$branch:$tip")
+  refs+=(":refs/heads/$branch")
+done
+git push --atomic "${leases[@]}" origin "${refs[@]}"
+```
