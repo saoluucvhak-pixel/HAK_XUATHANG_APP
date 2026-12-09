@@ -78,6 +78,21 @@ test('đọc / ghi bắt buộc có phiên; phiên mang phạm vi công ty do m�
   assert.equal((await s.call('POST', '/db/query', { table: 'kv' }, { 'X-HAK-Session': hak })).status, 401);
   await s.close();
 });
+test('máy chủ tham chiếu lọc Host và cấu hình Google Sheet trước khi truy vấn', async () => {
+  const s = await boot();
+  const invalidHost = await s.call('OPTIONS', '/db/query', undefined, { Host: 'example.invalid' });
+  assert.equal(invalidHost.status, 403);
+  assert.equal(invalidHost.body.error.code, 'host');
+  const admin = { 'X-HAK-Session': await s.session(null, 'admin') };
+  const scoped = { 'X-HAK-Session': await s.session(['hak'], 'scoped') };
+  const put = { ops: [{ op: 'put', table: 'kv', row: { key: 'hak.gsync.v2', val: '{}', updated_at: 1 } }] };
+  assert.equal((await s.call('POST', '/db/tx', put, admin)).status, 200);
+  assert.equal((await s.call('POST', '/db/tx', put, scoped)).status, 403);
+  const query = { table: 'kv', cols: ['val'], where: { key: 'hak.gsync.v2' }, count: true };
+  assert.equal((await s.call('POST', '/db/query', query, admin)).body.total, 1);
+  assert.deepEqual((await s.call('POST', '/db/query', query, scoped)).body, { rows: [], total: 0 });
+  await s.close();
+});
 test('mã lỗi HTTP: conflict/fk/unique 409, bad-request 400, thân quá lớn 413; lỗi mang table / key / opIndex', async () => {
   const s = await boot();
   const sess = await s.session(null, 'admin');
