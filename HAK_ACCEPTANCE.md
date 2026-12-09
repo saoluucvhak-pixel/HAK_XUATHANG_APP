@@ -13,7 +13,20 @@ Chuẩn áp dụng là [HAK Master V4.0](HAK_MASTER_V4.0.md). Hệ thống dùng
 
 Mốc lịch sử 2.28.0 trước đợt V4.0 ở [Issue #94](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/issues/94#issuecomment-7509382616). Chỉ sử dụng các kết quả lịch sử cho phần mã không thay đổi. Quét QR bản giấy là kiểm thử bổ sung. Microsoft SmartScreen và chữ ký Authenticode không phải cổng bắt buộc V4.0.
 
-## Bộ cài đã đối chiếu
+## Ứng viên hardening 2.28.0
+
+| Bằng chứng | Kết quả |
+|---|---|
+| Commit dựng | `c19664d7d063ba596a84c31741b126304bd07eb9` |
+| Bộ cài | `HAK_QuanLyXuatHang_Setup_v2.28.0.exe`, 5.174.654 byte, SHA-256 `9fb0178d25296f2230e96d516a8737c9c637899707f7ff9386f4b608ecebc18b` |
+| Windows build QA | [48191707717](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/48191707717) đạt cổng tự kiểm native, NSIS /WX, cài sạch, nâng cấp 2.27.1, gỡ và cài lùi, giữ dữ liệu thử và databaseId. |
+| Đối chiếu độc lập | Tải lại [artifact 16230573759](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/48191707717/artifacts/16230573759) và xác minh SHA-256 ZIP/EXE khớp GitHub, BUILD_INFO, SHA256SUMS và pin. |
+| Linux | verify 885/885, quality 0 lỗi và 0 cảnh báo, quét gói portable đạt. E2E cấp phép, quyền, backup qua SQLite tham chiếu và đọc lại BKLS đạt. |
+| Kiểm lại đúng artifact | Đang chờ verify-build-artifact, verify-pinned-exe và upgrade-production. |
+
+Quét QR bản giấy và backfill trên dữ liệu thực tế chưa có bằng chứng. HAKR1 mặc định tắt.
+
+## Bằng chứng bộ cài trước đợt hardening
 
 - Phiên bản `2.28.0`. SHA dựng `f112152aadf183320d7612efc3c329f6de2748d3`. Các commit sau SHA dựng chỉ bổ sung công cụ kiểm thử và hồ sơ.
 - EXE `HAK_QuanLyXuatHang_Setup_v2.28.0.exe`, 5.170.570 byte. SHA-256 `cf64953b7ede6cd7c55347c31080ed23f85683f2686c340e9b9cffad16270683`. Đã tải lại ZIP, tính lại SHA-256 và đối chiếu `BUILD_INFO.json` và `SHA256SUMS.txt`. [Artifact 16209602986](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/48150778226/artifacts/16209602986)

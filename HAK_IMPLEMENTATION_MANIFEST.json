@@ -75,12 +75,12 @@
   },
   "license": {
     "protocol": "HAK4/HAKA4/.haksetup (haksetup-ed25519-v4) - app/js/auth-license.js; giữ nguyên",
-    "issuerPublicFingerprint": "app/js/recovery-key.js (khóa ghim Ed25519)",
-    "bindingPolicy": "machine 16 byte + request nonce; một giấy phép/MST, nhiều giấy phép/máy từ v2.27.0 (hak.license.v1.licenses)",
-    "clockPolicy": "MỚI (phiên này): clockMark lớn nhất trong hak.license.v1, lùi >5 phút = bất thường; trước đó KHÔNG có",
+    "issuerPublicFingerprint": "Khóa Ed25519 production ghim trong app/js/recovery-key.js và installer/native/NativeLicense.cs.",
+    "bindingPolicy": "Ràng buộc yêu cầu HAK4, định danh bản cài, MST và công ty đã xác thực. Sổ NativeLicenseRegistry tách riêng với dữ liệu nghiệp vụ.",
+    "clockPolicy": "Mốc đồng hồ được lưu bền. Khi bất thường, chặn ghi theo chính sách giấy phép và giữ quyền đọc phù hợp.",
     "capabilities": {
       "activation": "có (V4)",
-      "renewal": "có (nạp lại cùng MST) - chưa journal/diff pending theo V3.3",
+      "renewal": "Gia hạn theo MST và bản cài; native từ chối trạng thái xung đột hoặc giấy phép cũ hơn.",
       "recoveryCompany": "HAKR1 (đã duyệt 7/7): verifier trong app + issuer HTML + E2E khóa thử; cờ HAK_RECOVERY_V1 tắt mặc định",
       "recoveryInstall": "HAKR1 phạm vi install: như trên"
     },
@@ -93,10 +93,14 @@
       "NhaMay (tùy chọn)"
     ],
     "expiryPolicy": "D1 ĐÃ TRIỂN KHAI: hết hạn chặn ghi nghiệp vụ của công ty đó (app/js/license-gate.js), vẫn xem/xuất/sao lưu/gia hạn",
-    "goldenFixtures": []
+    "goldenFixtures": [
+      "tools/gen-license-vectors.cjs",
+      "tools/e2e-license-html.cjs",
+      "tools/e2e-native-license.cjs"
+    ]
   },
   "auth": {
-    "installAdmin": "Có (đợt 3): mật khẩu riêng hak.auth.v1.install, dùng cho company.add; chưa có recovery bằng CapPhep (BLOCKED B3)",
+    "installAdmin": "Quản trị chính của bản cài được định danh trong kho native. install-admin dùng kiểm tra SID và xác nhận mật khẩu khi thực hiện thao tác cài đặt hoặc phục hồi được bảo vệ.",
     "roles": [
       "admin",
       "entry",
@@ -104,11 +108,11 @@
       "single"
     ],
     "kdf": "PBKDF2-SHA256 210.000 vòng (scrypt không có trong WebCrypto trình duyệt: ngoại lệ ghi nhận); mật khẩu mới tối thiểu 8 ký tự",
-    "lockout": "Bền theo nhóm (tài khoản / install / chung) ở hak.auth.lockout.v1; 5 lần sai → 30s tăng dần tối đa 15 phút",
-    "stepUp": "mật khẩu cho users.manage, company.add (Quản trị bản cài nếu có), license.update, auth.mode",
+    "lockout": "Giới hạn đăng nhập có lưu bền trong kho trình duyệt và kho native; trạng thái native được DPAPI bảo vệ.",
+    "stepUp": "Xác nhận lại mật khẩu cho thao tác quản trị được quy định trong permissions.js và các route native.",
     "endpointPermissions": [
-      "app/js/permissions.js MATRIX; permission-gate.js; HAK.Auth.authorize ở catalog/gsync/backup",
-      "HAKDocs HTTP: CHƯA có kiểm tra vai trò (GAP)"
+      "app/js/permissions.js, permission-gate.js và HAK.Auth.authorize",
+      "HAKDocs kiểm phiên, vai trò, công ty đang làm việc, khóa quản trị, Host và secret Google Sheet."
     ]
   },
   "migration": {
@@ -145,9 +149,18 @@
       "Số liệu cân/BKLS/tờ khai: e2e export-parity, reports, customs",
       "Không đổi HAK4/HAKA4/.haksetup, khóa ghim, Product ID"
     ],
-    "reports": [],
-    "integrations": [],
-    "appSpecificTests": []
+    "reports": [
+      "Báo cáo xuất hàng, thực hiện hợp đồng, vận chuyển, tờ khai và BKLS. Đọc lại trên Excel/Word/PDF trong E2E."
+    ],
+    "integrations": [
+      "Google Sheet từng công ty. Quản trị bản cài native có quyền cấu hình và đồng bộ."
+    ],
+    "appSpecificTests": [
+      "tools/e2e-excel-template.cjs",
+      "tools/e2e-bkls-readback.cjs",
+      "tools/e2e-customs.cjs",
+      "tools/e2e-reports.cjs"
+    ]
   },
   "evidence": {
     "baseline": [
@@ -167,19 +180,26 @@
     "ciRuns": [
       "PR #75/#76/#77/#78/#79: test (Node 18/20/22), smoke, accept-windows success trên SHA trước khi gộp"
     ],
-    "artifacts": []
+    "artifacts": [
+      {
+        "run_id": 48191707717,
+        "commit": "c19664d7d063ba596a84c31741b126304bd07eb9",
+        "version": "2.28.0",
+        "sha256": "9fb0178d25296f2230e96d516a8737c9c637899707f7ff9386f4b608ecebc18b",
+        "artifactId": 16230573759,
+        "file": "HAK_QuanLyXuatHang_Setup_v2.28.0.exe"
+      }
+    ]
   },
   "progress": {
     "blockers": [
-      "Chờ bộ cài ghim và bằng chứng CI của commit hiện hành."
+      "Chờ các workflow đối chiếu đúng artifact đã ghim và nghiệm thu nâng cấp đã kích hoạt."
     ],
     "decisions": [
-      "Giữ nguyên HAK4/HAKA4; chỉ thêm metadata cục bộ của máy (không vào payload)",
-      "Khóa đăng nhập và mốc đồng hồ nằm ở khóa của máy, loại khỏi sao lưu và không bị khôi phục ghi đè",
-      "Không đổi hành vi hết hạn (cảnh báo) khi chưa có quyết định",
-      "B1 (chủ dự án): giữ một kho, lọc theo công ty - ngoại lệ so với V3.3",
-      "D1 (chủ dự án): chặn ghi khi hết hạn, vẫn xem/xuất/sao lưu",
-      "B4 (chủ dự án): làm Install Admin + 3 vai trò; triển khai ở lớp ứng dụng"
+      "Giữ giao thức HAK4/HAKA4/.haksetup, khóa production, Product ID và App ID.",
+      "Ngoại lệ B1 giữ chung một kho và ràng buộc công ty tại lớp native.",
+      "D1 hết hạn chặn ghi nghiệp vụ cho công ty nhưng giữ quyền xem, xuất và sao lưu.",
+      "HAK_RECOVERY_V1 tắt mặc định trong gói Windows và portable."
     ],
     "nextAction": "Đối chiếu pin, các job CI và kết quả nâng cấp tại HAK_ACCEPTANCE.md.",
     "jsModulePlan": {
