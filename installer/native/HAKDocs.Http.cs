@@ -197,12 +197,16 @@ partial class HAKDocs {
    if(path.StartsWith("/db/")){await HandleDb(stream,method,path,headers,origin=="null");return;}
    if(method!="POST"||(path!="/ocr"&&path!="/downloads"&&path!="/save-download"&&path!="/download-files"&&path!="/verify-download"&&path!="/install-login/consumed")||!headers.ContainsKey("X-HAK-Client")||headers["X-HAK-Client"]!="documents-v1"){DrainBody(stream,headers);await Reply(stream,403,new{error="Invalid local OCR request."},origin=="null");return;}
    if(!headers.ContainsKey("X-HAK-Token")||!TokenOk(headers["X-HAK-Token"])){DrainBody(stream,headers);await Reply(stream,403,new{error="Thiếu hoặc sai mã bảo vệ của app. Hãy mở app bằng lối tắt HAK (không mở trực tiếp file index.html)."},origin=="null");return;}
+   DbSession supportSession=null;
    if(path!="/install-login/consumed"&&NativeAccounts.Value.Enrolled()){
-    string session;int sessionCode;object sessionError;
-    if(!headers.TryGetValue("X-HAK-Session",out session)||
-       NativeAccounts.Value.DataSession(session,path,null,out sessionCode,out sessionError)==null){
+    string session;int sessionCode=401;object sessionError=null;
+    if(headers.TryGetValue("X-HAK-Session",out session))
+     supportSession=NativeAccounts.Value.DataSession(session,path,null,out sessionCode,out sessionError);
+    if(supportSession==null){
      DrainBody(stream,headers);
-     await Reply(stream,401,DbErr("no-session","Cần đăng nhập để dùng công cụ HAK.",null),origin=="null");return;
+     if(sessionError==null){sessionCode=401;sessionError=DbErr("no-session","Cần đăng nhập để dùng công cụ HAK.",null);}
+     SecLog("support-deny",path,sessionCode,"session");
+     await Reply(stream,sessionCode,sessionError,origin=="null");return;
     }
    }
    int length;if(!headers.ContainsKey("Content-Length")||!Int32.TryParse(headers["Content-Length"],out length)||length<1||length>36*1024*1024){int declared;if(headers.ContainsKey("Content-Length")&&Int32.TryParse(headers["Content-Length"],out declared)&&declared>0){var sink=new byte[65536];long left=Math.Min((long)declared,256L*1024*1024);try{while(left>0){int got=await stream.ReadAsync(sink,0,(int)Math.Min((long)sink.Length,left));if(got<=0)break;left-=got;}}catch{}}await Reply(stream,413,new{error="Request is too large (limit 36 MB)."},origin=="null");return;}
@@ -213,10 +217,12 @@ partial class HAKDocs {
    try {var body=new byte[length];int count=0;while(count<length){int n=await stream.ReadAsync(body,count,length-count);if(n==0)throw new Exception("Incomplete request.");count+=n;}
     var data=Json.Deserialize<Dictionary<string,object>>(Encoding.UTF8.GetString(body));
     if(path=="/install-login/consumed"){response=new{ok=InstallLogin.Consume(Root,Convert.ToString(Get(data,"id","")))};}
-    else if(path=="/verify-download"){response=VerifyDownload(data);}
-    else if(path=="/download-files"){response=DownloadAction(data);}
-    else if(path=="/save-download"){response=SaveDownload(data);}
-    else if(path=="/downloads"){var action=(string)Get(data,"action","");if(action!="open"&&action!="create")throw new Exception("Unknown folder action.");var name=(string)Get(data,"name","");if(action=="create"&&String.IsNullOrWhiteSpace(name))throw new Exception("Nhập tên thư mục.");var folder=DownloadFolder(name);if(action=="create")Directory.CreateDirectory(folder);if(!Directory.Exists(folder))throw new Exception("Thư mục chưa tồn tại.");Process.Start(new ProcessStartInfo(folder){UseShellExecute=true});response=new{ok=true,path=folder};}
+    else if(path=="/verify-download"){response=VerifyDownload(data,supportSession);}
+    else if(path=="/download-files"){response=DownloadAction(data,supportSession);}
+    else if(path=="/save-download"){response=SaveDownload(data,supportSession);}
+    else if(path=="/downloads"){var action=(string)Get(data,"action","");if(action=="create"&&supportSession!=null&&!NativeCan(new NativePrincipal(new NativeAccount{Role=supportSession.Role}),"biz.write")){
+     SecLog("support-deny",path,403,"scope");responseCode=403;response=DbErr("scope","Tài khoản chỉ xem không được tạo thư mục.",null);
+    }else{if(action!="open"&&action!="create")throw new Exception("Unknown folder action.");var name=(string)Get(data,"name","");if(action=="create"&&String.IsNullOrWhiteSpace(name))throw new Exception("Nhập tên thư mục.");var folder=DownloadFolder(name);if(action=="create")Directory.CreateDirectory(folder);if(!Directory.Exists(folder))throw new Exception("Thư mục chưa tồn tại.");Process.Start(new ProcessStartInfo(folder){UseShellExecute=true});response=new{ok=true,path=folder};}}
     else {var bytes=Convert.FromBase64String((string)Get(data,"base64",""));
     var job=Read(bytes,Convert.ToInt32(Get(data,"from",1)),Convert.ToInt32(Get(data,"to",0)),(string)Get(data,"language",""),(string)Get(data,"kind","document"));
     response=await job;}

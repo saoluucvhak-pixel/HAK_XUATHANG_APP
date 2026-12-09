@@ -41,7 +41,15 @@ test('phát hiện khóa riêng, tệp khóa, công cụ đặt lại, khóa th�
     assert.match(p, new RegExp(w), w);
 });
 test('cờ khôi phục HAKR1 bật mặc định trong mã phát hành bị chặn', () => {
-  assert.match(scan(mk({ 'js/install-mode.js': 'window.HAK_RECOVERY_V1 = true;\n' })).join(), /cờ khôi phục HAKR1/);
+  const problems = scan(
+    mk({
+      'js/install-mode.js': 'window.HAK_RECOVERY_V1 = true;\n',
+      'js/inline.js': 'init(); globalThis.HAK_RECOVERY_V1 /* cờ */ = (true);',
+      'index.html': '<script>window["HAK_RECOVERY_V1"] = true;</script>',
+    })
+  );
+  assert.strictEqual(problems.length, 3);
+  for (const problem of problems) assert.match(problem, /cờ khôi phục HAKR1/);
 });
 test('gói thật dist/app (sau npm run release) sạch', () => {
   const root = path.join(__dirname, '../dist/app');

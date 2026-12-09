@@ -215,7 +215,7 @@
     <!-- ---------- BÁO CÁO TỔNG HỢP ---------- -->
     <section class="page" id="page-contractoverview" hidden>
       <div class="card mb-3"><div class="card-body">
-        <div class="sec-title d-flex flex-wrap align-items-center gap-2 mb-2"><span>🧭 BÁO CÁO THỰC HIỆN HỢP ĐỒNG — theo trình tự quy trình</span><span class="ms-auto d-flex gap-2"><button class="btn btn-sm btn-outline-secondary" id="coReload" type="button">↻ Làm mới</button><button class="btn btn-sm btn-success" id="coXls" type="button" disabled>📊 Xuất Excel</button><button class="btn btn-sm btn-outline-primary" id="coGs" type="button" title="Ghi hợp đồng, tờ khai, phụ lục lên Google Sheet (NL_HOPDONG, NL_CHUNGTHU, NL_TOKHAI, NL_PHULUC)">☁ Đồng bộ Google Sheet</button><button class="btn btn-sm btn-outline-primary" id="coPdf" type="button" disabled>🖨 Tải PDF</button></span></div>
+        <div class="sec-title d-flex flex-wrap align-items-center gap-2 mb-2"><span>🧭 BÁO CÁO THỰC HIỆN HỢP ĐỒNG — theo trình tự quy trình</span><span class="ms-auto d-flex gap-2"><button class="btn btn-sm btn-outline-secondary" id="coReload" type="button">↻ Làm mới</button><button class="btn btn-sm btn-success" id="coXls" type="button" disabled>📊 Xuất Excel</button><button class="btn btn-sm btn-outline-primary d-none" id="coGs" type="button" title="Ghi hợp đồng, tờ khai, phụ lục lên Google Sheet (NL_HOPDONG, NL_CHUNGTHU, NL_TOKHAI, NL_PHULUC)">☁ Đồng bộ Google Sheet</button><button class="btn btn-sm btn-outline-primary" id="coPdf" type="button" disabled>🖨 Tải PDF</button></span></div>
         <div id="coSmart" class="mb-2"></div>
         <div class="form-text mt-0 mb-2">Một bảng cho tất cả hợp đồng, các nhóm cột xếp đúng quy trình: <b>① Hợp đồng + phụ lục → ② Chứng thư → ③ Tờ khai → ④ Khai bổ sung → ⑤ Nộp thuế (còn nợ) → ⑥ Xuất hàng → ⑦ Đối chiếu</b>. Dòng đậm là hợp đồng, dòng nhỏ là từng chi tiết (tàu · chứng thư · tờ khai). Bấm vào dòng hợp đồng để mở <b>Hồ sơ hợp đồng</b> (chứng thư, tờ khai, đối chiếu). Muốn tra từng phiếu cân / từng xe: <a href="#/contractstatus">📑 Chi tiết xuất hàng theo hợp đồng</a>. Thuế: <b>còn nợ</b> và <b>nộp thừa</b> cộng riêng từng tờ khai (không bù trừ). Kéo ngang để xem hết các cột.</div>
         <div class="alert alert-warning py-2 small d-none" id="coWeighWarn" role="status"></div>
@@ -304,7 +304,7 @@
           <div class="sec-title d-flex flex-wrap align-items-center gap-2 mb-2">
             <span>📑 Xuất hàng theo hợp đồng (mẫu XUATHANG — 2 sheet NL_DH_XB · NL_PC_XH)</span>
             <button class="btn btn-sm btn-success ms-auto" id="repXlsXH" type="button">📊 Xuất Excel Xuất hàng</button>
-            <button class="btn btn-sm btn-outline-primary" id="repGsXH" type="button" title="Đẩy các lô đang hiển thị lên Google Sheet (thay thế theo từng lô; sẽ cảnh báo nếu bộ lọc đang che bớt phiếu của lô)">☁ Đồng bộ Google Sheet</button>
+            <button class="btn btn-sm btn-outline-primary d-none" id="repGsXH" type="button" title="Đẩy các lô đang hiển thị lên Google Sheet (thay thế theo từng lô; sẽ cảnh báo nếu bộ lọc đang che bớt phiếu của lô)">☁ Đồng bộ Google Sheet</button>
           </div>
           <div class="form-text mt-0 mb-2">Xuất khẩu / Ủy thác / Xuất bán / Trao đổi, gộp theo hợp đồng trong 📇 Danh mục. Sheet phiếu cân: Ngày xuất = ngày cân, Số BKLS = số đã cấp khi tạo BKLS (hồ sơ chưa tạo BKLS để trống), Khối lượng (M3) = tấn ÷ 0,7. Cột nền xám là cột bổ sung ngoài mẫu gốc.</div>
           <div class="small muted mb-2" id="repGsStatus"></div>

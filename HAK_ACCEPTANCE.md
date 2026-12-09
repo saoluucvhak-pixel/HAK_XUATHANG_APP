@@ -13,7 +13,11 @@ Chuẩn áp dụng là [HAK Master V4.0](HAK_MASTER_V4.0.md). Hệ thống dùng
 
 Mốc lịch sử 2.28.0 trước đợt V4.0 ở [Issue #94](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/issues/94#issuecomment-7509382616). Chỉ sử dụng các kết quả lịch sử cho phần mã không thay đổi. Quét QR bản giấy là kiểm thử bổ sung. Microsoft SmartScreen và chữ ký Authenticode không phải cổng bắt buộc V4.0.
 
-## Ứng viên hardening sau sửa tự sao lưu SQLite
+## Ứng viên siết quyền native và Google Sheet
+
+Bổ sung quyền đăng ký và danh sách giấy phép, khóa đăng nhập theo tài khoản, kiểm quyền OCR và tạo thư mục, lịch sử tải theo tài khoản và công ty. Khôi phục và gói cấu hình báo khi bỏ qua Google Sheet do thiếu quyền. Quét giấy và backfill trên dữ liệu thực tế vẫn chưa có bằng chứng. Các bằng chứng dưới đây thuộc ứng viên trước.
+
+## Bằng chứng lịch sử sau sửa tự sao lưu SQLite
 
 | Bằng chứng | Kết quả |
 |---|---|

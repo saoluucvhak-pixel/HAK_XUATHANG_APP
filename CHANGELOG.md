@@ -2,6 +2,11 @@
 
 ## Chưa phát hành
 
+- Giới hạn đăng ký và xem giấy phép theo phạm vi công ty của phiên native. Khóa đăng nhập theo tài khoản và báo rõ trạng thái tạm khóa khi xác nhận mật khẩu.
+- Áp dụng quyền ghi cho OCR và tạo thư mục. Tách lịch sử tải theo tài khoản và công ty. Từ chối UNC và điểm chuyển hướng khi mở hoặc kiểm tra tệp đã lưu.
+- Bỏ qua có thông báo cấu hình Google Sheet trong khôi phục và gói cài đặt khi thiếu quyền quản trị bản cài. Đồng bộ kiểm tra Host và khóa KV của máy chủ Node tham chiếu.
+- Mở rộng quét cờ Recovery và kiểm trường sản phẩm trong yêu cầu cấp phép.
+
 - HAKDocs chọn thư mục sao lưu SQLite mặc định, kể cả khi phản hồi trạng thái trước đăng nhập không có đường dẫn dữ liệu.
 
 - Bảo vệ khóa quản trị, Google Sheet và các tác vụ OCR/lưu tệp ở lớp native. Trạng thái SQLite trước đăng nhập chỉ có thông tin tối thiểu.

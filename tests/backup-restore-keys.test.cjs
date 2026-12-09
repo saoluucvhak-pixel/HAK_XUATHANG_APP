@@ -22,7 +22,7 @@ test('Mẫu nhập Excel và tùy chọn báo cáo đi vòng sao lưu → máy t
   global.document = { querySelector: () => null, querySelectorAll: () => [], getElementById: () => null, addEventListener() {} };
   HAK.Archive = { importItems: async () => ({ added: 0, updated: 0, skipped: 0 }), collectItems: async () => [] };
   HAK.DB = { put: async () => {}, getAll: async () => [] };
-  HAK.UI = { toast() {} };
+  HAK.UI = { toast() {}, esc: String };
   HAK.Store = mk();
   require(require('node:path').join(__dirname, '..', 'app/js/backup-pack.js'));
   require(require('node:path').join(__dirname, '..', 'app/js/backup.js'));
@@ -71,4 +71,37 @@ test('Mẫu nhập Excel và tùy chọn báo cáo đi vòng sao lưu → máy t
   console.log('đã khôi phục keys =', out.keys, '; máy mới có:', HAK.Store.keys().join(','));
   assert.deepEqual(HAK.Store.get('hak.report.manual', null), { r1: false, r2: false });
   assert.deepEqual(HAK.Store.get(key, null), templates);
+
+  const syncKey = 'hak.gsync.v2';
+  const sheet = { cos: { c1: { url: 'https://script.google.com/', token: 'qa-fixture' } } };
+  HAK.GSync = { canConfigure: () => true };
+  HAK.Store.set(syncKey, sheet);
+  const incomingPack = HAK.Backup.packBuild();
+  const full = await HAK.Backup.buildFull();
+  const data = Buffer.from(full.parts.join(''));
+  const fullFile = { ...file, size: data.length, text: async () => data.toString(), slice: (a, b) => new Blob([data.subarray(a, b)]) };
+  const parsed = await HAK.Backup.inspect(fullFile);
+  assert.deepEqual(parsed.j.keys[syncKey], sheet);
+  HAK.GSync.canConfigure = () => false;
+  const originalStore = HAK.Store;
+  HAK.Store = {
+    ...originalStore,
+    get(k, d) {
+      assert.notEqual(k, syncKey, 'Không đọc cấu hình ngoài quyền');
+      return originalStore.get(k, d);
+    },
+    set(k, v) {
+      assert.notEqual(k, syncKey, 'Không gọi ghi cấu hình ngoài quyền');
+      return originalStore.set(k, v);
+    },
+  };
+  const pack = HAK.Backup.packBuild();
+  assert.equal(pack.gsync, undefined);
+  assert.equal(pack.gsyncOmitted, true);
+  assert.match(HAK.Backup.packSummaryHtml(incomingPack), /Chỉ quản trị bản cài/);
+  const packResult = await HAK.Backup.packApply(incomingPack);
+  assert.equal(packResult.gsSkipped, true);
+  const restoreResult = await HAK.Backup.restoreFile(fullFile, { parsed, mode: 'merge' });
+  assert.equal(restoreResult.gsyncSkipped, 1);
+  assert.deepEqual(originalStore.get(syncKey), sheet);
 });

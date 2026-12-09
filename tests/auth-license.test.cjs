@@ -34,6 +34,17 @@ test('mã HAKA4 + file .haksetup hợp lệ: giải mã được thông tin côn
   assert.strictEqual(await L.verify({ ...f.pending, code: g.code, setup: JSON.stringify(g.setup) }), '');
 });
 
+test('LC-03: yêu cầu và giấy phép của sản phẩm khác bị từ chối', async () => {
+  const f = await fresh();
+  const request = { ...L.parseRequest(f.wire), product: 'com.hakgroup.sanpham-thu' };
+  const wire = 'HAK4.' + Buffer.from(JSON.stringify(request)).toString('base64url');
+  const wrong = grant(f, { wire });
+  const good = grant(f);
+  assert.match(await L.verify({ ...f.pending, ...wrong, wire }), /không thuộc máy này/);
+  assert.match(await L.verify({ ...f.pending, ...wrong }), /không khớp yêu cầu/);
+  assert.match(await L.verify({ ...f.pending, code: good.code, setup: wrong.setup }), /thuộc yêu cầu khác/);
+});
+
 test('khóa riêng khác (máy khác / yêu cầu cũ) không giải mã được thông tin công ty', async () => {
   const f = await fresh();
   const g = grant(f);

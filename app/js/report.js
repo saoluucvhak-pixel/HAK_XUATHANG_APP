@@ -1933,7 +1933,7 @@
     });
     $('#repGsXH').addEventListener('click', (e) => {
       const { toast, Loading } = HAK.UI;
-      if (!HAK.GSync) return;
+      if (!HAK.GSync?.canConfigure()) return;
       const curOpts = opts();
       // Chỉ lô CÓ hồ sơ cân: lô chỉ có trong Danh mục không gửi → phiếu cũ nhập tay trên Sheet không bị xóa.
       // v2.6.7 (Thủy chốt 28/09/2026): Trao đổi hàng hóa KHÔNG đồng bộ lên Google Sheet (vẫn có trong báo cáo + Excel Xuất hàng).

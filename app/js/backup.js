@@ -137,10 +137,11 @@
   boot.restored = 0;
 
   /* ---------------- Sao lưu / khôi phục toàn bộ ---------------- */
+  const restrictedSyncKey = (key) => key.startsWith('hak.gsync.') && !HAK.GSync?.canConfigure();
   async function collect() {
     const keys = {};
     HAK.Store.keys().forEach((k) => {
-      if (k !== LAST_KEY && k !== AUTO_KEY && k !== SQL_KEY && k !== PRE_KEY && k !== LICENSE_KEY && k !== LOCKOUT_KEY)
+      if (!restrictedSyncKey(k) && ![LAST_KEY, AUTO_KEY, SQL_KEY, PRE_KEY, LICENSE_KEY, LOCKOUT_KEY].includes(k))
         keys[k] = HAK.Store.get(k, null);
     }); // v2.7.5: cài đặt tự sao lưu gắn với thư mục của máy này → không mang đi
     const items = HAK.Archive ? await HAK.Archive.collectItems() : [];
@@ -404,7 +405,8 @@
   /* v2.17.0 (theo hak-migration-manager: sao lưu TRƯỚC khi ghi đè): trước khi khôi phục, chụp cài đặt + danh mục + tài khoản đang có vào 'hak.prerestore.v1' để HOÀN TÁC.
    * Chỉ phần cài đặt / danh mục (localStorage); hồ sơ Lưu trữ nhập vào là thêm / cập nhật theo phiên bản nên không bị xóa. Bản chụp không nằm trong sao lưu toàn bộ. */
   const PRE_KEY = 'hak.prerestore.v1';
-  const canUndoKey = (k) => k.startsWith('hak.') && ![LAST_KEY, AUTO_KEY, SQL_KEY, PRE_KEY, LICENSE_KEY, LOCKOUT_KEY].includes(k);
+  const canUndoKey = (k) =>
+    !restrictedSyncKey(k) && k.startsWith('hak.') && ![LAST_KEY, AUTO_KEY, SQL_KEY, PRE_KEY, LICENSE_KEY, LOCKOUT_KEY].includes(k);
 
   // SQLite là nguồn chính: chỉ cập nhật cache sau khi máy chủ xác nhận ghi.
   // Store.set() thông thường là API đồng bộ, không thể xác nhận một thao tác khôi phục.
@@ -851,6 +853,7 @@
       batches: 0,
       issued: 0,
       keepAuth,
+      gsyncSkipped: 0,
       snapshot,
       mode,
       keptNewer: 0,
@@ -884,6 +887,10 @@
           out.filtersSkipped = 0;
           for (const k0 of Object.keys(j.keys)) {
             let k = k0;
+            if (restrictedSyncKey(k)) {
+              out.gsyncSkipped++;
+              continue;
+            }
             if (k === PRE_KEY || k === LOCKOUT_KEY || k === LICENSE_KEY) continue; // trạng thái của máy: gói nhận vào không được đặt lại khóa đăng nhập / giấy phép
             if (keepAuth && AUTH_KEYS.indexOf(k) >= 0) continue; // giữ tài khoản / mật khẩu / khóa khôi phục / loại máy hiện tại
             if (FILTER_KEY.test(k)) {
@@ -1940,12 +1947,13 @@
             ', cập nhật ' +
             r.updated +
             (r.skipped ? ', bỏ qua ' + r.skipped : '') +
+            (r.gsyncSkipped ? ' · đã bỏ qua ' + r.gsyncSkipped + ' mục Google Sheet vì cần quyền quản trị bản cài' : '') +
             (r.keptNewer ? ' · giữ ' + r.keptNewer + ' hợp đồng trên máy vì mới hơn bản sao' : '') +
             (r.conflicts ? ' · ⚠ ' + r.conflicts + ' hợp đồng cùng phiên bản nhưng khác nội dung (đã giữ bản trên máy)' : '') +
             (r.dupPayments ? ' · bỏ ' + r.dupPayments + ' khoản nộp thuế trùng giấy đã có' : '') +
             (r.maybePayments ? ' · ⚠ ' + r.maybePayments + ' khoản nộp nghi trùng cần đối soát' : '') +
             '.',
-          r.conflicts ? 'warning' : 'success'
+          r.conflicts || r.gsyncSkipped ? 'warning' : 'success'
         );
         HAK.reloadAfterWrites ? HAK.reloadAfterWrites(1500) : root.setTimeout(() => root.location.reload(), 1500);
       } catch (err) {

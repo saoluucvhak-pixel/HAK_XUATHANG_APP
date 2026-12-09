@@ -69,7 +69,7 @@ static class DenialAudit{
  }
  internal static string LastErr=""; // chẩn đoán selftest, không chứa dữ liệu người dùng
 }
-class DbSession{public List<string> Scope;public string User;public DateTime Exp;public bool Bootstrap;public string Role;public bool Full;public List<string> Companies;}
+class DbSession{public List<string> Scope;public string User;public DateTime Exp;public bool Bootstrap;public string Role;public bool Full;public List<string> Companies;public string ActiveCompany;public string AccountId;}
  static readonly Dictionary<string,DbSession> DbSessions=new Dictionary<string,DbSession>();
  // Pre-login (bootstrap) sessions may use only the few kv keys the sign-in gate needs. Credentials are never writable here.
  static readonly string[] BootstrapPrefixes=new[]{"hak.auth.","hak.license","hak.config.v1","hak.scope.","hak.design.","hak.theme","hak.workingYear","hak.install","hak.expiry."};
@@ -436,6 +436,12 @@ class DbSession{public List<string> Scope;public string User;public DateTime Exp
   public int Failures {get;set;}
   public long BlockedUntil {get;set;}
   public long LastSeen {get;set;}
+  public Dictionary<string,NativeLockoutBucket> Accounts {get;set;}
+ }
+ public sealed class NativeLockoutBucket {
+  public int Failures {get;set;}
+  public long BlockedUntil {get;set;}
+  public long LastAttempt {get;set;}
  }
  internal sealed class PersistentLoginThrottle {
   readonly string file;
@@ -452,11 +458,17 @@ class DbSession{public List<string> Scope;public string User;public DateTime Exp
    var raw=System.Security.Cryptography.ProtectedData.Unprotect(File.ReadAllBytes(file),entropy,System.Security.Cryptography.DataProtectionScope.CurrentUser);
    try{
     var s=new JavaScriptSerializer().Deserialize<NativeLockoutState>(Encoding.UTF8.GetString(raw));
-    if(s==null||s.Version!=1||s.Failures<0||s.Failures>5||s.LastSeen<1||s.LastSeen>DateTime.MaxValue.Ticks||
-       (s.Failures==5?(s.BlockedUntil<=0||s.BlockedUntil>DateTime.MaxValue.Ticks):s.BlockedUntil!=0))
+    if(s==null||s.LastSeen<1||s.LastSeen>DateTime.MaxValue.Ticks||
+       (s.Version!=1&&s.Version!=2)||!ValidBucket(s.Failures,s.BlockedUntil)||
+       (s.Version==1?s.Accounts!=null:
+        s.Accounts==null||s.Accounts.Count>100||s.Accounts.Any(x=>x.Key.Length!=64||x.Value==null||
+         x.Value.LastAttempt<1||x.Value.LastAttempt>s.LastSeen||!ValidBucket(x.Value.Failures,x.Value.BlockedUntil))))
      throw new InvalidDataException("Invalid native lockout.");
     return s;
    }finally{Array.Clear(raw,0,raw.Length);}
+  }
+  static bool ValidBucket(int count,long until){
+   return count>=0&&count<=5&&(count==5?until>0&&until<=DateTime.MaxValue.Ticks:until==0);
   }
   void Write(NativeLockoutState s,bool create){
    var raw=Encoding.UTF8.GetBytes(new JavaScriptSerializer().Serialize(s));
@@ -481,20 +493,34 @@ class DbSession{public List<string> Scope;public string User;public DateTime Exp
     }
    }
   }
-  internal void Enroll(){Locked(()=>{Write(new NativeLockoutState{Version=1,LastSeen=utc()},true);return true;});}
-  internal bool Attempt(Func<bool> verify,out bool blocked){
+  internal void Enroll(){Locked(()=>{Write(new NativeLockoutState{Version=2,LastSeen=utc(),Accounts=new Dictionary<string,NativeLockoutBucket>()},true);return true;});}
+  internal bool Attempt(string username,Func<bool> verify,out bool blocked){
+   string key=Sha256Hex(Encoding.UTF8.GetBytes(username??""));
    bool denied=false;
    bool ok=Locked(()=>{
     var s=Read();long now=utc();
     if(now<s.LastSeen)throw new InvalidDataException("Native lockout clock rollback.");
     s.LastSeen=now;
+    if(s.Version==1){s.Version=2;s.Accounts=new Dictionary<string,NativeLockoutBucket>();}
+    // Legacy state has no account identity. Honor an existing cooldown and transfer any remaining attempts once.
     if(s.BlockedUntil>now){denied=true;Write(s,false);return false;}
-    if(s.BlockedUntil!=0){s.BlockedUntil=0;s.Failures=0;}
+    int legacy=s.BlockedUntil==0?s.Failures:0;
+    s.BlockedUntil=0;s.Failures=0;
+    foreach(var expired in s.Accounts.Where(x=>x.Value.BlockedUntil!=0?x.Value.BlockedUntil<=now:
+      now-x.Value.LastAttempt>=TimeSpan.FromHours(1).Ticks).Select(x=>x.Key).ToList())
+     s.Accounts.Remove(expired);
+    NativeLockoutBucket bucket;
+    if(!s.Accounts.TryGetValue(key,out bucket)){
+     if(s.Accounts.Count>=100){denied=true;Write(s,false);return false;}
+     bucket=new NativeLockoutBucket{Failures=legacy};s.Accounts.Add(key,bucket);
+    }
+    if(bucket.BlockedUntil>now){denied=true;Write(s,false);return false;}
     // Reserve a failure before verification: interruption cannot reset attempts.
-    if(++s.Failures>=5){s.Failures=5;s.BlockedUntil=checked(now+TimeSpan.FromSeconds(30).Ticks);}
+    bucket.LastAttempt=now;
+    if(++bucket.Failures>=5){bucket.Failures=5;bucket.BlockedUntil=checked(now+TimeSpan.FromSeconds(30).Ticks);}
     Write(s,false);
     if(!verify())return false;
-    s.Failures=0;s.BlockedUntil=0;Write(s,false);return true;
+    s.Accounts.Remove(key);Write(s,false);return true;
    });
    blocked=denied;return ok;
   }
@@ -503,15 +529,19 @@ class DbSession{public List<string> Scope;public string User;public DateTime Exp
    Directory.CreateDirectory(dir);
    try{
     string file=Path.Combine(dir,"lockout.bin");long now=DateTime.UtcNow.Ticks;bool blocked;
-    var t=new PersistentLoginThrottle(file,()=>now);t.Enroll();
-    for(int i=0;i<5;i++)if(t.Attempt(()=>false,out blocked)||blocked)return false;
+    var t=new PersistentLoginThrottle(file,()=>now);
+    t.Write(new NativeLockoutState{Version=1,LastSeen=now,Failures=2},true);
+    for(int i=0;i<3;i++)if(t.Attempt("entry",()=>false,out blocked)||blocked)return false;
     t=new PersistentLoginThrottle(file,()=>now);
-    if(t.Attempt(()=>true,out blocked)||!blocked)return false;
+    if(t.Attempt("entry",()=>true,out blocked)||!blocked)return false;
+    if(!t.Attempt("owner",()=>true,out blocked)||blocked)return false;
     now+=TimeSpan.FromSeconds(30).Ticks;
-    if(!t.Attempt(()=>true,out blocked)||blocked)return false;
-    now--;try{t.Attempt(()=>true,out blocked);return false;}catch(InvalidDataException){}
-    now++;File.Delete(file);
-    try{t.Attempt(()=>true,out blocked);return false;}catch(InvalidDataException){}
+    if(!t.Attempt("entry",()=>true,out blocked)||blocked)return false;
+    now--;try{t.Attempt("entry",()=>true,out blocked);return false;}catch(InvalidDataException){}
+    now++;File.WriteAllText(file,"invalid");
+    try{t.Attempt("entry",()=>true,out blocked);return false;}catch(CryptographicException){}
+    File.Delete(file);
+    try{t.Attempt("entry",()=>true,out blocked);return false;}catch(InvalidDataException){}
     return true;
    }finally{Directory.Delete(dir,true);}
   }
@@ -522,10 +552,10 @@ class DbSession{public List<string> Scope;public string User;public DateTime Exp
   internal NativeLoginCore(string credentialFile){file=credentialFile;throttle=new PersistentLoginThrottle(credentialFile+".lockout");}
   internal NativePrincipal Login(string username,string secret,out bool blocked){
    NativePrincipal principal=null;
-   bool ok=throttle.Attempt(()=>{
-    string revision;var snapshot=ReadCredentialStore(file,out revision);
-    var name=(username??"").Trim().ToLowerInvariant();
-    var account=snapshot.Users.FirstOrDefault(u=>u.Username==name);
+   string revision;var snapshot=ReadCredentialStore(file,out revision);
+   var name=(username??"").Trim().ToLowerInvariant();
+   var account=snapshot.Users.FirstOrDefault(u=>u.Username==name);
+   bool ok=throttle.Attempt(account==null?"":name,()=>{
     if(account==null||account.Disabled){
      VerifyPasswordRecord(secret,"hak-dummy-salt-v1",new string('0',64),"p2",210000);
      return false;
@@ -703,9 +733,13 @@ class DbSession{public List<string> Scope;public string User;public DateTime Exp
    code=200;err=null;
    if(String.IsNullOrEmpty(username)||String.IsNullOrEmpty(password)||password.Length>256){code=400;err=DbErr("bad-request","Cần nhập lại mật khẩu để xác nhận thao tác này.",null);return false;}
    lock(EnrollGate){
-    try{bool blocked;var verified=login.Login(username,password,out blocked);if(verified!=null)return true;code=401;err=DbErr("wrong-password","Mật khẩu xác nhận không đúng.",null);return false;}
+    try{bool blocked;var verified=login.Login(username,password,out blocked);if(verified!=null)return true;if(blocked){code=429;err=LoginLocked();return false;}code=401;err=DbErr("wrong-password","Mật khẩu xác nhận không đúng.",null);return false;}
     catch(Exception e){if(!RegistryProblem(e))throw;code=503;err=DbErr("native-auth-unavailable","Đăng nhập native chưa khả dụng.",null);return false;}
    }
+  }
+  static object LoginLocked(){return DbErr("locked","Tài khoản đang tạm khóa do nhập sai mật khẩu nhiều lần. Vui lòng thử lại sau 30 giây.",null);}
+  static bool LicenseInScope(NativePrincipal account,string company,string active=null){
+   return account.Primary||(account.Companies!=null&&account.Companies.Count>0?account.Companies.Contains(company):company==active);
   }
   internal object RegisterLicense(string token,Dictionary<string,object> data,out int code){
    if(String.IsNullOrEmpty(token)||!token.StartsWith(Prefix,StringComparison.Ordinal)||token.Length!=Prefix.Length+64)return Deny(out code);
@@ -722,13 +756,15 @@ class DbSession{public List<string> Scope;public string User;public DateTime Exp
    if(setupText==null&&Get(data,"setup",null) is Dictionary<string,object>)setupText=new JavaScriptSerializer().Serialize(Get(data,"setup",null));
    if(String.IsNullOrEmpty(text("wire"))||String.IsNullOrEmpty(text("code"))||setupText==null||String.IsNullOrEmpty(text("x"))||String.IsNullOrEmpty(text("d"))||String.IsNullOrEmpty(password)||password.Length>256||
       companyId==null||!System.Text.RegularExpressions.Regex.IsMatch(companyId,@"^[A-Za-z0-9._-]{1,64}$")){code=400;return DbErr("bad-request","Yêu cầu đăng ký giấy phép không hợp lệ.",null);}
+   if(!LicenseInScope(account,companyId)){code=403;return DbErr("scope","Công ty không thuộc phạm vi tài khoản.",null);}
    lock(EnrollGate){
     NativePrincipal verified;
-    try{bool blocked;verified=login.Login(account.Username,password,out blocked);}
+    try{bool blocked;verified=login.Login(account.Username,password,out blocked);if(blocked){code=429;return LoginLocked();}}
     catch(Exception e){if(!RegistryProblem(e))throw;code=503;return DbErr("native-auth-unavailable","Đăng nhập native chưa khả dụng.",null);}
     if(verified==null||!String.Equals(verified.Id,account.Id,StringComparison.Ordinal)){code=401;return DbErr("wrong-password","Mật khẩu xác nhận không đúng.",null);}
     LicenseState state;
     try{state=licenses.Load();}catch(Exception e){if(!RegistryProblem(e))throw;code=503;return DbErr("license-unavailable","Không đọc được sổ giấy phép.",null);}
+    if(!account.Primary&&(state==null||!state.Entries.Any(e=>e.CompanyId==companyId))){code=403;return DbErr("scope","Quản trị phụ chỉ được gia hạn giấy phép đã đăng ký trong phạm vi của mình.",null);}
     long now=NowSeconds();
     var r=LicenseV4.Open(LicensePublicKey(),text("wire"),text("code"),setupText,text("x"),text("d"),now,state==null?null:state.InstallationId,text("tax"));
     if(r.Reason.Length>0){code=422;return DbErr("license-invalid",r.Reason,null);}
@@ -748,7 +784,8 @@ class DbSession{public List<string> Scope;public string User;public DateTime Exp
    try{state=licenses.Load();}catch(Exception e){if(!RegistryProblem(e))throw;code=503;return DbErr("license-unavailable","Không đọc được sổ giấy phép.",null);}
    long now=NowSeconds();
    var entries=new List<object>();
-   if(state!=null)foreach(var e in state.Entries)entries.Add(new Dictionary<string,object>{{"companyId",e.CompanyId},{"tax",e.Tax},{"name",e.Name},{"expiresAt",e.ExpiresAt},{"state",NativeLicenseRegistry.StateOf(state,e.CompanyId,now)}});
+   var context=sessions.ContextOf(id);
+   if(state!=null)foreach(var e in state.Entries.Where(e=>LicenseInScope(account,e.CompanyId,context==null?null:context.Active)))entries.Add(new Dictionary<string,object>{{"companyId",e.CompanyId},{"tax",e.Tax},{"name",e.Name},{"expiresAt",e.ExpiresAt},{"state",NativeLicenseRegistry.StateOf(state,e.CompanyId,now)}});
    code=200;return new Dictionary<string,object>{{"enforced",state!=null&&state.Entries.Count>0},{"installationId",state==null?null:state.InstallationId},{"entries",entries}};
   }
   static void PasswordFault(string point){
@@ -826,7 +863,7 @@ class DbSession{public List<string> Scope;public string User;public DateTime Exp
    if(context==null){code=403;err=DbErr("scope","Tài khoản chưa được cấp công ty.",null);return null;}
    bool write=path=="/db/tx"&&!PreferenceOnly(opsObj); // personal UI preferences need only a signed-in account
    bool denialOnly=write&&DenialAuditOnly(opsObj)&&!NativeCan(account,"biz.write"); // chỉ vai trò thực sự bị từ chối ghi mới dùng đường tối thiểu này
-   string permission=write&&!denialOnly?"biz.write":path=="/db/backup"?"backup.run":"report.read";
+   string permission=write&&!denialOnly||path=="/ocr"?"biz.write":path=="/db/backup"?"backup.run":"report.read";
    if(!NativeCan(account,permission)){DenialAudit.Last=new[]{account.Username,context.Active,account.Role,permission};code=403;err=DbErr("scope","Vai trò của tài khoản không cho phép thao tác này.",null);return null;}
    // Licence registry (verified natively): effective scope = licence ∩ account companies ∩ role ∩ active company. Unreadable registry fails closed.
    LicenseState lic;
@@ -840,14 +877,14 @@ class DbSession{public List<string> Scope;public string User;public DateTime Exp
    bool enforced=lic!=null&&lic.Entries.Count>0;
    string licenseState=NativeLicenseRegistry.StateOf(lic,context.Active,now);
    if(enforced&&licenseState=="unlicensed"){code=403;err=DbErr("license-missing","Công ty đang làm việc chưa có giấy phép hợp lệ.",null);return null;}
-   if(write&&!denialOnly&&(licenseState=="expired"||licenseState=="clock")){code=403;err=DbErr("license-expired",licenseState=="clock"?"Đồng hồ máy bị lùi so với lần ghi nhận trước; tạm chặn ghi nghiệp vụ.":"Giấy phép của công ty đã hết hạn: chỉ xem, xuất và sao lưu.",null);return null;}
+   if((write&&!denialOnly||path=="/ocr")&&(licenseState=="expired"||licenseState=="clock")){code=403;err=DbErr("license-expired",licenseState=="clock"?"Đồng hồ máy bị lùi so với lần ghi nhận trước; tạm chặn ghi nghiệp vụ.":"Giấy phép của công ty đã hết hạn: chỉ xem, xuất và sao lưu.",null);return null;}
    code=200;
    // Writes stay in the active company for everyone. Reads: the install administrator (primary) sees every licensed company; others only their licensed companies.
    List<string> licensed=enforced?lic.Entries.Select(x=>x.CompanyId).ToList():null;
    List<string> readScope=context.ReadScope(true);
    if(licensed!=null)readScope=readScope.Where(c=>licensed.Contains(c)).ToList();
    List<string> scope=write?new List<string>{context.Active}:account.Primary?licensed:readScope;
-   return new DbSession{Scope=scope,Full=account.Primary,User=account.Username,Role=account.Role,Companies=account.Companies==null?null:new List<string>(account.Companies),Exp=DateTime.UtcNow.AddMinutes(1)};
+   return new DbSession{Scope=scope,Full=account.Primary,User=account.Username,Role=account.Role,ActiveCompany=context.Active,AccountId=account.Id,Companies=account.Companies==null?null:new List<string>(account.Companies),Exp=DateTime.UtcNow.AddMinutes(1)};
   }
   // Data access of a native session. Ownership comes only from the session's trusted context.
   internal object Owned(string kind,string token,Dictionary<string,object> data,Func<HakDb> openDb,out int code){
