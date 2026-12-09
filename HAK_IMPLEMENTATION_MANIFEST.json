@@ -178,6 +178,31 @@
       "recovery-parity (3), e2e-recovery (IDB+SQLite), e2e-recovery-html đạt"
     ],
     "ciRuns": [
+      {
+        "name": "accept-windows (job 148001526949)",
+        "runId": 48215317361,
+        "status": "PASS"
+      },
+      {
+        "name": "Build Windows setup (artifact 16242392893)",
+        "runId": 48215317508,
+        "status": "PASS"
+      },
+      {
+        "name": "verify-build-artifact (artifact 16242392893)",
+        "runId": 48215733148,
+        "status": "PASS"
+      },
+      {
+        "name": "verify-pinned-exe (artifact 16242392893)",
+        "runId": 48216021179,
+        "status": "PASS"
+      },
+      {
+        "name": "upgrade-production (artifact 16242392893)",
+        "runId": 48215732848,
+        "status": "PASS"
+      },
       "PR #75/#76/#77/#78/#79: test (Node 18/20/22), smoke, accept-windows success trên SHA trước khi gộp",
       {
         "name": "Build Windows setup",

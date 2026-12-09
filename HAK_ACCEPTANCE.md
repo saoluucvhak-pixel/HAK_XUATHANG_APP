@@ -21,8 +21,11 @@ Mốc lịch sử 2.28.0 trước đợt V4.0 ở [Issue #94](https://github.com
 | EXE | HAK_QuanLyXuatHang_Setup_v2.28.0.exe, 5174663 byte, SHA-256 49db5a538c2d1a9e91d13aa3d461d8a0ed5069762f3329667d463604f92128a8 |
 | Windows build QA | [48215317508](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/48215317508) đạt tự kiểm native, dựng NSIS, cài sạch, nâng cấp 2.27.1, gỡ và cài lùi. |
 | Đối chiếu độc lập | Đã tải lại [artifact 16242392893](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/48215317508/artifacts/16242392893) và đối chiếu SHA-256 ZIP, EXE, BUILD_INFO, SHA256SUMS và pin. |
-| Linux | verify 885/885, quality 0 lỗi và cảnh báo, quét portable đạt. E2E tự sao lưu SQLite đạt với trạng thái không có đường dẫn dữ liệu. |
-| Kiểm lại đúng artifact | Đang chạy. |
+| Linux | verify 885/885 và smoke đạt. Quality 0 lỗi, 0 cảnh báo, 0 vòng phụ thuộc. UI audit 168 lượt, 0 lỗi script, 0 vi phạm. Quét portable và E2E tự sao lưu SQLite cũng đạt. |
+| verify-build-artifact | [48215733148](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/48215733148) đạt. Commit nguồn, phiên bản và SHA-256 khớp pin. |
+| upgrade-production | [48215732848](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/48215732848) đạt. Nâng cấp từ 2.27.1 đã kích hoạt và đối chiếu giấy phép, tài khoản, định danh và dữ liệu QA. |
+| verify-pinned-exe | [48216021179](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/48216021179) đạt. Cài sạch, kích hoạt, đăng nhập, chọn thư mục sao lưu mặc định, kiểm toàn vẹn, xoay vòng SQLite và giữ tệp ngoài danh sách trên đúng EXE. Các nhóm quyền, cách ly công ty, nghiệp vụ và BKLS cũng đạt. |
+| accept-windows | Job [148001526949](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/48215317361/job/148001526949) đạt trên commit dựng. |
 
 ## Bằng chứng hardening trước sửa tự sao lưu
 
