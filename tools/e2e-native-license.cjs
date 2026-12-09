@@ -98,7 +98,7 @@ async function phaseA() {
   await ok(
     'File .haksetup bị sửa',
     reg(
-      admin,
+      install,
       { ...good, setup: JSON.stringify({ ...body, body: body.body.slice(0, -2) + (body.body.endsWith('AA') ? 'BB' : 'AA') }) },
       'hak'
     ),
