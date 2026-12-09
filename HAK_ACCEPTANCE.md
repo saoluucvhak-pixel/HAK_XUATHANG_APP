@@ -22,7 +22,10 @@ Mốc lịch sử 2.28.0 trước đợt V4.0 ở [Issue #94](https://github.com
 | Windows build QA | [48191707717](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/48191707717) đạt cổng tự kiểm native, NSIS /WX, cài sạch, nâng cấp 2.27.1, gỡ và cài lùi, giữ dữ liệu thử và databaseId. |
 | Đối chiếu độc lập | Tải lại [artifact 16230573759](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/48191707717/artifacts/16230573759) và xác minh SHA-256 ZIP/EXE khớp GitHub, BUILD_INFO, SHA256SUMS và pin. |
 | Linux | verify 885/885, quality 0 lỗi và 0 cảnh báo, quét gói portable đạt. E2E cấp phép, quyền, backup qua SQLite tham chiếu và đọc lại BKLS đạt. |
-| Kiểm lại đúng artifact | Đang chờ verify-build-artifact, verify-pinned-exe và upgrade-production. |
+| verify-build-artifact | [48192260404](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/48192260404) đạt. Commit nguồn, phiên bản và SHA-256 khớp pin. |
+| verify-pinned-exe | [48192259966](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/48192259966) đạt. Kiểm HAKDocs trên bộ cài đã ghim, cài sạch, tài khoản, quyền, chuyển công ty, nghiệp vụ và BKLS. Công cụ QA chỉ chuẩn bị tài khoản thử. |
+| upgrade-production | [48192544093](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/48192544093) đạt trên đúng artifact. Giữ giấy phép, dữ liệu và quyền khi nâng cấp từ 2.27.1 đã kích hoạt. Bằng chứng công khai chỉ gồm hash, số lượng và ID bản ghi thử. |
+| HAK quality | [48191856766](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/48191856766) đạt ba job Node và ca P0 qua HAKDocs Windows. Xem checks PR #97 để biết trạng thái toàn bộ workflow. |
 
 Quét QR bản giấy và backfill trên dữ liệu thực tế chưa có bằng chứng. HAKR1 mặc định tắt.
 

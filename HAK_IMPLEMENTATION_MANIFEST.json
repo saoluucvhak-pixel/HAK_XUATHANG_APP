@@ -178,7 +178,27 @@
       "recovery-parity (3), e2e-recovery (IDB+SQLite), e2e-recovery-html đạt"
     ],
     "ciRuns": [
-      "PR #75/#76/#77/#78/#79: test (Node 18/20/22), smoke, accept-windows success trên SHA trước khi gộp"
+      "PR #75/#76/#77/#78/#79: test (Node 18/20/22), smoke, accept-windows success trên SHA trước khi gộp",
+      {
+        "name": "Build Windows setup",
+        "runId": 48191707717,
+        "status": "PASS"
+      },
+      {
+        "name": "verify-build-artifact",
+        "runId": 48192260404,
+        "status": "PASS"
+      },
+      {
+        "name": "verify-pinned-exe",
+        "runId": 48192259966,
+        "status": "PASS"
+      },
+      {
+        "name": "upgrade-production",
+        "runId": 48192544093,
+        "status": "PASS"
+      }
     ],
     "artifacts": [
       {
@@ -193,7 +213,7 @@
   },
   "progress": {
     "blockers": [
-      "Chờ các workflow đối chiếu đúng artifact đã ghim và nghiệm thu nâng cấp đã kích hoạt."
+      "Chưa có bằng chứng quét QR trên giấy và backfill dữ liệu thực tế."
     ],
     "decisions": [
       "Giữ giao thức HAK4/HAKA4/.haksetup, khóa production, Product ID và App ID.",
@@ -201,7 +221,7 @@
       "D1 hết hạn chặn ghi nghiệp vụ cho công ty nhưng giữ quyền xem, xuất và sao lưu.",
       "HAK_RECOVERY_V1 tắt mặc định trong gói Windows và portable."
     ],
-    "nextAction": "Đối chiếu pin, các job CI và kết quả nâng cấp tại HAK_ACCEPTANCE.md.",
+    "nextAction": "Kiểm tra trạng thái PR #97 và bàn giao theo pin đã xác minh trong HAK_ACCEPTANCE.md.",
     "jsModulePlan": {
       "backup.js": "Tách giao diện lịch và nhắc sao lưu khỏi luồng journal/khôi phục; giữ kiểm tra dữ liệu và lock tại lớp điều phối.",
       "report.js": "Tách cách trình bày và đọc lại báo cáo. Giữ phép tính và quy đổi hiện tại.",
