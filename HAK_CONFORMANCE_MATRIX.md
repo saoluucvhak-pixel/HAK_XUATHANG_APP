@@ -5,12 +5,12 @@ Sinh tự động từ `HAK_CONFORMANCE_MATRIX.json` bằng `node tools/gen-conf
 ## Tóm tắt
 
 - TC-01–TC-72 — PASS: 17 · PARTIAL: 47 · DEFERRED: 7 · N/A: 1
-- LC-01–LC-48 — PASS: 26 · PARTIAL: 14 · IMPLEMENTED: 4 · DEFERRED: 2 · NOT_STARTED: 2
+- LC-01–LC-48 — PASS: 27 · PARTIAL: 13 · IMPLEMENTED: 4 · DEFERRED: 2 · NOT_STARTED: 2
 - XH-01–XH-15 — PARTIAL: 14 · NOT_RUN: 1
 - RC-01–RC-60 (draft) — PARTIAL: 32 · NOT_RUN: 28
-- Tất cả — PASS: 43 · PARTIAL: 107 · IMPLEMENTED: 4 · DEFERRED: 9 · NOT_STARTED: 2 · NOT_RUN: 29 · N/A: 1
+- Tất cả — PASS: 44 · PARTIAL: 106 · IMPLEMENTED: 4 · DEFERRED: 9 · NOT_STARTED: 2 · NOT_RUN: 29 · N/A: 1
 
-Trạng thái: PASS: 43 · PARTIAL: 107 (tổng cộng 195 mã)
+Trạng thái: PASS: 44 · PARTIAL: 106 (tổng cộng 195 mã)
 
 **DEFERRED** = ngoại lệ đã được chủ dự án phê duyệt (B1: một kho) hoặc P2 chưa được duyệt. **NOT_STARTED** = chưa làm, kể cả phạm vi License Center (công cụ cấp phép đầy đủ) chưa được giao.
 
@@ -97,7 +97,7 @@ Trạng thái: PASS: 43 · PARTIAL: 107 (tổng cộng 195 mã)
 |---|---|---|---|---|
 | LC-01 | V4 golden: HAK4/HAKA4/.haksetup tương thích verifier cũ | PARTIAL | `tests/auth-license.test.cjs`, `tools/e2e-license-html.cjs` | KCS: chưa có fixture vàng V4 độc lập; test V4 là issuer-sim cùng repo (hạ từ PASS sau KCS độc lập) |
 | LC-02 | Sai chữ ký, encoding, key, nonce, size: từ chối | PASS | `tests/auth-license.test.cjs` |  |
-| LC-03 | Sai product/machine/request: không kích hoạt | PARTIAL | `tests/auth-license.test.cjs` | KCS: auth-license.test.cjs chưa có ca Product sai ở grant/request (chỉ có ở lớp native) (hạ từ PASS sau KCS độc lập) |
+| LC-03 | Sai product/machine/request: không kích hoạt | PASS | `tests/auth-license.test.cjs` | Kiểm ca yêu cầu của sản phẩm khác và grant đã ký cho yêu cầu của sản phẩm khác bằng khóa QA. |
 | LC-04 | Product ngoài danh mục: không ký | PARTIAL | `tools/e2e-recovery-html.cjs` | Công cụ chỉ nhận com.hakgroup.*; chưa có danh mục sản phẩm bật/tắt |
 | LC-05 | MST 10/13 số, giữ zero đầu, canonical | PASS | `tools/e2e-license-html.cjs` |  |
 | LC-06 | Migration v1 trùng MST khác tên | PASS | `tools/e2e-issuer.cjs` | Di trú v1 giữ bản gốc, gộp cùng MST khi dữ liệu ngoài tên nhất quán và chuẩn hóa mã chi nhánh. |

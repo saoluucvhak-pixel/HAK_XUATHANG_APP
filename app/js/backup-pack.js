@@ -26,8 +26,9 @@
           if (v) tpl[k] = v;
         }
       });
+      const gsyncAllowed = HAK.GSync?.canConfigure() === true;
       const gs = {},
-        cos = (HAK.Store.get(GS_KEY, null) || {}).cos || {};
+        cos = gsyncAllowed ? HAK.Store.get(GS_KEY, null)?.cos || {} : {};
       Object.keys(cos).forEach((cid) => {
         if (inIds(cid) && cos[cid] && cos[cid].url) gs[cid] = { url: cos[cid].url, token: cos[cid].token || '' };
       });
@@ -59,7 +60,7 @@
         config: HAK.Config ? HAK.Config.data : HAK.Store.get(CFG_KEY, null),
         tpl,
         catalog,
-        gsync: gs,
+        ...(gsyncAllowed ? { gsync: gs } : { gsyncOmitted: true }),
         auth: HAK.Auth ? HAK.Auth.packOut(ids) : { station: null },
       };
     }
@@ -150,7 +151,10 @@
         ' hợp đồng</b></li>' +
         '<li><span>Google Sheet đã cấu hình</span><b>' +
         gsN +
-        ' công ty</b></li></ul>'
+        ' công ty</b></li></ul>' +
+        (j.gsyncOmitted || (gsN && !HAK.GSync?.canConfigure())
+          ? '<p class="text-warning small">Không áp dụng cấu hình Google Sheet. Chỉ quản trị bản cài được xuất hoặc nhập mục này.</p>'
+          : '')
       );
     }
     async function packApply(j) {
@@ -180,8 +184,12 @@
           r.maybePayments = ((rp.customs || {}).maybe || []).length;
         } else throw new Error('Thiếu mô hình dữ liệu hợp đồng.');
       }
-      const gsIn = j.gsync || {},
-        gs = HAK.Store.get(GS_KEY, null) || { cos: {} };
+      const gsIn = j.gsync || {};
+      if (!HAK.GSync?.canConfigure()) {
+        r.gsSkipped = j.gsyncOmitted || Object.keys(gsIn).length > 0;
+        return r;
+      }
+      const gs = HAK.Store.get(GS_KEY, null) || { cos: {} };
       if (!gs.cos) gs.cos = {};
       const stIn = j.auth && j.auth.station && Array.isArray(j.auth.station.cos) ? j.auth.station.cos : null;
       if (stIn)
@@ -194,7 +202,7 @@
           r.gs++;
         }
       });
-      if (r.gs || stIn) {
+      if (r.gs || (stIn && !j.gsyncOmitted)) {
         gs.migV1 = true;
         HAK.Store.set(GS_KEY, gs);
       }
@@ -208,6 +216,7 @@
       ' mục danh mục, ' +
       r.gs +
       ' Google Sheet' +
+      (r.gsSkipped ? ' · đã bỏ qua cấu hình Google Sheet vì cần quyền quản trị bản cài' : '') +
       (r.station ? ' — máy trạm (' + r.station.length + ' công ty)' : '') +
       (r.keptNewer ? ' · giữ nguyên ' + r.keptNewer + ' hợp đồng trên máy này vì mới hơn bản trong gói' : '') +
       (r.conflicts ? ' · ⚠ ' + r.conflicts + ' mục cùng phiên bản nhưng khác nội dung — đã giữ bản trên máy này, cần đối chiếu' : '') +
@@ -305,7 +314,8 @@
             const button = event.currentTarget;
             button.disabled = true;
             try {
-              toast(packMsg(await packApply(j)), 'success');
+              const result = await packApply(j);
+              toast(packMsg(result), result.gsSkipped ? 'warning' : 'success');
               HAK.reloadAfterWrites ? await HAK.reloadAfterWrites(1500) : root.location.reload();
             } catch (error) {
               toast(error.message, 'error');

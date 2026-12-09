@@ -176,6 +176,7 @@ function createServer(opt) {
   const dbFile = path.join(dataDir, 'hak.db');
   const db = HakDb.open(dbFile);
   const sessions = new Map();
+  const hiddenKvPrefixes = opt.hiddenKvPrefixes ?? ['hak.gsync.'];
   const log = opt.log || (() => {});
   const tokenOk = (given) => {
     const a = Buffer.from(String(given || '')),
@@ -240,6 +241,15 @@ function createServer(opt) {
         code = 403;
         return reply(res, 403, { error: { code: 'origin', message: 'Chỉ ứng dụng HAK cục bộ được dùng cơ sở dữ liệu.' } }, false);
       }
+      const host = String(req.headers.host || '')
+        .trim()
+        .toLowerCase();
+      const port = req.socket.localPort;
+      if (!['127.0.0.1', 'localhost', '127.0.0.1:' + port, 'localhost:' + port].includes(host)) {
+        code = 403;
+        req.resume();
+        return reply(res, 403, { error: { code: 'host', message: 'Địa chỉ máy chủ không hợp lệ.' } }, cors);
+      }
       if (req.method === 'OPTIONS') return reply(res, 200, { ok: true }, cors);
       const url = req.url.split('?')[0];
       if (req.headers['x-hak-client'] !== 'documents-v1') {
@@ -291,7 +301,7 @@ function createServer(opt) {
         return reply(res, 200, { ok: true }, cors);
       }
       const s = sessionOf(req);
-      const ctx = { scope: s.scope, user: s.user };
+      const ctx = { scope: s.scope, user: s.user, hiddenKvPrefixes: s.scope === null ? [] : hiddenKvPrefixes };
       if (url === '/db/tx') return reply(res, 200, { results: db.tx(body.ops, ctx) }, cors);
       if (url === '/db/query') return reply(res, 200, db.query(body, ctx), cors);
       if (url === '/db/check') return reply(res, 200, db.check(), cors);

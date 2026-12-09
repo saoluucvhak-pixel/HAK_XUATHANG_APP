@@ -52,3 +52,12 @@ test('chính sách khóa quản trị bao gồm tích hợp, mẫu, sổ năm v�
   assert.doesNotMatch(auth.match(/BootstrapPrefixes=([^;]+)/)[1], /hak\.backup\./);
   assert.match(selftests, /--selftest-native-boundary/);
 });
+
+test('route hỗ trợ chuyển nguyên lỗi phiên, chặn OCR/tạo thư mục của vai trò chỉ xem và giữ lịch sử theo phiên', () => {
+  const handle = source.slice(source.indexOf('static async Task Handle(TcpClient'));
+  assert.match(handle, /Reply\(stream,sessionCode,sessionError/);
+  assert.match(handle, /action=="create".*?"biz\.write"/);
+  assert.match(native('Auth'), /path=="\/ocr"\?"biz\.write"/);
+  assert.match(native('Files'), /session\.AccountId,session\.ActiveCompany/);
+  assert.match(native('Files'), /FileAttributes\.ReparsePoint/);
+});

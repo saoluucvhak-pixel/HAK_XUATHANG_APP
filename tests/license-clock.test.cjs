@@ -48,7 +48,7 @@ test('ghi mốc giữ nguyên trạng thái giấy phép khác; mốc hỏng (kh
 test('mốc đồng hồ không nằm trong sao lưu (khóa giấy phép của máy đã bị loại)', () => {
   const src = fs.readFileSync(path.join(__dirname, '../app/js/backup.js'), 'utf8');
   assert.match(src, /LICENSE_KEY = 'hak\.license\.v1'/);
-  assert.match(src, /k !== LICENSE_KEY/); // export
+  assert.match(src, /!\[LAST_KEY,[^\]]*LICENSE_KEY[^\]]*\]\.includes\(k\)/); // export
   assert.match(src, /const canUndoKey = \(k\)[\s\S]*?\[[^\]]*LICENSE_KEY[^\]]*\]\.includes\(k\)/);
   assert.match(src, /if \(canUndoKey\(k\)\) keys\[k\]/); // snapshot
   assert.match(src, /if \(!canUndoKey\(k\)/); // undo

@@ -242,8 +242,8 @@
       if (au) {
         if (au.station && (au.station.cos || []).indexOf(id) >= 0) out.push('máy trạm của công ty này');
       }
-      const gs = (HAK.Store.get('hak.gsync.v2', null) || {}).cos || {};
-      if (gs[id] && gs[id].url) out.push('cấu hình Google Sheet');
+      const gs = HAK.GSync?.canConfigure() ? HAK.Store.get('hak.gsync.v2', null)?.cos : null;
+      if (gs?.[id]?.url) out.push('cấu hình Google Sheet');
       if (HAK.Auth && HAK.Auth.company && HAK.Auth.company() === id) out.push('công ty đang làm việc');
       if (HAK.Archive && HAK.Auth && HAK.Auth.companyOfMeta) {
         try {

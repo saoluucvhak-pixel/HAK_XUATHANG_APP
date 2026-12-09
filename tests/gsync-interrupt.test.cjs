@@ -144,6 +144,7 @@ test('Mất ngữ cảnh khi đang chờ Sheet: không cập nhật nhật ký �
   HAK.Auth = {
     company: () => company,
     current: () => ({ id: 'a', role: 'admin' }),
+    isPrimary: () => true,
     authorize: () => {},
   };
   try {

@@ -27,11 +27,62 @@ partial class HAKDocs {
  [System.Runtime.InteropServices.DllImport("shell32.dll")]static extern int SHGetKnownFolderPath(ref Guid id,uint flags,IntPtr token,out IntPtr path);
  static string Downloads(){var id=new Guid("374DE290-123F-4565-9164-39C4925E467B");IntPtr p;int hr=SHGetKnownFolderPath(ref id,0,IntPtr.Zero,out p);if(hr!=0)System.Runtime.InteropServices.Marshal.ThrowExceptionForHR(hr);try{return System.Runtime.InteropServices.Marshal.PtrToStringUni(p);}finally{System.Runtime.InteropServices.Marshal.FreeCoTaskMem(p);}}
  static string DownloadFolder(string name){var root=Path.GetFullPath(Downloads());if(String.IsNullOrWhiteSpace(name))return root;name=name.Trim();if(name.Length>100||name.IndexOfAny(Path.GetInvalidFileNameChars())>=0||name=="."||name==".."||name.EndsWith(".")||name.EndsWith(" ")||System.Text.RegularExpressions.Regex.IsMatch(name,@"^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])($|\.)",System.Text.RegularExpressions.RegexOptions.IgnoreCase))throw new Exception("Tên thư mục không hợp lệ. Không dùng ký tự / \\ : * ? hoặc tên thiết bị Windows.");var target=Path.GetFullPath(Path.Combine(root,name));if(!target.StartsWith(root.TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))throw new Exception("Thư mục phải nằm trong Downloads.");return target;}
- static string DownloadLog {get{return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"HAK_XUATHANG","download-history.json");}}
- static List<string> SavedDownloads(){try{if(!File.Exists(DownloadLog))return new List<string>();return Json.Deserialize<List<string>>(File.ReadAllText(DownloadLog))??new List<string>();}catch{return new List<string>();}/* lịch sử hỏng không được chặn việc lưu tệp */}
- static void RememberDownload(string path){var paths=SavedDownloads();paths.RemoveAll(p=>String.Equals(p,path,StringComparison.OrdinalIgnoreCase));paths.Insert(0,path);paths=paths.Take(100).ToList();Directory.CreateDirectory(Path.GetDirectoryName(DownloadLog));var temp=DownloadLog+".tmp";File.WriteAllText(temp,Json.Serialize(paths),new UTF8Encoding(false));if(File.Exists(DownloadLog))File.Replace(temp,DownloadLog,null);else File.Move(temp,DownloadLog);}
- static object DownloadAction(Dictionary<string,object> data){var action=(string)Get(data,"action","list");var paths=SavedDownloads();if(action=="list")return new{items=paths.Select(p=>new{path=p,name=Path.GetFileName(p),exists=File.Exists(p)}).ToArray()};var path=(string)Get(data,"path","");if(!paths.Any(p=>String.Equals(p,path,StringComparison.OrdinalIgnoreCase)))throw new Exception("Tệp không nằm trong danh sách đã lưu của app.");if(action=="open"){if(!File.Exists(path))throw new Exception("Tệp đã di chuyển hoặc bị xóa.");if(!new[]{".docx",".xlsx",".zip",".json",".pdf",".txt"}.Contains(Path.GetExtension(path).ToLowerInvariant()))throw new Exception("Mở loại tệp này từ thư mục.");Process.Start(new ProcessStartInfo(path){UseShellExecute=true});}else if(action=="reveal"){if(!File.Exists(path))throw new Exception("Tệp đã di chuyển hoặc bị xóa.");if(path.Any(c=>Char.IsControl(c)||c=='"'))throw new Exception("Đường dẫn không hợp lệ.");Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe"),"/select,\""+path+"\""){UseShellExecute=false});}else throw new Exception("Unknown file action.");return new{ok=true};}
- static object VerifyDownload(Dictionary<string,object> data){var path=(string)Get(data,"path","");if(!SavedDownloads().Any(p=>String.Equals(p,path,StringComparison.OrdinalIgnoreCase)))throw new Exception("File chưa được lưu qua app.");return FileProof(path);}
+ static string LegacyDownloadLog {get{return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"HAK_XUATHANG","download-history.json");}}
+ static string DownloadLog(DbSession session){
+  var scope=session==null?"single":Json.Serialize(new[]{session.AccountId,session.ActiveCompany});
+  return Path.Combine(DataDir,"download-history-"+Sha256Hex(Encoding.UTF8.GetBytes(scope))+".json");
+ }
+ static List<string> ReadDownloadLog(string file){
+  try{return File.Exists(file)?Json.Deserialize<List<string>>(File.ReadAllText(file))??new List<string>():new List<string>();}
+  catch(Exception e){if(!(e is IOException||e is UnauthorizedAccessException||e is ArgumentException||e is InvalidOperationException))throw;return new List<string>();}
+ }
+ static List<string> SavedDownloads(DbSession session){
+  var paths=ReadDownloadLog(DownloadLog(session));
+  if(session!=null&&session.Full)paths.AddRange(ReadDownloadLog(LegacyDownloadLog));
+  return paths.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+ }
+ static void RememberDownload(string path,DbSession session){
+  string log=DownloadLog(session);
+  var paths=ReadDownloadLog(log);
+  paths.RemoveAll(p=>String.Equals(p,path,StringComparison.OrdinalIgnoreCase));
+  paths.Insert(0,path);
+  Directory.CreateDirectory(Path.GetDirectoryName(log));
+  AtomicWriteFile(log,Encoding.UTF8.GetBytes(Json.Serialize(paths.Take(100).ToList())));
+ }
+ static string SafeDownloadPath(string path){
+  if(String.IsNullOrEmpty(path)||path.Any(c=>Char.IsControl(c)||c=='"')||
+     !System.Text.RegularExpressions.Regex.IsMatch(path,@"^[A-Za-z]:[\\/]")||path.IndexOf(':',2)>=0)
+   throw new IOException("Đường dẫn tệp tải không hợp lệ.");
+  string full=Path.GetFullPath(path);
+  var parents=new Stack<string>();
+  for(var part=full;!String.IsNullOrEmpty(part);part=Path.GetDirectoryName(part))parents.Push(part);
+  foreach(var part in parents)
+   if((File.GetAttributes(part)&FileAttributes.ReparsePoint)!=0)throw new IOException("Không dùng liên kết hoặc điểm chuyển hướng cho tệp tải.");
+  return full;
+ }
+ static bool IsSafeDownloadPath(string path){
+  try{SafeDownloadPath(path);return true;}
+  catch(Exception e){if(!(e is IOException||e is ArgumentException||e is UnauthorizedAccessException||e is NotSupportedException))throw;return false;}
+ }
+ static string AuthorizedDownload(Dictionary<string,object> data,List<string> paths){
+  var path=(string)Get(data,"path","");
+  if(!paths.Contains(path,StringComparer.OrdinalIgnoreCase))throw new IOException("Tệp không nằm trong lịch sử tải của phiên hiện tại.");
+  return SafeDownloadPath(path);
+ }
+ static object DownloadAction(Dictionary<string,object> data,DbSession session){
+  var action=(string)Get(data,"action","list");
+  var paths=SavedDownloads(session);
+  if(action=="list")return new{items=paths.Where(p=>!String.IsNullOrEmpty(p)).Select(p=>new{path=p,name=Path.GetFileName(p),exists=IsSafeDownloadPath(p)}).ToArray()};
+  var path=AuthorizedDownload(data,paths);
+  if(action=="open"){
+   if(!new[]{".docx",".xlsx",".zip",".json",".pdf",".txt"}.Contains(Path.GetExtension(path).ToLowerInvariant()))throw new IOException("Mở loại tệp này từ thư mục.");
+   Process.Start(new ProcessStartInfo(path){UseShellExecute=true});
+  }else if(action=="reveal"){
+   Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe"),"/select,\""+path+"\""){UseShellExecute=false});
+  }else throw new ArgumentException("Unknown file action.");
+  return new{ok=true};
+ }
+ static object VerifyDownload(Dictionary<string,object> data,DbSession session){return FileProof(AuthorizedDownload(data,SavedDownloads(session)));}
  static object FileProof(string path){using(var input=File.OpenRead(path))using(var hash=System.Security.Cryptography.SHA256.Create()){return new{path,sha256=BitConverter.ToString(hash.ComputeHash(input)).Replace("-","").ToLowerInvariant(),size=input.Length};}}
  /* Ghi chứng từ ĐẦU RA nguyên tử (Word/PDF/Excel…): tệp tạm cùng thư mục → ghi đủ + Flush(true) → kiểm kích thước và SHA-256 → File.Replace/Move.
     Tiến trình dừng ở bất kỳ bước nào thì tệp đích hoặc không tồn tại, hoặc còn nguyên bản trước (không bao giờ dở dang); tệp ".part" mồ côi không phải chứng từ và được dọn ở lần lưu sau. */
@@ -80,9 +131,9 @@ partial class HAKDocs {
   if(ext==".pdf"){var tail=Encoding.ASCII.GetString(b,Math.Max(0,b.Length-64),Math.Min(64,b.Length));return Encoding.ASCII.GetString(b,0,5)=="%PDF-"&&tail.Contains("%%EOF");}
   return true;
  }
- static object SaveDownload(Dictionary<string,object> data){
+ static object SaveDownload(Dictionary<string,object> data,DbSession session){
   var name=Path.GetFileName((string)Get(data,"name","ChungTu.docx"));var ext=Path.GetExtension(name).ToLowerInvariant();if(!new[]{".docx",".xlsx",".xls",".csv",".zip",".json",".pdf",".txt",".gs"}.Contains(ext))throw new Exception("Unsupported download format.");
   var bytes=Convert.FromBase64String((string)Get(data,"base64",""));object result=null;Exception error=null;
-  var thread=new Thread(()=>{try{using(var dialog=new System.Windows.Forms.SaveFileDialog()){dialog.Title="Lưu chứng từ HAK";dialog.FileName=name;var previous=SavedDownloads().FirstOrDefault();dialog.InitialDirectory=previous!=null&&Directory.Exists(Path.GetDirectoryName(previous))?Path.GetDirectoryName(previous):Downloads();dialog.Filter="Tệp "+ext+"|*"+ext;dialog.DefaultExt=ext.TrimStart('.');dialog.AddExtension=true;dialog.OverwritePrompt=true;dialog.RestoreDirectory=true;using(var owner=new System.Windows.Forms.Form()){owner.ShowInTaskbar=false;owner.TopMost=true;owner.Opacity=0;owner.Width=1;owner.Height=1;owner.StartPosition=System.Windows.Forms.FormStartPosition.CenterScreen;owner.Show();owner.Activate();owner.BringToFront();ForceForeground(owner.Handle);if(dialog.ShowDialog(owner)!=System.Windows.Forms.DialogResult.OK){result=new{canceled=true};return;}AtomicWriteFile(dialog.FileName,bytes);string warning="";try{RememberDownload(dialog.FileName);}catch{warning="Đã lưu tệp nhưng chưa ghi được lịch sử tải.";}result=new{canceled=false,path=dialog.FileName,warning};}}}catch(Exception e){error=e;}});thread.SetApartmentState(ApartmentState.STA);thread.Start();thread.Join();if(error!=null)throw error;return result;
+  var thread=new Thread(()=>{try{using(var dialog=new System.Windows.Forms.SaveFileDialog()){dialog.Title="Lưu chứng từ HAK";dialog.FileName=name;var previous=SavedDownloads(session).FirstOrDefault(IsSafeDownloadPath);dialog.InitialDirectory=previous!=null&&Directory.Exists(Path.GetDirectoryName(previous))?Path.GetDirectoryName(previous):Downloads();dialog.Filter="Tệp "+ext+"|*"+ext;dialog.DefaultExt=ext.TrimStart('.');dialog.AddExtension=true;dialog.OverwritePrompt=true;dialog.RestoreDirectory=true;using(var owner=new System.Windows.Forms.Form()){owner.ShowInTaskbar=false;owner.TopMost=true;owner.Opacity=0;owner.Width=1;owner.Height=1;owner.StartPosition=System.Windows.Forms.FormStartPosition.CenterScreen;owner.Show();owner.Activate();owner.BringToFront();ForceForeground(owner.Handle);if(dialog.ShowDialog(owner)!=System.Windows.Forms.DialogResult.OK){result=new{canceled=true};return;}AtomicWriteFile(dialog.FileName,bytes);string warning="";try{RememberDownload(dialog.FileName,session);}catch{warning="Đã lưu tệp nhưng chưa ghi được lịch sử tải.";}result=new{canceled=false,path=dialog.FileName,warning};}}}catch(Exception e){error=e;}});thread.SetApartmentState(ApartmentState.STA);thread.Start();thread.Join();if(error!=null)throw error;return result;
  }
 }

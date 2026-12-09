@@ -70,6 +70,7 @@ async function phaseA() {
   const now = Math.floor(Date.now() / 1000);
   let admin = await session('qa_admin');
   const entry = await session('qa_entry');
+  const install = await session('qa_install');
 
   // Chưa đăng ký giấy phép ở native (bản cũ): hành vi cũ, chưa áp dụng giới hạn giấy phép.
   const st0 = (await ok('Trạng thái giấy phép ban đầu', http('/db/native/license/status', undefined, admin), 200)).json;
@@ -84,48 +85,56 @@ async function phaseA() {
   const good = await grantFor(machine);
   await ok('Không phiên: từ chối', http('/db/native/license/register', { ...good, companyId: 'hak', password: PASSWORD }), 401);
   await ok('Người nhập liệu không đăng ký giấy phép', reg(entry, good, 'hak'), 403);
-  await ok('Sai mật khẩu xác nhận', reg(admin, good, 'hak', { password: 'wrong-password-1' }), 401);
-  await ok('Trường lạ trong yêu cầu', reg(admin, good, 'hak', { role: 'admin' }), 400);
-  await ok('Mã công ty không hợp lệ', reg(admin, good, '../x'), 400);
+  await ok('Quản trị phụ không đăng ký mới công ty được phân', reg(admin, good, 'hak'), 403);
+  await ok('Quản trị phụ không đăng ký công ty ngoài phạm vi', reg(admin, good, 'qn'), 403);
+  await ok('Sai mật khẩu xác nhận', reg(install, good, 'hak', { password: 'wrong-password-1' }), 401);
+  await ok('Trường lạ trong yêu cầu', reg(install, good, 'hak', { role: 'admin' }), 400);
+  await ok('Mã công ty không hợp lệ', reg(install, good, '../x'), 400);
 
   // Giấy phép không hợp lệ: không ghi gì vào sổ.
   const flipped = { ...good, code: good.code.slice(0, -3) + (good.code.endsWith('AAA') ? 'BBB' : 'AAA') };
-  await ok('Sai chữ ký mã HAKA4', reg(admin, flipped, 'hak'), 422);
+  await ok('Sai chữ ký mã HAKA4', reg(install, flipped, 'hak'), 422);
   const body = JSON.parse(good.setup);
   await ok(
     'File .haksetup bị sửa',
     reg(
-      admin,
+      install,
       { ...good, setup: JSON.stringify({ ...body, body: body.body.slice(0, -2) + (body.body.endsWith('AA') ? 'BB' : 'AA') }) },
       'hak'
     ),
     422
   );
-  await ok('Giấy phép do khóa lạ ký', reg(admin, await grantFor(machine, { key: stranger.privateKey }), 'hak'), 422);
-  await ok('Sai Product ID', reg(admin, await grantFor(machine, { product: 'com.hakgroup.khac' }), 'hak'), 422);
+  await ok('Giấy phép do khóa lạ ký', reg(install, await grantFor(machine, { key: stranger.privateKey }), 'hak'), 422);
+  await ok('Sai Product ID', reg(install, await grantFor(machine, { product: 'com.hakgroup.khac' }), 'hak'), 422);
   await ok(
     'Giấy phép hết hạn',
-    reg(admin, await grantFor(machine, { times: { issuedAt: now - 7200, expiresAt: now - 3600 } }), 'hak'),
+    reg(install, await grantFor(machine, { times: { issuedAt: now - 7200, expiresAt: now - 3600 } }), 'hak'),
     422
   );
   await ok(
     'Ngày cấp ở tương lai',
-    reg(admin, await grantFor(machine, { times: { issuedAt: now + 5 * 86400, expiresAt: now + 9 * 86400 } }), 'hak'),
+    reg(install, await grantFor(machine, { times: { issuedAt: now + 5 * 86400, expiresAt: now + 9 * 86400 } }), 'hak'),
     422
   );
-  await ok('Khóa riêng không thuộc yêu cầu', reg(admin, { ...good, d: (await A.newKeyPair()).d }, 'hak'), 422);
-  await ok('Sai MST mong đợi', reg(admin, good, 'hak', { tax: '0999999999' }), 422);
-  await ok('Công ty không có thông tin hợp lệ', reg(admin, await grantFor(machine, { company: {} }), 'hak'), 422);
+  await ok('Khóa riêng không thuộc yêu cầu', reg(install, { ...good, d: (await A.newKeyPair()).d }, 'hak'), 422);
+  await ok('Sai MST mong đợi', reg(install, good, 'hak', { tax: '0999999999' }), 422);
+  await ok('Công ty không có thông tin hợp lệ', reg(install, await grantFor(machine, { company: {} }), 'hak'), 422);
   assert.equal((await http('/db/native/license/status', undefined, admin)).json.enforced, false, 'Giấy phép lỗi không được ghi vào sổ');
 
   // Đăng ký hợp lệ: bắt đầu áp dụng giấy phép tại native.
-  const done = (await ok('Đăng ký giấy phép hợp lệ cho hak', reg(admin, good, 'hak', { tax: '0401447476' }), 200)).json;
+  const done = (await ok('Đăng ký giấy phép hợp lệ cho hak', reg(install, good, 'hak', { tax: '0401447476' }), 200)).json;
   assert.equal(done.installationId, machine);
   assert.equal(done.tax, '0401447476');
-  await ok('Mã cài đặt khác bị từ chối', reg(admin, await grantFor(A.newMachine(), { company: company('0401447477') }), 'dh'), 422);
+  await ok('Mã cài đặt khác bị từ chối', reg(install, await grantFor(A.newMachine(), { company: company('0401447477') }), 'dh'), 422);
   assert.deepEqual(await ids(admin), ['rec-hak'], 'Chỉ công ty có giấy phép: dữ liệu dh bị ẩn dù tài khoản có quyền dh');
   const toDh = await ok('Phiên đổi sang dh (công ty chưa có giấy phép)', http('/db/native/switch', { company: 'dh' }, admin), 200);
   await ok('dh chưa có giấy phép: đọc bị chặn', http('/db/query', { table: 'archive_records' }, toDh.json.session), 403);
+  const support = await ok(
+    'dh chưa có giấy phép: công cụ giữ đúng mã lỗi',
+    http('/download-files', { action: 'list' }, toDh.json.session),
+    403
+  );
+  assert.equal(support.json.error.code, 'license-missing');
   await ok('dh chưa có giấy phép: ghi bị chặn', http('/db/tx', putRecord('rec-x', 'dh'), toDh.json.session), 403);
   await ok('M6: dh chưa có giấy phép: /db/native/tx bị chặn', http('/db/native/tx', putRecord('rec-x', 'dh'), toDh.json.session), 403);
   await ok(
@@ -140,16 +149,16 @@ async function phaseA() {
   admin = relog.session;
 
   // Giấy phép cho phép nhưng tài khoản không có quyền; ràng buộc công ty↔MST.
-  await ok('Đăng ký giấy phép cho công ty qn', reg(admin, await grantFor(machine, { company: company('0401447478') }), 'qn'), 200);
+  await ok('Đăng ký giấy phép cho công ty qn', reg(install, await grantFor(machine, { company: company('0401447478') }), 'qn'), 200);
   await ok('Tài khoản không có qn: đăng nhập vào qn bị từ chối', login('qa_admin', 'qn'), 403);
   assert.deepEqual((await login('qa_admin')).json.companies, ['hak'], 'Giấy phép của qn không mở rộng quyền của tài khoản');
-  await ok('MST đã gắn với công ty khác', reg(admin, await grantFor(machine), 'dh'), 409);
+  await ok('MST đã gắn với công ty khác', reg(install, await grantFor(machine), 'dh'), 409);
 
   // Hết hạn: chỉ xem; gia hạn: ghi lại được; giấy phép cũ hơn không thay được mới hơn.
   const t0 = Math.floor(Date.now() / 1000); // mốc mới: các bước trước đã tốn vài giây (băm mật khẩu)
   const soonExpires = t0 + 12;
   const soon = await grantFor(machine, { company: company('0401447477'), times: { issuedAt: t0 - 10, expiresAt: soonExpires } });
-  await ok('Đăng ký giấy phép dh sắp hết hạn', reg(admin, soon, 'dh'), 200);
+  await ok('Đăng ký giấy phép dh sắp hết hạn', reg(install, soon, 'dh'), 200);
   const dhSession = await session('qa_admin', 'dh');
   const viewerDh = await session('qa_viewer', 'dh'); // vai trò xem; phiên mở khi còn hạn
   const denial = (perm) => ({
@@ -169,6 +178,8 @@ async function phaseA() {
   await ok('Còn hạn: ghi được', http('/db/tx', putRecord('rec-dh2', 'dh'), dhSession), 200);
   await new Promise((r) => setTimeout(r, Math.max(0, soonExpires * 1000 - Date.now()) + 1500));
   await ok('Hết hạn: ghi bị chặn', http('/db/tx', putRecord('rec-dh3', 'dh'), dhSession), 403);
+  const expiredOcr = await ok('OCR bị chặn sau khi giấy phép hết hạn', http('/ocr', { base64: '' }, dhSession), 403);
+  assert.equal(expiredOcr.json.error.code, 'license-expired');
   await ok('M6: hết hạn giữa phiên: /db/native/tx ghi bị chặn', http('/db/native/tx', putRecord('rec-dh5', 'dh'), dhSession), 403);
   assert.ok(
     (
@@ -195,13 +206,15 @@ async function phaseA() {
   assert.ok(!(await ids(dhSession)).some((i) => /rec-viewer-exp|rec-mix/.test(i)));
   await ok('Hết hạn vẫn sao lưu được (quản trị chính)', http('/db/backup', { name: 'expired' }, await session('qa_install')), 200);
   const states = (await http('/db/native/license/status', undefined, admin)).json.entries;
+  assert.deepEqual(states.map((e) => e.companyId).sort(), ['dh', 'hak']);
+  const ownerEntries = (await http('/db/native/license/status', undefined, install)).json.entries;
+  assert.deepEqual(ownerEntries.map((e) => e.companyId).sort(), ['dh', 'hak', 'qn']);
   assert.equal(states.find((e) => e.companyId === 'dh').state, 'expired');
   const renewed = await grantFor(machine, { company: company('0401447477'), times: { issuedAt: t0, expiresAt: t0 + 86400 } });
   await ok('Gia hạn giấy phép dh', reg(admin, renewed, 'dh'), 200);
   await ok('Sau gia hạn: ghi lại được', http('/db/tx', putRecord('rec-dh4', 'dh'), dhSession), 200);
   const older = await grantFor(machine, { company: company('0401447477'), times: { issuedAt: t0 - 100, expiresAt: t0 + 999999 } });
   await ok('Giấy phép cũ hơn không thay được giấy phép mới hơn', reg(admin, older, 'dh'), 409);
-  const install = await session('qa_install');
   assert.deepEqual(await ids(install), ['rec-dh', 'rec-dh2', 'rec-dh4', 'rec-hak'], 'Quản trị chính xem được mọi công ty có giấy phép');
 }
 async function phaseB() {

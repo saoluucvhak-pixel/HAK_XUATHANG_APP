@@ -82,6 +82,26 @@ async function main() {
       errors.filter((e) => !/403|scope|PERMISSION/i.test(e)),
       []
     );
+    // Tách luồng nhập cấu hình khỏi ca đổi công ty để mỗi ca chỉ thay đổi dữ liệu của chính nó.
+    const restorePage = await (await browser.newContext()).newPage();
+    await restorePage.goto(url);
+    await loginUi(restorePage, 'qa_admin');
+    assert.equal(await restorePage.evaluate(() => HAK.GSync.canConfigure()), false, 'Quản trị phụ không có quyền Google Sheet');
+    const restoration = restorePage.evaluate(async () => {
+      const gsync = { hak: { url: 'https://script.google.com/', token: 'synthetic-fixture' } };
+      const pack = HAK.Backup.packBuild();
+      if (!pack.gsyncOmitted || pack.gsync) throw Error('Gói của quản trị phụ phải loại Google Sheet');
+      const packed = await HAK.Backup.packApply({ ...pack, gsyncOmitted: false, gsync });
+      await HAK.Store.flush();
+      const legacy = { app: 'hak-bienban-backup', v: 1, keys: { 'hak.gsync.v2': { cos: gsync } }, archive: [] };
+      const restored = await HAK.Backup.restoreFile(new File([JSON.stringify(legacy)], 'backup-qa.json'), { mode: 'merge' });
+      return { packSkipped: packed.gsSkipped, restoreSkipped: restored.gsyncSkipped };
+    });
+    const confirm = restorePage.locator('#authStepUp');
+    await confirm.locator('input').fill(fx.PASSWORD);
+    await confirm.locator('button[type=submit]').click();
+    assert.deepEqual(await restoration, { packSkipped: true, restoreSkipped: 1 });
+    console.log('Quản trị phụ khôi phục và nhập gói, nhận thông báo bỏ qua Google Sheet.');
     console.log(
       'Nghiệp vụ qua phiên native: ghi theo công ty, đổi công ty rồi quay lại, sao lưu theo phạm vi, người chỉ xem không ghi được đều đạt.'
     );

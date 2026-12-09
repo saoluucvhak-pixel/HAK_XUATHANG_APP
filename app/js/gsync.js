@@ -28,7 +28,7 @@
   const canConfigure = () => {
     const native = HAK.NativeSession;
     if (native?.state === 'active') return native.account?.role === 'admin' && native.account?.primary === true;
-    return !HAK.Storage?.bootstrapOnly && (!HAK.Auth?.can || HAK.Auth.can('config.paths'));
+    return !HAK.Storage?.bootstrapOnly && (!HAK.Auth || HAK.Auth.isPrimary?.() === true);
   };
   function all() {
     if (!canConfigure()) return { cos: {} };
@@ -511,8 +511,15 @@
   }
   /** Báo cáo: trạng thái Sheet của công ty đang làm (hoặc mọi công ty đang xem khi bật "Xem tất cả"). */
   function renderStatus() {
+    const allowed = canConfigure();
+    for (const id of ['#repGsXH', '#coGs']) $(id)?.classList.toggle('d-none', !allowed);
     const s = $('#repGsStatus');
     if (!s) return;
+    s.hidden = !allowed;
+    if (!allowed) {
+      s.textContent = '';
+      return;
+    }
     const scope = HAK.Auth && HAK.Auth.scopeIds ? HAK.Auth.scopeIds('report') : null;
     const ids = scope || ((HAK.Config && HAK.Config.data.companies) || []).map((c) => c.id);
     s.innerHTML =
@@ -703,6 +710,7 @@
     init,
     render,
     renderStatus,
+    canConfigure,
     configured,
     test,
     push,

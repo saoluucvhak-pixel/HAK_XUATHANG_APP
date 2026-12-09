@@ -368,6 +368,7 @@
     });
   }
   async function render() {
+    $('#coGs')?.classList.toggle('d-none', !HAK.GSync?.canConfigure());
     if (!$('#page-contractoverview') || state.loading) return;
     state.loading = true;
     $('#coBody').innerHTML = '<div class="muted text-center py-4">Đang đọc dữ liệu…</div>';
@@ -585,7 +586,7 @@
       }
       if (e.target.closest('#coXls')) exportXls().catch((x) => toast(x.message || String(x), 'error'));
       else if (e.target.closest('#coPdf')) exportPdf().catch((x) => toast(x.message || String(x), 'error'));
-      else if (e.target.closest('#coGs')) {
+      else if (e.target.closest('#coGs') && HAK.GSync?.canConfigure()) {
         const b = e.target.closest('#coGs');
         HAK.UI.confirmClick(
           b,

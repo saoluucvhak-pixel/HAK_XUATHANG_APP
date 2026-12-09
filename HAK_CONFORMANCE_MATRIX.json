@@ -716,11 +716,11 @@
     {
       "id": "LC-03",
       "title": "Sai product/machine/request: không kích hoạt",
-      "status": "PARTIAL",
+      "status": "PASS",
       "evidence": [
         "tests/auth-license.test.cjs"
       ],
-      "note": "KCS: auth-license.test.cjs chưa có ca Product sai ở grant/request (chỉ có ở lớp native) (hạ từ PASS sau KCS độc lập)"
+      "note": "Kiểm ca yêu cầu của sản phẩm khác và grant đã ký cho yêu cầu của sản phẩm khác bằng khóa QA."
     },
     {
       "id": "LC-04",

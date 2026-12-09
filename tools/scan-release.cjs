@@ -22,11 +22,15 @@ const FORBIDDEN_CONTENT = [
   [/HAKR1-TEST-ONLY|HAKR1-OTHER-TEST/, 'khóa thử HAKR1'],
   [/HAK_LICENSE_(QA|BYPASS|SKIP)[A-Z_]*\s*[=:]/, 'cờ bypass giấy phép'],
   [
-    /^\s*(window\.)?HAK_RECOVERY_V1\s*=\s*true/m,
+    /(?:\bHAK_RECOVERY_V1\b|\[\s*['"]HAK_RECOVERY_V1['"]\s*\])\s*=(?!=|>)\s*\(*\s*true\b/,
     'cờ khôi phục HAKR1 đang bật mặc định (phải TẮT trong gói phát hành, trừ khi chủ dự án quyết định bật)',
   ],
 ];
 const ALLOW_RECOVERY_ON = process.env.HAK_ALLOW_RECOVERY_ON === '1';
+const withoutComments = (text) =>
+  text.replace(/<!--[^]*?-->|\/\*[^]*?\*\/|\/\/[^\r\n]*|"(?:\\[^]|[^"\\])*"|'(?:\\[^]|[^'\\])*'|`(?:\\[^]|[^`\\])*`/g, (token) =>
+    token.startsWith('/') || token.startsWith('<!--') ? ' ' : token
+  );
 
 function walk(dir, out = []) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -51,8 +55,9 @@ function scan(root) {
     if (size > 8 * 1024 * 1024) continue;
     const text = fs.readFileSync(file, 'utf8');
     for (const [re, why] of FORBIDDEN_CONTENT) {
-      if (ALLOW_RECOVERY_ON && /HAK_RECOVERY_V1/.test(re.source)) continue;
-      if (re.test(text)) problems.push(rel + ': ' + why);
+      const recoveryFlag = re.source.includes('HAK_RECOVERY_V1');
+      if (recoveryFlag && ALLOW_RECOVERY_ON) continue;
+      if (re.test(recoveryFlag ? withoutComments(text) : text)) problems.push(rel + ': ' + why);
     }
   }
   return problems;

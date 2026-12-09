@@ -226,6 +226,15 @@ class HakDb {
   _op(op, ctx) {
     const table = op.table;
     const t = this._tbl(table);
+    if (table === 'kv' && ctx?.hiddenKvPrefixes?.length) {
+      const key = op.op === 'put' ? op.row?.key : (op.key?.key ?? op.key);
+      if (
+        op.op === 'clear' ||
+        (op.op === 'del' && typeof key !== 'string') ||
+        (typeof key === 'string' && ctx.hiddenKvPrefixes.some((prefix) => key.startsWith(prefix)))
+      )
+        throw new HakDbError('scope', 'Thao tác ghi này cần quyền quản trị bản cài.');
+    }
     if (op.op === 'put') {
       const row = op.row || {};
       for (const c of Object.keys(row)) this._col(t, c, table);
@@ -402,6 +411,11 @@ class HakDb {
       args = w.args.slice();
     const conds = [];
     if (w.sql) conds.push(w.sql);
+    if (table === 'kv')
+      for (const prefix of ctx?.hiddenKvPrefixes || []) {
+        conds.push('substr(key, 1, length(?)) <> ?');
+        args.push(prefix, prefix);
+      }
     if (t.company && ctx && ctx.scope) {
       conds.push('(company_id IS NULL OR company_id IN (' + (ctx.scope.map(() => '?').join(',') || "''") + '))');
       args.push(...ctx.scope);

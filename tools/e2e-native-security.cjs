@@ -197,6 +197,49 @@ async function main() {
   assert.ok(adminStatus.file && adminStatus.dataDir && adminStatus.counts);
   await ok('P0: danh sách tải yêu cầu đăng nhập', http('/download-files', { action: 'list' }), 401);
   await ok('P0: danh sách tải hoạt động với phiên đã đăng nhập', http('/download-files', { action: 'list' }, entry), 200);
+  for (const [route, body] of [
+    ['/downloads', { action: 'create', name: 'hak-qa-denied' }],
+    ['/ocr', { base64: '' }],
+  ]) {
+    const denied = await ok('P0: vai trò xem bị chặn ở ' + route, http(route, body, viewer), 403);
+    assert.equal(denied.json.error.code, 'scope');
+  }
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const { createHash } = require('node:crypto');
+  const temp = fs.mkdtempSync(path.join(adminStatus.dataDir, 'scope-qa-'));
+  const document = path.join(temp, 'fixture.txt');
+  const junction = path.join(temp, 'junction');
+  const fileScope = createHash('sha256')
+    .update(JSON.stringify(['fx-qa_admin', 'dh']))
+    .digest('hex');
+  const history = path.join(adminStatus.dataDir, 'download-history-' + fileScope + '.json');
+  try {
+    fs.writeFileSync(document, 'Dữ liệu thử');
+    fs.symlinkSync(temp, junction, 'junction');
+    const linkDocument = path.join(junction, 'fixture.txt');
+    fs.writeFileSync(history, JSON.stringify([document, linkDocument, '\\\\localhost\\qa-share\\fixture.txt']));
+    const own = await ok(
+      'P0: danh sách tải chỉ theo tài khoản và công ty đang làm',
+      http('/download-files', { action: 'list' }, adminDh),
+      200
+    );
+    assert.ok(own.json.items.some((item) => item.path === document && item.exists));
+    for (const session of [adminHak, entry]) {
+      const other = await ok('P0: phiên khác không thấy tệp thử', http('/download-files', { action: 'list' }, session), 200);
+      assert.ok(!other.json.items.some((item) => item.path === document));
+      await ok('P0: phiên khác không xác minh tệp thử', http('/verify-download', { path: document }, session), 400);
+    }
+    await ok('P0: phiên đúng xác minh được tệp', http('/verify-download', { path: document }, adminDh), 200);
+    for (const blockedPath of [linkDocument, '\\\\localhost\\qa-share\\fixture.txt']) {
+      await ok('P0: chặn xác minh đường dẫn chuyển hướng hoặc UNC', http('/verify-download', { path: blockedPath }, adminDh), 400);
+      for (const action of ['open', 'reveal'])
+        await ok('P0: chặn thao tác ' + action, http('/download-files', { action, path: blockedPath }, adminDh), 400);
+    }
+  } finally {
+    fs.rmSync(history, { force: true });
+    fs.rmSync(temp, { force: true, recursive: true });
+  }
   const restrictedKeys = ['hak.gsync.v2', 'hak.tpl.guikho', 'hak.yearbook.v1', 'hak.autobk', 'hak.backup.last'];
   for (const [role, session] of [
     ['entry', entry],
@@ -485,6 +528,14 @@ async function main() {
     for (const secret of [fx.PASSWORD, 'attacker-secret-1', token, entry, install])
       assert.ok(!log.includes(secret), 'M5: nhật ký không chứa bí mật');
   }
+  for (let attempt = 0; attempt < 5; attempt++)
+    await ok('P0: xác nhận sai mật khẩu', http('/db/activate', { password: 'qa-wrong-secret', expected: {} }, install), 401);
+  const locked = await ok('P0: step-up báo khóa', http('/db/activate', { password: fx.PASSWORD, expected: {} }, install), 429);
+  assert.equal(locked.json.error.code, 'locked');
+  const registration = { wire: 'qa', code: 'qa', setup: '{}', x: 'qa', d: 'qa', companyId: 'hak', password: fx.PASSWORD };
+  const denied = await ok('P0: đăng ký báo khóa', http('/db/native/license/register', registration, install), 429);
+  assert.equal(denied.json.error.code, 'locked');
+  await login('qa_admin', 'hak');
   console.log('Bảo mật native H1–H3: toàn bộ ca hợp lệ và không hợp lệ đều đạt.');
 }
 main().catch((e) => {
