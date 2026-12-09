@@ -99,7 +99,7 @@ partial class HAKDocs {
       else if(oact=="assign"){if(!NativeStepOk(ses,data,ref code,ref resp)){}else{resp=db.OwnershipAssign(Get(data,"entity","") as string,Get(data,"id","") as string,Get(data,"company","") as string,ses.User,Get(data,"reason","") as string,ownAllowed);SecLog("ownership-assign",path,200,"ok");}}
       else throw new HakDbException("bad-request","Hành động không hỗ trợ");
      }
-     else if(path=="/db/backup"){if(ses.Scope!=null&&!ses.Full)throw new HakDbException("scope","Chỉ tài khoản toàn quyền mới sao lưu toàn bộ cơ sở dữ liệu");var bdir=Get(data,"dir",null) as string;resp=String.IsNullOrEmpty(bdir)?db.Backup(Path.Combine(DataDir,"backups",SafeBackupName((string)Get(data,"name","")))):BackupToDir(db,data,bdir);}
+     else if(path=="/db/backup"){if(ses.Scope!=null&&!ses.Full)throw new HakDbException("scope","Chỉ tài khoản toàn quyền mới sao lưu toàn bộ cơ sở dữ liệu");var bdir=Get(data,"dir",null) as string;if(String.IsNullOrEmpty(bdir)&&Object.Equals(Get(data,"useDefaultDir",false),true))bdir=Path.Combine(DataDir,"backups");resp=String.IsNullOrEmpty(bdir)?db.Backup(Path.Combine(DataDir,"backups",SafeBackupName((string)Get(data,"name","")))):BackupToDir(db,data,bdir);}
      }
     }
    }

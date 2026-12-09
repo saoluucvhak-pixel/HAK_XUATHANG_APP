@@ -60,17 +60,17 @@ async function login(p) {
   const defaultDir = path.join(DATA, 'backups');
   const cfg0 = await p.evaluate(() => HAK.Backup.sqlCfg());
   check(cfg0.on && cfg0.freq === 'day' && cfg0.keep === 30, 'cấu hình mặc định: bật, mỗi ngày, giữ 30');
-  check(
-    (await p.evaluate(() => HAK.Backup.sqlDir())).replace(/[\\/]+/g, '/') === defaultDir.replace(/[\\/]+/g, '/'),
-    'thư mục mặc định = <thư mục dữ liệu>/backups'
-  );
+  // Status tối thiểu không cung cấp đường dẫn. Kiểm nhánh này cả với SQLite tham chiếu.
+  await p.evaluate(() => delete HAK.Storage.status.dataDir);
+  check((await p.evaluate(() => HAK.Backup.sqlDir())) === '', 'không cần đọc đường dẫn dữ liệu từ trạng thái SQLite');
 
   console.log('1) Tới hạn → tự sao lưu một lần; chưa tới hạn → không chạy lại');
   const r1 = await p.evaluate(async () => {
     const r = await HAK.Backup.sqlTick();
-    return r ? { ok: true, integrity: r.integrity, path: r.path } : { ok: false };
+    return r ? { ok: true, integrity: r.integrity, dir: r.dir } : { ok: false };
   });
   check(r1.ok && r1.integrity === 'ok', 'sqlTick lần đầu: đã sao lưu, integrity_check đạt');
+  check(String(r1.dir || '').replace(/[\\/]+/g, '/') === defaultDir.replace(/[\\/]+/g, '/'), 'HAKDocs chọn đúng thư mục backups mặc định');
   const f1 = listBk(defaultDir);
   check(
     f1.length === 1 && fs.statSync(path.join(defaultDir, f1[0])).size > 0,

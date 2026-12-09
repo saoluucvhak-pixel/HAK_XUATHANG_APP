@@ -315,8 +315,7 @@
     if (!sqlAvailable()) throw new Error('Chỉ dùng được ở bản Windows đang lưu dữ liệu bằng SQLite.');
     const cfg = sqlCfg(),
       dir = sqlDir(cfg);
-    if (!dir) throw new Error('Chưa xác định được thư mục sao lưu SQLite. Chọn thư mục ở mục "Thư mục sao lưu SQLite".');
-    const body = { dir, keep: cfg.keep };
+    const body = { ...(dir ? { dir } : { useDefaultDir: true }), keep: cfg.keep };
     if (opts && opts.name) body.name = opts.name;
     try {
       const r = await HAK.Storage.call('/db/backup', body);
@@ -1599,9 +1598,7 @@
       '<div class="mb-1 fw-semibold small">Thư mục sao lưu SQLite</div>' +
       (sqlAvailable()
         ? '<div class="input-group mb-1"><input class="form-control" id="sqDir" type="text" placeholder="' +
-          esc(
-            HAK.BackupSchedule.defaultDir(((HAK.Storage && HAK.Storage.status) || {}).dataDir) || 'Đường dẫn đầy đủ, ví dụ D:\\SaoLuu\\HAK'
-          ) +
+          esc(HAK.BackupSchedule.defaultDir(((HAK.Storage && HAK.Storage.status) || {}).dataDir) || 'Để trống để dùng thư mục mặc định') +
           '" value="' +
           esc(sc.dir) +
           '" aria-label="Thư mục sao lưu SQLite"><button class="btn btn-outline-secondary" id="sqDirSave" type="button">Lưu</button><button class="btn btn-outline-secondary" id="sqDirDefault" type="button" title="Dùng thư mục mặc định (backups trong thư mục dữ liệu)">Mặc định</button></div>' +
