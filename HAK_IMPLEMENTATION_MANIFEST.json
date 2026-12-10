@@ -170,7 +170,9 @@
     "tests": [
       "Nhánh codex/v4-native-license-and-tz-hardening: node tools/check.cjs, format:check, lint đạt; tests 892 đạt, 0 lỗi, 1 bỏ qua ở TZ mặc định và Asia/Ho_Chi_Minh; TZ=Asia/Ho_Chi_Minh npm run verify đạt; npm run quality gate đạt 0 lỗi/cảnh báo, incomplete=true.",
       "Build Windows Run 48470576656 đạt compile, smoke, native self-tests (gồm 31 vector V4 và registry), NSIS, cài/nâng cấp/gỡ; lượt đầu 48470274122 phát hiện thời điểm cũ trong self-test registry, được sửa ở 0cba547.",
-      "npm run release bị sandbox từ chối; npm run scan:release chưa đạt vì dist/app chưa có. Artifact setup mới đã tải/xác minh từ run 48470576656; các workflow kiểm chứng sau pin còn chờ.",
+      "CI PR #99 run 48487168916 trên SHA 3de26dd đạt accept-windows đầy đủ, Node 20/22/24, smoke/e2e, npm run release và scan-release. Cục bộ release bị sandbox từ chối.",
+      "Artifact QA được xác minh từ run 48470576656; artifact verify 48485891866, pinned native/license gate 48485892886 và production upgrade 48485892033 đều đạt sau pin.",
+      "Windows acceptance cũ kỳ vọng 401 cho đăng nhập đang khóa; đã cập nhật kiểm tra 429 + retryAfter + Retry-After ở 3de26dd và xác minh trên run 48487168916.",
       "npm test 750/750 (thêm tests/auth-lockout.test.cjs, tests/license-clock.test.cjs)",
       "smoke, e2e:license-reset/multi/company, roundtrip, roundtrip-cross, persist-keys(+sqlite), month-backup, login-modes: đạt trên môi trường Linux/Chromium",
       "npm test 756/756; e2e-license-expiry (IDB+SQLite) đạt",
@@ -181,6 +183,31 @@
       "recovery-parity (3), e2e-recovery (IDB+SQLite), e2e-recovery-html đạt"
     ],
     "ciRuns": [
+      {
+        "name": "HAK quality PR #99 (Node 20/22/24, smoke, accept-windows)",
+        "runId": 48487168916,
+        "status": "PASS"
+      },
+      {
+        "name": "HAK quality push (Node 20/22/24, smoke, accept-windows)",
+        "runId": 48487163020,
+        "status": "PASS"
+      },
+      {
+        "name": "verify-build-artifact",
+        "runId": 48485891866,
+        "status": "PASS"
+      },
+      {
+        "name": "verify-pinned-exe (native/license QA)",
+        "runId": 48485892886,
+        "status": "PASS"
+      },
+      {
+        "name": "upgrade-production",
+        "runId": 48485892033,
+        "status": "PASS"
+      },
       {
         "name": "Build Windows setup (artifact 16364787870)",
         "runId": 48470576656,
@@ -263,9 +290,7 @@
   },
   "progress": {
     "blockers": [
-      "npm run release bị sandbox từ chối nên chưa có scan:release trên dist/app của nhánh.",
-      "verify-build-artifact, verify-pinned-exe, upgrade-production và license QA riêng chưa chạy sau pin mới.",
-      "PR #91–#93 còn các commit riêng/xếp chồng; chưa đóng hoặc xóa nhánh khi chưa đối chiếu/lưu nội dung riêng.",
+      "PR #91–#93 đã đóng theo yêu cầu; ba nhánh remote được giữ nguyên vì vẫn có commit riêng chưa đối chiếu/tích hợp. Không xóa các nhánh này.",
       "Chưa có bằng chứng quét QR trên giấy và backfill dữ liệu thực tế."
     ],
     "decisions": [
@@ -274,7 +299,7 @@
       "D1 hết hạn chặn ghi nghiệp vụ cho công ty nhưng giữ quyền xem, xuất và sao lưu.",
       "HAK_RECOVERY_V1 tắt mặc định trong gói Windows và portable."
     ],
-    "nextAction": "Chạy verify-build-artifact, verify-pinned-exe và upgrade-production với pin run 48470576656; tiếp tục kiểm soát PR #91–#93 còn commit riêng trước khi đóng/dọn.",
+    "nextAction": "Đối chiếu/lưu hoặc tích hợp các commit riêng trên ba nhánh đã giữ; tiếp tục thu thập bằng chứng QR giấy và backfill dữ liệu thực tế.",
     "jsModulePlan": {
       "backup.js": "Tách giao diện lịch và nhắc sao lưu khỏi luồng journal/khôi phục; giữ kiểm tra dữ liệu và lock tại lớp điều phối.",
       "report.js": "Tách cách trình bày và đọc lại báo cáo. Giữ phép tính và quy đổi hiện tại.",

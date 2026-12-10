@@ -8,18 +8,18 @@ Nhánh `codex/v4-native-license-and-tz-hardening` tạo từ `origin/main` SHA `
 
 | Kiểm tra | Kết quả |
 |---|---|
-| `node tools/check.cjs`, `npm run format:check`, `npm run lint` | Đạt trên commit `0cba547dbaaec24217e4f3de3b8b45268009a873`. |
+| `node tools/check.cjs`, `npm run format:check`, `npm run lint` | Đạt cục bộ trên commit `0cba547dbaaec24217e4f3de3b8b45268009a873`; CI test matrix Node 20/22/24 cũng đạt trên `3de26dd`. |
 | `node --test tests/*.test.cjs` | 892 đạt, 0 lỗi, 1 bỏ qua. |
 | `TZ=Asia/Ho_Chi_Minh node --test tests/*.test.cjs` | 892 đạt, 0 lỗi, 1 bỏ qua. |
 | `TZ=Asia/Ho_Chi_Minh npm run verify` | Đạt: check, format, lint, 892 test (1 bỏ qua), smoke. |
 | `npm run quality` | Gate đạt: 0 lỗi, 0 cảnh báo; báo cáo `incomplete=true`. |
-| `npm run release` / `npm run scan:release` | Release preparation bị sandbox từ chối; scan trực tiếp báo chưa có `dist/app`, nên chưa có kết quả scan portable của nhánh. |
-| Build Windows + native self-test + NSIS + test cài/nâng cấp/gỡ | [Run 48470576656](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/48470576656) đạt. Lượt đầu 48470274122 phát hiện self-test registry dùng thời điểm cũ sau khi LastSeen đã tiến; đã sửa test và lượt thứ hai đạt. |
+| `npm run release` / `npm run scan:release` | Bị sandbox từ chối khi chạy cục bộ; CI trên `3de26dd` đã chạy `npm run release` và `node tools/scan-release.cjs dist/app` thành công trên Node 20/22/24. |
+| Build Windows + native self-test + NSIS + test cài/nâng cấp/gỡ | [Run 48470576656](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/48470576656) đạt và tạo artifact; [accept-windows trên SHA `3de26dd`](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/48487168916) đạt toàn bộ build/native/installer/Edge acceptance. Lượt build đầu 48470274122 phát hiện self-test registry dùng thời điểm cũ sau khi LastSeen đã tiến; đã sửa ở 0cba547. Một lượt acceptance trước đó bắt gặp test cũ kỳ vọng 401 cho tài khoản khóa; test đã đồng bộ contract 429 trong 3de26dd và chạy xanh. |
 | Artifact QA | `HAK_QuanLyXuatHang_Setup_v2.28.0.exe`, 5,179,662 bytes, SHA-256 `20e1b17c0d84f45b54fa7fade13d8c2e9356a45261378fe013fbf3fb46170328`; HAKDocs SHA-256 `a5dfb5b3f958dcd363fe1ac96329bebc49a6087785e64eb7effdda20a16ac0c5`. Pin cập nhật trong `installer/qa-artifact-pin.json`. |
-| `verify-build-artifact`, `verify-pinned-exe`, `upgrade-production` | Chưa dispatch sau khi cập nhật pin. |
-| License QA | Không thấy workflow riêng trong `.github/workflows`; `build-setup.yml` đã chạy 31 vector V4 và native license registry self-test thành công. |
+| `verify-build-artifact`, `verify-pinned-exe`, `upgrade-production` | Đạt sau cập nhật pin: [artifact verify 48485891866](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/48485891866), [pinned EXE/native/license 48485892886](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/48485892886), [production upgrade 48485892033](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/48485892033). Upgrade từ 2.27.1, license thật và dữ liệu được xác minh thành công. |
+| License QA | Không có workflow riêng trong `.github/workflows`; 31 vector V4 và native license registry self-test đạt trong build. Pinned EXE QA chạy e2e native/license và production boundaries; workflow upgrade xác minh license production thật. |
 
-Các PR cũ #91, #92, #93 vẫn mở và xếp chồng lần lượt theo nhánh credential-validation → credential-store → native-login-core. Chưa đóng hoặc xóa các nhánh vì các PR còn commit riêng; cần đối chiếu/lưu nội dung riêng trước khi dọn.
+Các PR cũ #91, #92, #93 đã đóng theo yêu cầu. Các nhánh remote `hak/v2.28.0-native-credential-validation`, `hak/v2.28.0-native-credential-store`, `hak/v2.28.0-native-login-core` vẫn được giữ nguyên vì còn commit riêng chưa đối chiếu/tích hợp; không xóa nhánh.
 
 | Tiêu chí V4.0 | Phạm vi và CI cần đối chiếu |
 |---|---|
