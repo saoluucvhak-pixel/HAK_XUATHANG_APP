@@ -1039,7 +1039,7 @@ partial class HAKDocs {
   try{
    var registry=new NativeLicenseRegistry(Path.Combine(dir,"native-licenses.bin"));
    if(registry.Load()!=null)return false;
-   if(NativeLicenseRegistry.StateOf(null,"hak",100)!="none")return false;
+   if(NativeLicenseRegistry.EvaluateState(null,"hak",100)!="none")return false;
    Func<string,long,long,string,LicenseResult> grant=(tax,issued,expires,machine)=>new LicenseResult{Tax=tax,Name="Công ty "+tax,Machine=machine,IssuedAt=issued,ExpiresAt=expires,WireHash="h"};
    LicenseState saved;
    if(registry.Register(grant("0401447476",1000,5000,"M1"),"hak",2000,out saved).Length!=0)return false;
@@ -1052,9 +1052,12 @@ partial class HAKDocs {
    if(registry.Register(grant("0401447477",1500,12000,"M1"),"dh",2700,out saved).Length!=0)return false; // renewal
    var state=registry.Load();
    if(state.Entries.Count!=2||state.Entries.First(e=>e.CompanyId=="dh").ExpiresAt!=12000)return false;
-   if(NativeLicenseRegistry.StateOf(state,"hak",3000)!="ok"||NativeLicenseRegistry.StateOf(state,"hak",5000)!="expired")return false;
-   if(NativeLicenseRegistry.StateOf(state,"qn",3000)!="unlicensed")return false;
-   if(NativeLicenseRegistry.StateOf(state,"hak",2700-3601)!="clock")return false; // clock moved back past the last recorded time
+   if(registry.StateOf(state,"hak",3000)!="ok"||state.LastSeen!=3000)return false;
+   if(registry.Load().LastSeen!=3000)return false; // forward progress is written durably at the checkpoint interval
+   if(registry.StateOf(state,"hak",5000)!="expired"||state.LastSeen!=5000)return false;
+   if(registry.Load().LastSeen!=5000)return false; // expired status still advances the durable anti-rollback clock
+   if(NativeLicenseRegistry.EvaluateState(state,"qn",3000)!="unlicensed")return false;
+   if(NativeLicenseRegistry.EvaluateState(state,"hak",4700)!="ok"||NativeLicenseRegistry.EvaluateState(state,"hak",4699)!="clock")return false; // 300s tolerance, then fail closed
    File.WriteAllBytes(registry.Path,new byte[]{1,2,3,4});
    try{registry.Load();return false;}catch(CryptographicException){}catch(InvalidDataException){}
    return true;
@@ -1156,6 +1159,7 @@ partial class HAKDocs {
   if(args.Length==1&&args[0]=="--selftest-native-accounts")return NativeAccountsSelfTest();
   if(args.Length==1&&args[0]=="--selftest-credential-store")return CredentialStoreSelfTest();
   if(args.Length==1&&args[0]=="--selftest-native-login")return NativeLoginSelfTest();
+  if(args.Length==1&&args[0]=="--selftest-retry-after")return LoginRetryHeaderSelfTest()?0:1;
   if(args.Length==1&&args[0]=="--selftest-native-account-routes")return NativeAccountRoutes.SelfTest()?0:1;
   if(args.Length==1&&args[0]=="--selftest-native-sessions")return NativeSessionRegistry.SelfTest()?0:1;
   if(args.Length==2&&args[0]=="--selftest-native-permissions")return NativePermissionSelfTest(args[1]);

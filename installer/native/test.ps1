@@ -29,6 +29,8 @@ try {
   if ($store.ExitCode -ne 0) { throw 'Native credential store self-test failed' }
   $login = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--selftest-native-login' -Wait -PassThru
   if ($login.ExitCode -ne 0) { throw 'Native login integration self-test failed' }
+  $retryAfter = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--selftest-retry-after' -Wait -PassThru
+  if ($retryAfter.ExitCode -ne 0) { throw 'Native Retry-After response self-test failed' }
   $nativeRoutes = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--selftest-native-account-routes' -Wait -PassThru
   if ($nativeRoutes.ExitCode -ne 0) { throw 'Native account endpoint dispatch self-test failed' }
   $sessions = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--selftest-native-sessions' -Wait -PassThru

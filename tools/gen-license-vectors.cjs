@@ -88,6 +88,18 @@ async function main() {
   add('không có thông tin công ty', f, g, {});
   ({ f, g } = await mk({ company: { ...company, MST: '12345' } }));
   add('MST sai định dạng', f, g, {});
+  ({ f, g } = await mk({ company: { ...company, MaHS: '0123456789' } }));
+  add('Mã HS đủ 10 chữ số, giữ số 0 đầu', f, g, { ok: true, tax: '0401447476' });
+  for (const [name, MaHS] of [
+    ['thiếu Mã HS', undefined],
+    ['Mã HS ngắn hơn 10 chữ số', '123456789'],
+    ['Mã HS dài hơn 10 chữ số', '12345678901'],
+    ['Mã HS có ký tự không phải số', '12345A7890'],
+    ['Mã HS kiểu số làm mất số 0 đầu', 123456789],
+  ]) {
+    ({ f, g } = await mk({ company: { ...company, MaHS } }));
+    add(name, f, g, {});
+  }
   ({ f, g } = await mk({ times: { issuedAt: now - 60, expiresAt: now + 3600 } }));
   add('sắp hết hạn nhưng còn hạn', f, g, { ok: true, tax: '0401447476', expiresAt: now + 3600 });
   // Giấy phép bị ký bằng khóa riêng của người khác nhưng gắn đúng yêu cầu: chữ ký không khớp khóa công khai đang tin cậy.

@@ -6,7 +6,7 @@
 (function (root) {
   'use strict';
   const HAK = (root.HAK = root.HAK || {});
-  const { hasNum } = HAK.Util || (typeof require === 'function' ? require('./util.js') : {}); // hàm dùng chung (util.js)
+  const { hasNum, localDateISO } = HAK.Util || (typeof require === 'function' ? require('./util.js') : {}); // hàm dùng chung (util.js)
   const $ = (s) => document.querySelector(s);
   const esc = (s) =>
     String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -330,7 +330,7 @@
     lots.forEach((L) => {
       if (L.fromTs != null)
         ev.push([
-          new Date(L.fromTs).toISOString().slice(0, 10),
+          localDateISO(L.fromTs),
           'Xuất hàng',
           'Xuất hàng ' +
             (L.ship || '') +

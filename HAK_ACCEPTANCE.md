@@ -2,6 +2,21 @@
 
 Chuẩn áp dụng là [HAK Master V4.0](HAK_MASTER_V4.0.md). Hệ thống dùng chung một kho và kiểm phạm vi công ty ở HAKDocs theo ngoại lệ B1 đã duyệt. Không bật Recovery mới trong bản này.
 
+## Đợt hardening native / múi giờ (chưa nghiệm thu)
+
+Nhánh `codex/v4-native-license-and-tz-hardening` được tạo tại `f070eb28f90ed577e08b01b68f2f14a38c1a7e72` (`origin/main`). Đã sửa chuyển ngày địa phương, giới hạn URL cập nhật chỉ tới HTTPS trên repo chuẩn, kiểm Mã HS 10 chữ số giữ số 0 đầu, thêm thời gian khóa đăng nhập/`Retry-After`, cập nhật tiến triển `LastSeen` của sổ native với dung sai lùi 300 giây, và từ chối reparse point trong đường dẫn tải.
+
+| Kiểm tra | Kết quả |
+|---|---|
+| `TZ=Asia/Ho_Chi_Minh npm run verify` | Đạt: check, lint, format, 892 test (1 bỏ qua), smoke. |
+| `TZ=UTC npm test` | Đạt: 892 test (1 bỏ qua). Kiểm thử ngày địa phương và URL cập nhật 9/9 ở cả hai TZ. |
+| `npm run quality` | Gate đạt: 0 lỗi, 0 cảnh báo; báo cáo đánh dấu `incomplete=true`. |
+| Sinh vector license | 31 vector khóa thử; chưa chạy self-test trên HAKDocs Windows. |
+| Windows native build | Chưa đạt/chưa xác minh: lần gọi đầu phát hiện lỗi cú pháp và lỗi overload; đã sửa, nhưng lệnh build tiếp theo bị môi trường từ chối. Chưa có EXE/setup mới hoặc SHA-256 để ghim. |
+| CI | Chưa chạy trên nhánh này; không thể xác thực GitHub CLI do quyền đọc thông tin xác thực bị từ chối. |
+
+Các nhánh remote cũ chưa bị xóa. `hak/v2.28.0-native-credential-store` còn 4 commit riêng, `hak/v2.28.0-native-credential-validation` còn 4 commit riêng, `handoff/license-center-rc1` còn 1 commit riêng, trong khi `hak/v2.28.0-native-login-core` đã nằm trong `origin/main`. Cần lưu/đối chiếu các commit riêng trước mọi thao tác dọn nhánh.
+
 | Tiêu chí V4.0 | Phạm vi và CI cần đối chiếu |
 |---|---|
 | TC01–TC06 | Nghiệp vụ xuất hàng và số liệu: `accept:release`, `e2e:customs`, `e2e:reports`, `e2e:carrier`, `e2e:excel-template`, `e2e:archive-ops`, `e2e:export-parity`. |

@@ -2,7 +2,8 @@
 (function (root) {
   'use strict';
   const HAK = (root.HAK = root.HAK || {}),
-    SF = root.HAKSmartFilter.core;
+    SF = root.HAKSmartFilter.core,
+    localDateISO = (HAK.Util || (typeof require === 'function' ? require('./util.js') : {})).localDateISO;
   function h(tag, attrs, kids) {
     const e = document.createElement(tag);
     Object.entries(attrs || {}).forEach(([k, v]) => {
@@ -72,7 +73,7 @@
     return { key, label, type: 'multi', options, match: (r, sel) => SF.inSet(sel, value(r)) };
   }
   function day(value) {
-    if (typeof value === 'number') return Number.isFinite(value) ? new Date(value).toISOString().slice(0, 10) : '';
+    if (typeof value === 'number') return Number.isFinite(value) ? localDateISO(value) : '';
     return SF.parseVN(String(value || '').trim()) || '';
   }
   function dateMatch(value, from, to) {

@@ -8,11 +8,16 @@ const rel = (tag, extra) =>
   Object.assign(
     {
       tag_name: tag,
-      html_url: 'https://x/r',
+      html_url: 'https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/releases/tag/' + tag,
       draft: false,
       prerelease: false,
       body: 'SHA-256: `' + 'a'.repeat(64) + '`',
-      assets: [{ name: 'HAK_QuanLyXuatHang_Setup_v' + tag.slice(1) + '.exe', browser_download_url: 'https://x/setup.exe' }],
+      assets: [
+        {
+          name: 'HAK_QuanLyXuatHang_Setup_v' + tag.slice(1) + '.exe',
+          browser_download_url: 'https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/releases/download/' + tag + '/setup.exe',
+        },
+      ],
     },
     extra
   );
@@ -25,11 +30,43 @@ test('so sánh phiên bản', () => {
 });
 test('đọc release: lấy bộ cài + SHA-256; bỏ bản nháp / tiền phát hành / thẻ lạ', () => {
   const r = U.parseRelease(rel('v2.18.0'));
-  assert.deepEqual([r.version, r.setupUrl, r.sha256], ['2.18.0', 'https://x/setup.exe', 'a'.repeat(64)]);
+  assert.deepEqual(
+    [r.version, r.url, r.setupUrl, r.sha256],
+    [
+      '2.18.0',
+      'https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/releases/tag/v2.18.0',
+      'https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/releases/download/v2.18.0/setup.exe',
+      'a'.repeat(64),
+    ]
+  );
   assert.equal(U.parseRelease(rel('v2.18.0', { draft: true })), null);
   assert.equal(U.parseRelease(rel('v2.18.0', { prerelease: true })), null);
   assert.equal(U.parseRelease(rel('nightly')), null);
   assert.equal(U.parseRelease(null), null);
+});
+test('parseRelease bỏ qua url không phải HTTPS trong repo và fallback URL/asset không hợp lệ', () => {
+  const base = rel('v2.18.0');
+  for (const url of [
+    'javascript:alert(1)',
+    'http://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/releases/tag/v2.18.0',
+    'https://github.com.evil.example/saoluucvhak-pixel/HAK_XUATHANG_APP/releases/tag/v2.18.0',
+    'https://evil.example/saoluucvhak-pixel/HAK_XUATHANG_APP/releases/tag/v2.18.0',
+  ]) {
+    const parsed = U.parseRelease({ ...base, html_url: url });
+    assert.equal(parsed.url, U.PAGE, url);
+  }
+  for (const setupUrl of [
+    'javascript:alert(1)',
+    'http://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/setup.exe',
+    'https://github.com.evil.example/saoluucvhak-pixel/HAK_XUATHANG_APP/setup.exe',
+    'https://evil.example/saoluucvhak-pixel/HAK_XUATHANG_APP/setup.exe',
+  ]) {
+    const parsed = U.parseRelease({
+      ...base,
+      assets: [{ name: 'HAK_QuanLyXuatHang_Setup_v2.18.0.exe', browser_download_url: setupUrl }],
+    });
+    assert.equal(parsed.setupUrl, '', setupUrl);
+  }
 });
 test('kết luận: có bản mới / đang mới nhất / chạy bản mới hơn / không rõ', () => {
   assert.equal(U.verdict('2.17.0', U.parseRelease(rel('v2.18.0'))).state, 'new');

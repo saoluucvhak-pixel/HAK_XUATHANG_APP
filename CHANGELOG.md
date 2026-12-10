@@ -2,6 +2,10 @@
 
 ## Chưa phát hành
 
+- Hardening đang nghiệm thu: ngày nghiệp vụ dùng ngày địa phương ổn định quanh nửa đêm UTC; bộ kiểm tra cập nhật chỉ chấp nhận HTTPS trên repo chuẩn.
+- Tăng kiểm tra native cho MaHS có đủ 10 chữ số, trạng thái lùi đồng hồ, và thời gian khóa trả về cùng `Retry-After`; chặn đường dẫn tải qua reparse point.
+- Chưa có bản Windows mới, SHA-256 installer ghim, hay CI cho nhánh này; xem trạng thái và các nhánh còn commit riêng trong `HAK_ACCEPTANCE.md`.
+
 - Giới hạn đăng ký và xem giấy phép theo phạm vi công ty của phiên native. Khóa đăng nhập theo tài khoản và báo rõ trạng thái tạm khóa khi xác nhận mật khẩu.
 - Áp dụng quyền ghi cho OCR và tạo thư mục. Tách lịch sử tải theo tài khoản và công ty. Từ chối UNC và điểm chuyển hướng khi mở hoặc kiểm tra tệp đã lưu.
 - Bỏ qua có thông báo cấu hình Google Sheet trong khôi phục và gói cài đặt khi thiếu quyền quản trị bản cài. Đồng bộ kiểm tra Host và khóa KV của máy chủ Node tham chiếu.

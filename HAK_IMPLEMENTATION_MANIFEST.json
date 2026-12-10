@@ -5,10 +5,10 @@
   "repository": {
     "url": "https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP",
     "baseBranch": "main",
-    "baseSha": "5c8a569a336bc2875d8b43e24020dc40e2334e23",
-    "workBranch": "codex/v4-native-hardening",
-    "headSha": "Xem commit dựng trong installer/qa-artifact-pin.json và HAK_ACCEPTANCE.md",
-    "pullRequest": "Nhánh rà soát tiếp nối PR #96",
+    "baseSha": "f070eb28f90ed577e08b01b68f2f14a38c1a7e72",
+    "workBranch": "codex/v4-native-license-and-tz-hardening",
+    "headSha": "Chưa commit; trạng thái workspace được ghi trong HAK_ACCEPTANCE.md",
+    "pullRequest": "Chưa tạo; chưa có CI cho nhánh này",
     "sourceVersion": "2.27.1",
     "targetVersion": "2.28.0"
   },
@@ -168,6 +168,8 @@
     ],
     "requirements": [],
     "tests": [
+      "Đợt codex/v4-native-license-and-tz-hardening (chưa nghiệm thu Windows): TZ=Asia/Ho_Chi_Minh npm run verify đạt; TZ=UTC npm test 892 đạt, 1 bỏ qua; hai TZ chạy tests/local-date và update-check 9/9; npm run quality 0 lỗi/cảnh báo (incomplete=true).",
+      "31 vector khóa thử được sinh; chưa chạy native self-test, build setup hoặc CI trên nhánh do lệnh build tiếp theo bị từ chối và quyền GitHub không khả dụng.",
       "npm test 750/750 (thêm tests/auth-lockout.test.cjs, tests/license-clock.test.cjs)",
       "smoke, e2e:license-reset/multi/company, roundtrip, roundtrip-cross, persist-keys(+sqlite), month-backup, login-modes: đạt trên môi trường Linux/Chromium",
       "npm test 756/756; e2e-license-expiry (IDB+SQLite) đạt",
