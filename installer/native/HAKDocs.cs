@@ -1056,7 +1056,7 @@ partial class HAKDocs {
    if(registry.Load().LastSeen!=3000)return false; // forward progress is written durably at the checkpoint interval
    if(registry.StateOf(state,"hak",5000)!="expired"||state.LastSeen!=5000)return false;
    if(registry.Load().LastSeen!=5000)return false; // expired status still advances the durable anti-rollback clock
-   if(NativeLicenseRegistry.EvaluateState(state,"qn",3000)!="unlicensed")return false;
+   if(NativeLicenseRegistry.EvaluateState(state,"qn",5000)!="unlicensed")return false;
    if(NativeLicenseRegistry.EvaluateState(state,"hak",4700)!="ok"||NativeLicenseRegistry.EvaluateState(state,"hak",4699)!="clock")return false; // 300s tolerance, then fail closed
    File.WriteAllBytes(registry.Path,new byte[]{1,2,3,4});
    try{registry.Load();return false;}catch(CryptographicException){}catch(InvalidDataException){}
