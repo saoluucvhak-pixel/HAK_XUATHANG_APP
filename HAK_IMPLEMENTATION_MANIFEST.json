@@ -290,8 +290,8 @@
   },
   "progress": {
     "blockers": [
-      "PR #91–#93 đã đóng theo yêu cầu; ba nhánh remote được giữ nguyên vì vẫn có commit riêng chưa đối chiếu/tích hợp. Không xóa các nhánh này.",
-      "Chưa có bằng chứng quét QR trên giấy và backfill dữ liệu thực tế."
+      "PR #99 vẫn mở và chưa có review; CI xanh, nhưng quyền merge không được cấp. Chờ review/quyết định merge từ người có quyền.",
+      "Diff retry trạng thái SQLite trên credential-validation và credential-store đã được đối chiếu, review và xác định trùng nhau; vì ngoài phạm vi PR #99, giữ riêng trên hai nhánh, không xóa. native-login-core không có diff so với origin/main."
     ],
     "decisions": [
       "Giữ giao thức HAK4/HAKA4/.haksetup, khóa production, Product ID và App ID.",
@@ -299,7 +299,7 @@
       "D1 hết hạn chặn ghi nghiệp vụ cho công ty nhưng giữ quyền xem, xuất và sao lưu.",
       "HAK_RECOVERY_V1 tắt mặc định trong gói Windows và portable."
     ],
-    "nextAction": "Đối chiếu/lưu hoặc tích hợp các commit riêng trên ba nhánh đã giữ; tiếp tục thu thập bằng chứng QR giấy và backfill dữ liệu thực tế.",
+    "nextAction": "Theo dõi review PR #99; chỉ người có quyền mới quyết định merge. Giữ nguyên ba nhánh credential đã đối chiếu; không trộn thay đổi retry SQLite ngoài phạm vi vào PR #99.",
     "jsModulePlan": {
       "backup.js": "Tách giao diện lịch và nhắc sao lưu khỏi luồng journal/khôi phục; giữ kiểm tra dữ liệu và lock tại lớp điều phối.",
       "report.js": "Tách cách trình bày và đọc lại báo cáo. Giữ phép tính và quy đổi hiện tại.",
