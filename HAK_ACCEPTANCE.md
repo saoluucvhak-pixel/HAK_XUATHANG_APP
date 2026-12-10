@@ -2,20 +2,24 @@
 
 Chuẩn áp dụng là [HAK Master V4.0](HAK_MASTER_V4.0.md). Hệ thống dùng chung một kho và kiểm phạm vi công ty ở HAKDocs theo ngoại lệ B1 đã duyệt. Không bật Recovery mới trong bản này.
 
-## Đợt hardening native / múi giờ (chưa nghiệm thu)
+## Đợt hardening native / múi giờ (đang nghiệm thu)
 
-Nhánh `codex/v4-native-license-and-tz-hardening` được tạo tại `f070eb28f90ed577e08b01b68f2f14a38c1a7e72` (`origin/main`). Đã sửa chuyển ngày địa phương, giới hạn URL cập nhật chỉ tới HTTPS trên repo chuẩn, kiểm Mã HS 10 chữ số giữ số 0 đầu, thêm thời gian khóa đăng nhập/`Retry-After`, cập nhật tiến triển `LastSeen` của sổ native với dung sai lùi 300 giây, và từ chối reparse point trong đường dẫn tải.
+Nhánh `codex/v4-native-license-and-tz-hardening` tạo từ `origin/main` SHA `f070eb28f90ed577e08b01b68f2f14a38c1a7e72`. PR [#99](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/99) đang mở. Giữ nguyên Product ID `com.hakgroup.xuathang`, giao thức HAK4/HAKA4, public key production và trạng thái OFF của HAK_RECOVERY_V1. Đã sửa ngày địa phương, URL cập nhật chỉ nhận HTTPS từ repo chuẩn, xác thực MaHS 10 chữ số giữ số 0 đầu, tiến triển LastSeen với dung sai rollback 300 giây, khóa đăng nhập kèm retryAfter/Retry-After, và chặn reparse point trong đường dẫn tải.
 
 | Kiểm tra | Kết quả |
 |---|---|
-| `TZ=Asia/Ho_Chi_Minh npm run verify` | Đạt: check, lint, format, 892 test (1 bỏ qua), smoke. |
-| `TZ=UTC npm test` | Đạt: 892 test (1 bỏ qua). Kiểm thử ngày địa phương và URL cập nhật 9/9 ở cả hai TZ. |
-| `npm run quality` | Gate đạt: 0 lỗi, 0 cảnh báo; báo cáo đánh dấu `incomplete=true`. |
-| Sinh vector license | 31 vector khóa thử; chưa chạy self-test trên HAKDocs Windows. |
-| Windows native build | Chưa đạt/chưa xác minh: lần gọi đầu phát hiện lỗi cú pháp và lỗi overload; đã sửa, nhưng lệnh build tiếp theo bị môi trường từ chối. Chưa có EXE/setup mới hoặc SHA-256 để ghim. |
-| CI | Chưa chạy trên nhánh này; không thể xác thực GitHub CLI do quyền đọc thông tin xác thực bị từ chối. |
+| `node tools/check.cjs`, `npm run format:check`, `npm run lint` | Đạt trên commit `0cba547dbaaec24217e4f3de3b8b45268009a873`. |
+| `node --test tests/*.test.cjs` | 892 đạt, 0 lỗi, 1 bỏ qua. |
+| `TZ=Asia/Ho_Chi_Minh node --test tests/*.test.cjs` | 892 đạt, 0 lỗi, 1 bỏ qua. |
+| `TZ=Asia/Ho_Chi_Minh npm run verify` | Đạt: check, format, lint, 892 test (1 bỏ qua), smoke. |
+| `npm run quality` | Gate đạt: 0 lỗi, 0 cảnh báo; báo cáo `incomplete=true`. |
+| `npm run release` / `npm run scan:release` | Release preparation bị sandbox từ chối; scan trực tiếp báo chưa có `dist/app`, nên chưa có kết quả scan portable của nhánh. |
+| Build Windows + native self-test + NSIS + test cài/nâng cấp/gỡ | [Run 48470576656](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/48470576656) đạt. Lượt đầu 48470274122 phát hiện self-test registry dùng thời điểm cũ sau khi LastSeen đã tiến; đã sửa test và lượt thứ hai đạt. |
+| Artifact QA | `HAK_QuanLyXuatHang_Setup_v2.28.0.exe`, 5,179,662 bytes, SHA-256 `20e1b17c0d84f45b54fa7fade13d8c2e9356a45261378fe013fbf3fb46170328`; HAKDocs SHA-256 `a5dfb5b3f958dcd363fe1ac96329bebc49a6087785e64eb7effdda20a16ac0c5`. Pin cập nhật trong `installer/qa-artifact-pin.json`. |
+| `verify-build-artifact`, `verify-pinned-exe`, `upgrade-production` | Chưa dispatch sau khi cập nhật pin. |
+| License QA | Không thấy workflow riêng trong `.github/workflows`; `build-setup.yml` đã chạy 31 vector V4 và native license registry self-test thành công. |
 
-Các nhánh remote cũ chưa bị xóa. `hak/v2.28.0-native-credential-store` còn 4 commit riêng, `hak/v2.28.0-native-credential-validation` còn 4 commit riêng, `handoff/license-center-rc1` còn 1 commit riêng, trong khi `hak/v2.28.0-native-login-core` đã nằm trong `origin/main`. Cần lưu/đối chiếu các commit riêng trước mọi thao tác dọn nhánh.
+Các PR cũ #91, #92, #93 vẫn mở và xếp chồng lần lượt theo nhánh credential-validation → credential-store → native-login-core. Chưa đóng hoặc xóa các nhánh vì các PR còn commit riêng; cần đối chiếu/lưu nội dung riêng trước khi dọn.
 
 | Tiêu chí V4.0 | Phạm vi và CI cần đối chiếu |
 |---|---|
