@@ -177,6 +177,8 @@ internal static class LicenseV4
         catch (Exception) { return Fail("Không giải mã được thông tin công ty trong giấy phép."); }
         var name = (Text(company, "TenCty") ?? "").Trim();
         var tax = NormTax(Text(company, "MST"));
+        var maHs = Text(company, "MaHS");
+        if (String.IsNullOrEmpty(maHs) || !Regex.IsMatch(maHs, @"^\d{10}$")) return Fail("Mã HS trong giấy phép phải là chuỗi đúng 10 chữ số.");
         if (name.Length == 0 || !Regex.IsMatch(tax, @"^(\d{10}|\d{10}-\d{3}|\d{13})$")) return Fail("Giấy phép không có thông tin công ty hợp lệ.");
         if (expectedTax != null && !String.Equals(NormTax(expectedTax), tax, StringComparison.Ordinal)) return Fail("Mã số thuế trong giấy phép không khớp công ty.");
         return new LicenseResult { Tax = tax, Name = name, Machine = machine, IssuedAt = issuedAt, ExpiresAt = expiresAt, WireHash = WireHash(wire) };
@@ -205,6 +207,8 @@ public sealed class LicenseState
 internal sealed class NativeLicenseRegistry
 {
     static readonly byte[] Entropy = Encoding.UTF8.GetBytes("HAK_XUATHANG/native-licenses/v1");
+    const long ClockToleranceSeconds = 300;
+    static readonly object RegistryGate = new object();
     readonly string file;
     internal NativeLicenseRegistry(string path) { file = path; }
     internal string Path { get { return file; } }
@@ -212,10 +216,31 @@ internal sealed class NativeLicenseRegistry
     // null = chưa có sổ (bản chưa đăng ký giấy phép ở native). Ném InvalidDataException/CryptographicException nếu sổ hỏng (xử lý fail-closed).
     internal LicenseState Load()
     {
-        if (!File.Exists(file)) return null;
-        var info = new FileInfo(file);
-        if (info.Length < 1 || info.Length > 1048576 || (info.Attributes & FileAttributes.ReparsePoint) != 0) throw new InvalidDataException("license registry");
-        var raw = ProtectedData.Unprotect(File.ReadAllBytes(file), Entropy, DataProtectionScope.CurrentUser);
+        byte[] sealedBytes = null;
+        for (int attempt = 0; attempt < 4; attempt++)
+        {
+            try
+            {
+                if (!File.Exists(file)) return null;
+                var info = new FileInfo(file);
+                if (info.Length < 1 || info.Length > 1048576 || (info.Attributes & FileAttributes.ReparsePoint) != 0) throw new InvalidDataException("license registry");
+                using (var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                {
+                    if (stream.Length < 1 || stream.Length > 1048576) throw new InvalidDataException("license registry");
+                    sealedBytes = new byte[(int)stream.Length];
+                    int read = 0;
+                    while (read < sealedBytes.Length)
+                    {
+                        int n = stream.Read(sealedBytes, read, sealedBytes.Length - read);
+                        if (n == 0) throw new IOException("license registry read");
+                        read += n;
+                    }
+                }
+                break;
+            }
+            catch (IOException) { if (attempt == 3) throw; System.Threading.Thread.Sleep(25); }
+        }
+        var raw = ProtectedData.Unprotect(sealedBytes, Entropy, DataProtectionScope.CurrentUser);
         try
         {
             var state = new JavaScriptSerializer().Deserialize<LicenseState>(Encoding.UTF8.GetString(raw));
@@ -228,7 +253,7 @@ internal sealed class NativeLicenseRegistry
             }
             return state;
         }
-        finally { Array.Clear(raw, 0, raw.Length); }
+        finally { Array.Clear(raw, 0, raw.Length); Array.Clear(sealedBytes, 0, sealedBytes.Length); }
     }
     internal void Save(LicenseState state)
     {
@@ -251,29 +276,87 @@ internal sealed class NativeLicenseRegistry
     internal string Register(LicenseResult r, string companyId, long nowSec, out LicenseState saved)
     {
         saved = null;
-        var state = Load();
-        if (state == null) state = new LicenseState { Version = 1, InstallationId = r.Machine, LastSeen = nowSec, Entries = new List<LicenseEntry>() };
-        if (!String.Equals(state.InstallationId, r.Machine, StringComparison.Ordinal)) return "Giấy phép thuộc bản cài khác.";
-        var existing = state.Entries.FirstOrDefault(e => e.Tax == r.Tax);
-        var taken = state.Entries.FirstOrDefault(e => e.CompanyId == companyId);
-        if (taken != null && taken.Tax != r.Tax) return "Công ty này đã gắn với một giấy phép khác.";
-        if (existing != null && existing.CompanyId != companyId) return "Giấy phép này đã gắn với công ty khác trong bản cài.";
-        if (existing != null && r.IssuedAt < existing.IssuedAt) return "Giấy phép cũ hơn giấy phép đã đăng ký.";
-        var entry = new LicenseEntry { Tax = r.Tax, CompanyId = companyId, Name = r.Name, IssuedAt = r.IssuedAt, ExpiresAt = r.ExpiresAt, RegisteredAt = nowSec, WireHash = r.WireHash };
-        if (existing != null) state.Entries.Remove(existing);
-        state.Entries.Add(entry);
-        state.LastSeen = Math.Max(state.LastSeen, nowSec);
-        Save(state);
-        saved = state;
-        return "";
+        lock (RegistryGate)
+        {
+            FileStream guard = null;
+            var lockFile = file + ".lock";
+            var deadline = DateTime.UtcNow.AddSeconds(5);
+            while (guard == null)
+            {
+                try { guard = new FileStream(lockFile, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+                catch (IOException) { if (DateTime.UtcNow >= deadline) throw; System.Threading.Thread.Sleep(25); }
+            }
+            using (guard)
+            {
+                var state = Load();
+                if (state == null) state = new LicenseState { Version = 1, InstallationId = r.Machine, LastSeen = nowSec, Entries = new List<LicenseEntry>() };
+                if (!String.Equals(state.InstallationId, r.Machine, StringComparison.Ordinal)) return "Giấy phép thuộc bản cài khác.";
+                var existing = state.Entries.FirstOrDefault(e => e.Tax == r.Tax);
+                var taken = state.Entries.FirstOrDefault(e => e.CompanyId == companyId);
+                if (taken != null && taken.Tax != r.Tax) return "Công ty này đã gắn với một giấy phép khác.";
+                if (existing != null && existing.CompanyId != companyId) return "Giấy phép này đã gắn với công ty khác trong bản cài.";
+                if (existing != null && r.IssuedAt < existing.IssuedAt) return "Giấy phép cũ hơn giấy phép đã đăng ký.";
+                var entry = new LicenseEntry { Tax = r.Tax, CompanyId = companyId, Name = r.Name, IssuedAt = r.IssuedAt, ExpiresAt = r.ExpiresAt, RegisteredAt = nowSec, WireHash = r.WireHash };
+                if (existing != null) state.Entries.Remove(existing);
+                state.Entries.Add(entry);
+                state.LastSeen = Math.Max(state.LastSeen, nowSec);
+                Save(state);
+                saved = state;
+                return "";
+            }
+        }
     }
     // Trạng thái hiệu lực của một công ty theo sổ: null state = chưa áp dụng ở native.
-    internal static string StateOf(LicenseState state, string companyId, long nowSec)
+    internal static string EvaluateState(LicenseState state, string companyId, long nowSec)
     {
         if (state == null || state.Entries.Count == 0) return "none";
-        if (nowSec < state.LastSeen - 3600) return "clock"; // đồng hồ bị lùi: không tin thời hạn, chặn ghi
+        if (nowSec < state.LastSeen - ClockToleranceSeconds) return "clock";
         var e = state.Entries.FirstOrDefault(x => x.CompanyId == companyId);
         if (e == null) return "unlicensed";
         return e.ExpiresAt <= nowSec ? "expired" : "ok";
+    }
+    // Runtime check records forward movement. Durable writes are throttled to five minutes or a UTC day rollover.
+    internal string StateOf(LicenseState state, string companyId, long nowSec)
+    {
+        lock (RegistryGate)
+        {
+            var status = EvaluateState(state, companyId, nowSec);
+            if (state == null || state.Entries.Count == 0 || status == "clock" || nowSec <= state.LastSeen) return status;
+            var previous = state.LastSeen;
+            state.LastSeen = nowSec;
+            var epoch = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            var dayChanged = epoch.AddSeconds(previous).Date != epoch.AddSeconds(nowSec).Date;
+            if (nowSec - previous < 300 && !dayChanged) return status;
+            FileStream guard = null;
+            var deadline = DateTime.UtcNow.AddMilliseconds(250);
+            try
+            {
+                while (guard == null)
+                {
+                    try { guard = new FileStream(file + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+                    catch (IOException) { if (DateTime.UtcNow >= deadline) { state.LastSeen = previous; return "clock"; } System.Threading.Thread.Sleep(20); }
+                }
+                using (guard)
+                {
+                    var current = Load();
+                    if (current == null || current.Entries.Count == 0) { state.LastSeen = previous; return "none"; }
+                    var currentStatus = EvaluateState(current, companyId, nowSec);
+                    if (currentStatus == "clock") { state.LastSeen = previous; return currentStatus; }
+                    if (nowSec > current.LastSeen)
+                    {
+                        current.LastSeen = nowSec;
+                        Save(current);
+                    }
+                    state.LastSeen = Math.Max(state.LastSeen, nowSec);
+                    return currentStatus;
+                }
+            }
+            catch (Exception e)
+            {
+                if (!(e is IOException || e is UnauthorizedAccessException || e is CryptographicException)) throw;
+                state.LastSeen = previous;
+                return "clock"; // persistence errors block writes without turning a brief file race into an unhandled read failure
+            }
+        }
     }
 }

@@ -250,6 +250,14 @@ jobs:
             if ([int]$res.StatusCode -ne $code) { throw "${what}: cần $code nhưng nhận $($res.StatusCode) $($res.Content)" }
             Write-Host "ĐẠT: ${what} ($code)"
           }
+          function ExpectLocked($res, $what) {
+            if ([int]$res.StatusCode -ne 429) { throw "${what}: cần 429 nhưng nhận $($res.StatusCode) $($res.Content)" }
+            $body = $res.Content | ConvertFrom-Json
+            $retry = 0
+            if ($body.error.code -ne 'locked' -or -not [int]::TryParse([string]$body.error.retryAfter, [ref]$retry) -or $retry -lt 1 -or $retry -gt 30) { throw "${what}: phản hồi khóa hoặc retryAfter không hợp lệ: $($res.Content)" }
+            if ([string]$res.Headers['Retry-After'] -ne [string]$retry) { throw "${what}: header Retry-After không khớp retryAfter=$retry" }
+            Write-Host "ĐẠT: ${what} (429, Retry-After $retry giây)"
+          }
           function Rows($session, $table) {
             $r = Call 'POST' '/db/native/query' @{ table = $table; count = $true; cols = @('id', 'company_id') } $session
             Expect $r 200 "Đọc $table"
@@ -403,13 +411,13 @@ jobs:
 
             # 8. Khóa khi nhập sai: 5 lần sai thì ngay cả mật khẩu đúng cũng bị từ chối, và vẫn khóa sau khi mở lại app.
             for ($i = 1; $i -le 5; $i++) { Expect (Login 'qa_admin' "sai-lan-$i-xxxx" $null) 401 "Nhập sai lần $i" }
-            Expect (Login 'qa_admin' $good $null) 401 'Đang khóa: mật khẩu đúng vẫn bị từ chối'
+            ExpectLocked (Login 'qa_admin' $good $null) 'Đang khóa: mật khẩu đúng vẫn bị từ chối'
           } finally { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
           Start-Sleep -Seconds 2
           $p = Start-Hak
           try {
             $script:tok = [regex]::Match((Get-Content app/native/hakdocs-token.js -Raw), "HAK_DOCS_TOKEN='([0-9a-f]{32})'").Groups[1].Value
-            Expect (Login 'qa_admin' $good $null) 401 'Khóa còn hiệu lực sau khi mở lại app'
+            ExpectLocked (Login 'qa_admin' $good $null) 'Khóa còn hiệu lực sau khi mở lại app'
             Start-Sleep -Seconds 33
             Expect (Login 'qa_admin' $good $null) 200 'Hết thời gian khóa: đăng nhập lại được'
           } finally { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; Remove-Item -Recurse -Force $fx -ErrorAction SilentlyContinue }

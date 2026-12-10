@@ -2,6 +2,25 @@
 
 Chuẩn áp dụng là [HAK Master V4.0](HAK_MASTER_V4.0.md). Hệ thống dùng chung một kho và kiểm phạm vi công ty ở HAKDocs theo ngoại lệ B1 đã duyệt. Không bật Recovery mới trong bản này.
 
+## Đợt hardening native / múi giờ (đang nghiệm thu)
+
+Nhánh `codex/v4-native-license-and-tz-hardening` tạo từ `origin/main` SHA `f070eb28f90ed577e08b01b68f2f14a38c1a7e72`. PR [#99](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/99) vẫn mở trên SHA `3484c73f19667755d4d60ac59c79b3c38779293f`; push CI và PR CI đều đạt (PR run `48499940000`, attempt 2), chưa có review và trạng thái merge là `CLEAN`. Merge chưa được phép theo manifest. Giữ nguyên Product ID `com.hakgroup.xuathang`, giao thức HAK4/HAKA4, public key production và trạng thái OFF của HAK_RECOVERY_V1. Đã sửa ngày địa phương, URL cập nhật chỉ nhận HTTPS từ repo chuẩn, xác thực MaHS 10 chữ số giữ số 0 đầu, tiến triển LastSeen với dung sai rollback 300 giây, khóa đăng nhập kèm retryAfter/Retry-After, và chặn reparse point trong đường dẫn tải.
+
+| Kiểm tra | Kết quả |
+|---|---|
+| `node tools/check.cjs`, `npm run format:check`, `npm run lint` | Đạt cục bộ trên commit `0cba547dbaaec24217e4f3de3b8b45268009a873`; CI test matrix Node 20/22/24 cũng đạt trên `3de26dd`. |
+| `node --test tests/*.test.cjs` | 892 đạt, 0 lỗi, 1 bỏ qua. |
+| `TZ=Asia/Ho_Chi_Minh node --test tests/*.test.cjs` | 892 đạt, 0 lỗi, 1 bỏ qua. |
+| `TZ=Asia/Ho_Chi_Minh npm run verify` | Đạt: check, format, lint, 892 test (1 bỏ qua), smoke. |
+| `npm run quality` | Gate đạt: 0 lỗi, 0 cảnh báo; báo cáo `incomplete=true`. |
+| `npm run release` / `npm run scan:release` | Bị sandbox từ chối khi chạy cục bộ; CI trên `3de26dd` đã chạy `npm run release` và `node tools/scan-release.cjs dist/app` thành công trên Node 20/22/24. |
+| Build Windows + native self-test + NSIS + test cài/nâng cấp/gỡ | [Run 48470576656](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/48470576656) đạt và tạo artifact; [accept-windows trên SHA `3de26dd`](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/48487168916) đạt toàn bộ build/native/installer/Edge acceptance. Lượt build đầu 48470274122 phát hiện self-test registry dùng thời điểm cũ sau khi LastSeen đã tiến; đã sửa ở 0cba547. Một lượt acceptance trước đó bắt gặp test cũ kỳ vọng 401 cho tài khoản khóa; test đã đồng bộ contract 429 trong 3de26dd và chạy xanh. |
+| Artifact QA | `HAK_QuanLyXuatHang_Setup_v2.28.0.exe`, 5,179,662 bytes, SHA-256 `20e1b17c0d84f45b54fa7fade13d8c2e9356a45261378fe013fbf3fb46170328`; HAKDocs SHA-256 `a5dfb5b3f958dcd363fe1ac96329bebc49a6087785e64eb7effdda20a16ac0c5`. Pin cập nhật trong `installer/qa-artifact-pin.json`. |
+| `verify-build-artifact`, `verify-pinned-exe`, `upgrade-production` | Đạt sau cập nhật pin: [artifact verify 48485891866](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/48485891866), [pinned EXE/native/license 48485892886](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/48485892886), [production upgrade 48485892033](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/48485892033). Upgrade từ 2.27.1, license thật và dữ liệu được xác minh thành công. Trên SHA `3484c73`: [push CI 48499933599](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/48499933599) và [PR CI 48499940000](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/48499940000), gồm `accept-windows`, smoke và Node 20/22/24, đều đạt. Attempt 1 của PR run gặp lỗi bài `e2e-company-scope` tại kiểm tra bộ lọc `BL-HAK` sau khi mở lại app; attempt 2 và push run đều đạt, không thay đổi mã/test. |
+| License QA | Không có workflow riêng trong `.github/workflows`; 31 vector V4 và native license registry self-test đạt trong build. Pinned EXE QA chạy e2e native/license và production boundaries; workflow upgrade xác minh license production thật. |
+
+Các PR cũ #91, #92, #93 đã đóng theo yêu cầu. Đã đối chiếu các commit còn riêng trên ba nhánh remote: `native-credential-validation` và `native-credential-store` có cùng một diff về retry lỗi mạng tạm thời cho thăm dò trạng thái SQLite; `native-login-core` không có diff so với `origin/main`. Hai review không phát hiện vấn đề hành vi/chuẩn mã và các test SQLite, archive, year-close được báo đạt. Thay đổi SQLite nằm ngoài phạm vi hardening native/múi giờ nên không gộp vào PR #99; giữ nguyên cả ba nhánh remote, không xóa.
+
 | Tiêu chí V4.0 | Phạm vi và CI cần đối chiếu |
 |---|---|
 | TC01–TC06 | Nghiệp vụ xuất hàng và số liệu: `accept:release`, `e2e:customs`, `e2e:reports`, `e2e:carrier`, `e2e:excel-template`, `e2e:archive-ops`, `e2e:export-parity`. |

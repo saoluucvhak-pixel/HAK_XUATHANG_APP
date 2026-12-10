@@ -26,7 +26,8 @@ partial class HAKDocs {
  static string Root {get{return Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,".."));}}
  [System.Runtime.InteropServices.DllImport("shell32.dll")]static extern int SHGetKnownFolderPath(ref Guid id,uint flags,IntPtr token,out IntPtr path);
  static string Downloads(){var id=new Guid("374DE290-123F-4565-9164-39C4925E467B");IntPtr p;int hr=SHGetKnownFolderPath(ref id,0,IntPtr.Zero,out p);if(hr!=0)System.Runtime.InteropServices.Marshal.ThrowExceptionForHR(hr);try{return System.Runtime.InteropServices.Marshal.PtrToStringUni(p);}finally{System.Runtime.InteropServices.Marshal.FreeCoTaskMem(p);}}
- static string DownloadFolder(string name){var root=Path.GetFullPath(Downloads());if(String.IsNullOrWhiteSpace(name))return root;name=name.Trim();if(name.Length>100||name.IndexOfAny(Path.GetInvalidFileNameChars())>=0||name=="."||name==".."||name.EndsWith(".")||name.EndsWith(" ")||System.Text.RegularExpressions.Regex.IsMatch(name,@"^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])($|\.)",System.Text.RegularExpressions.RegexOptions.IgnoreCase))throw new Exception("Tên thư mục không hợp lệ. Không dùng ký tự / \\ : * ? hoặc tên thiết bị Windows.");var target=Path.GetFullPath(Path.Combine(root,name));if(!target.StartsWith(root.TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))throw new Exception("Thư mục phải nằm trong Downloads.");return target;}
+ static string DownloadFolder(string name){var root=Path.GetFullPath(Downloads());if(String.IsNullOrWhiteSpace(name)){RejectReparseAncestors(root);return root;}name=name.Trim();if(name.Length>100||name.IndexOfAny(Path.GetInvalidFileNameChars())>=0||name=="."||name==".."||name.EndsWith(".")||name.EndsWith(" ")||System.Text.RegularExpressions.Regex.IsMatch(name,@"^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])($|\.)",System.Text.RegularExpressions.RegexOptions.IgnoreCase))throw new Exception("Tên thư mục không hợp lệ. Không dùng ký tự / \\ : * ? hoặc tên thiết bị Windows.");var target=Path.GetFullPath(Path.Combine(root,name));if(!target.StartsWith(root.TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))throw new Exception("Thư mục phải nằm trong Downloads.");RejectReparseAncestors(target);return target;}
+ static void RejectReparseAncestors(string path){var full=Path.GetFullPath(path);var parts=new Stack<string>();for(var p=full;!String.IsNullOrEmpty(p);p=Path.GetDirectoryName(p))parts.Push(p);foreach(var part in parts){try{if((File.GetAttributes(part)&FileAttributes.ReparsePoint)!=0)throw new IOException("Không dùng liên kết hoặc điểm chuyển hướng cho tệp tải.");}catch(FileNotFoundException){}catch(DirectoryNotFoundException){}}}
  static string LegacyDownloadLog {get{return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"HAK_XUATHANG","download-history.json");}}
  static string DownloadLog(DbSession session){
   var scope=session==null?"single":Json.Serialize(new[]{session.AccountId,session.ActiveCompany});
@@ -54,10 +55,7 @@ partial class HAKDocs {
      !System.Text.RegularExpressions.Regex.IsMatch(path,@"^[A-Za-z]:[\\/]")||path.IndexOf(':',2)>=0)
    throw new IOException("Đường dẫn tệp tải không hợp lệ.");
   string full=Path.GetFullPath(path);
-  var parents=new Stack<string>();
-  for(var part=full;!String.IsNullOrEmpty(part);part=Path.GetDirectoryName(part))parents.Push(part);
-  foreach(var part in parents)
-   if((File.GetAttributes(part)&FileAttributes.ReparsePoint)!=0)throw new IOException("Không dùng liên kết hoặc điểm chuyển hướng cho tệp tải.");
+  RejectReparseAncestors(full);
   return full;
  }
  static bool IsSafeDownloadPath(string path){
@@ -100,6 +98,7 @@ partial class HAKDocs {
  }
  static string Sha256Hex(byte[] bytes){using(var h=SHA256.Create())return BitConverter.ToString(h.ComputeHash(bytes)).Replace("-","").ToLowerInvariant();}
  static void AtomicWriteFile(string target,byte[] bytes){
+  RejectReparseAncestors(target);
   var dir=Path.GetDirectoryName(Path.GetFullPath(target));
   CleanOrphanParts(target);
   string temp=Path.Combine(dir,Path.GetFileName(target)+"."+Guid.NewGuid().ToString("N")+".part");

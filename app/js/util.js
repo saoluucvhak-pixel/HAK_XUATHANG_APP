@@ -10,6 +10,13 @@
   const hasNum = (v) => v !== null && v !== undefined && v !== '' && isFinite(+v);
   /** 'yyyy-mm-dd…' → 'dd/mm/yyyy' ('' nếu không phải ngày ISO). */
   const vnDate = (iso) => (iso && /^\d{4}-\d\d-\d\d/.test(iso) ? iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4) : '');
+  /** Date/timestamp → YYYY-MM-DD theo ngày địa phương, không đổi sang ngày UTC. */
+  function localDateISO(value) {
+    const date = value instanceof Date ? value : new Date(value);
+    if (!Number.isFinite(date.getTime())) return '';
+    const pad = (n) => String(n).padStart(2, '0');
+    return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate());
+  }
 
   const SAFE_ID_RE = /^[A-Za-z0-9_.:|-]{1,128}$/;
   const isPlainObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -462,6 +469,7 @@
   HAK.Util = {
     hasNum,
     vnDate,
+    localDateISO,
     asNum,
     asOptNum,
     asId,

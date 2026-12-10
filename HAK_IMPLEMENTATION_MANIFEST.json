@@ -5,17 +5,17 @@
   "repository": {
     "url": "https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP",
     "baseBranch": "main",
-    "baseSha": "5c8a569a336bc2875d8b43e24020dc40e2334e23",
-    "workBranch": "codex/v4-native-hardening",
-    "headSha": "Xem commit dựng trong installer/qa-artifact-pin.json và HAK_ACCEPTANCE.md",
-    "pullRequest": "Nhánh rà soát tiếp nối PR #96",
+    "baseSha": "f070eb28f90ed577e08b01b68f2f14a38c1a7e72",
+    "workBranch": "codex/v4-native-license-and-tz-hardening",
+    "headSha": "0cba547dbaaec24217e4f3de3b8b45268009a873 (commit nguồn dựng artifact)",
+    "pullRequest": "https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/99",
     "sourceVersion": "2.27.1",
     "targetVersion": "2.28.0"
   },
   "permissions": {
     "commit": true,
     "push": true,
-    "pullRequest": false,
+    "pullRequest": true,
     "merge": false,
     "release": false,
     "tag": false,
@@ -168,6 +168,11 @@
     ],
     "requirements": [],
     "tests": [
+      "Nhánh codex/v4-native-license-and-tz-hardening: node tools/check.cjs, format:check, lint đạt; tests 892 đạt, 0 lỗi, 1 bỏ qua ở TZ mặc định và Asia/Ho_Chi_Minh; TZ=Asia/Ho_Chi_Minh npm run verify đạt; npm run quality gate đạt 0 lỗi/cảnh báo, incomplete=true.",
+      "Build Windows Run 48470576656 đạt compile, smoke, native self-tests (gồm 31 vector V4 và registry), NSIS, cài/nâng cấp/gỡ; lượt đầu 48470274122 phát hiện thời điểm cũ trong self-test registry, được sửa ở 0cba547.",
+      "CI PR #99 run 48487168916 trên SHA 3de26dd đạt accept-windows đầy đủ, Node 20/22/24, smoke/e2e, npm run release và scan-release. Cục bộ release bị sandbox từ chối.",
+      "Artifact QA được xác minh từ run 48470576656; artifact verify 48485891866, pinned native/license gate 48485892886 và production upgrade 48485892033 đều đạt sau pin.",
+      "Windows acceptance cũ kỳ vọng 401 cho đăng nhập đang khóa; đã cập nhật kiểm tra 429 + retryAfter + Retry-After ở 3de26dd và xác minh trên run 48487168916.",
       "npm test 750/750 (thêm tests/auth-lockout.test.cjs, tests/license-clock.test.cjs)",
       "smoke, e2e:license-reset/multi/company, roundtrip, roundtrip-cross, persist-keys(+sqlite), month-backup, login-modes: đạt trên môi trường Linux/Chromium",
       "npm test 756/756; e2e-license-expiry (IDB+SQLite) đạt",
@@ -178,6 +183,50 @@
       "recovery-parity (3), e2e-recovery (IDB+SQLite), e2e-recovery-html đạt"
     ],
     "ciRuns": [
+      {
+        "name": "HAK quality PR #99 (Node 20/22/24, smoke, accept-windows; attempt 2)",
+        "runId": 48499940000,
+        "attempt": 2,
+        "headSha": "3484c73f19667755d4d60ac59c79b3c38779293f",
+        "status": "PASS",
+        "note": "Attempt 1 lỗi tại e2e-company-scope (BL-HAK không còn sau khi mở lại app); attempt 2 đạt, không đổi mã/test."
+      },
+      {
+        "name": "HAK quality push (Node 20/22/24, smoke, accept-windows)",
+        "runId": 48499933599,
+        "headSha": "3484c73f19667755d4d60ac59c79b3c38779293f",
+        "status": "PASS"
+      },
+      {
+        "name": "HAK quality PR #99 (Node 20/22/24, smoke, accept-windows)",
+        "runId": 48487168916,
+        "status": "PASS"
+      },
+      {
+        "name": "HAK quality push (Node 20/22/24, smoke, accept-windows)",
+        "runId": 48487163020,
+        "status": "PASS"
+      },
+      {
+        "name": "verify-build-artifact",
+        "runId": 48485891866,
+        "status": "PASS"
+      },
+      {
+        "name": "verify-pinned-exe (native/license QA)",
+        "runId": 48485892886,
+        "status": "PASS"
+      },
+      {
+        "name": "upgrade-production",
+        "runId": 48485892033,
+        "status": "PASS"
+      },
+      {
+        "name": "Build Windows setup (artifact 16364787870)",
+        "runId": 48470576656,
+        "status": "PASS"
+      },
       {
         "name": "accept-windows (job 148001526949)",
         "runId": 48215317361,
@@ -227,6 +276,15 @@
     ],
     "artifacts": [
       {
+        "run_id": 48470576656,
+        "commit": "0cba547dbaaec24217e4f3de3b8b45268009a873",
+        "version": "2.28.0",
+        "sha256": "20e1b17c0d84f45b54fa7fade13d8c2e9356a45261378fe013fbf3fb46170328",
+        "bytes": 5179662,
+        "artifactId": 16364787870,
+        "file": "HAK_QuanLyXuatHang_Setup_v2.28.0.exe"
+      },
+      {
         "run_id": 48215317508,
         "commit": "d61470445b3624699a9d07ed26ab290f22763806",
         "version": "2.28.0",
@@ -246,7 +304,8 @@
   },
   "progress": {
     "blockers": [
-      "Chưa có bằng chứng quét QR trên giấy và backfill dữ liệu thực tế."
+      "PR #99 vẫn mở và chưa có review; CI xanh, nhưng quyền merge không được cấp. Chờ review/quyết định merge từ người có quyền.",
+      "Diff retry trạng thái SQLite trên credential-validation và credential-store đã được đối chiếu, review và xác định trùng nhau; vì ngoài phạm vi PR #99, giữ riêng trên hai nhánh, không xóa. native-login-core không có diff so với origin/main."
     ],
     "decisions": [
       "Giữ giao thức HAK4/HAKA4/.haksetup, khóa production, Product ID và App ID.",
@@ -254,7 +313,7 @@
       "D1 hết hạn chặn ghi nghiệp vụ cho công ty nhưng giữ quyền xem, xuất và sao lưu.",
       "HAK_RECOVERY_V1 tắt mặc định trong gói Windows và portable."
     ],
-    "nextAction": "Kiểm tra trạng thái PR #97 và bàn giao theo pin đã xác minh trong HAK_ACCEPTANCE.md.",
+    "nextAction": "Theo dõi review PR #99; chỉ người có quyền mới quyết định merge. Giữ nguyên ba nhánh credential đã đối chiếu; không trộn thay đổi retry SQLite ngoài phạm vi vào PR #99.",
     "jsModulePlan": {
       "backup.js": "Tách giao diện lịch và nhắc sao lưu khỏi luồng journal/khôi phục; giữ kiểm tra dữ liệu và lock tại lớp điều phối.",
       "report.js": "Tách cách trình bày và đọc lại báo cáo. Giữ phép tính và quy đổi hiện tại.",

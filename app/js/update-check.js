@@ -7,7 +7,23 @@
   const HAK = (root.HAK = root.HAK || {});
   const REPO = 'saoluucvhak-pixel/HAK_XUATHANG_APP',
     API = 'https://api.github.com/repos/' + REPO + '/releases/latest',
-    PAGE = 'https://github.com/' + REPO + '/releases/latest';
+    PAGE = 'https://github.com/' + REPO + '/releases/latest',
+    REPO_PREFIX = 'https://github.com/' + REPO + '/';
+  function repoUrl(value) {
+    if (typeof value !== 'string' || !value.startsWith(REPO_PREFIX)) return false;
+    try {
+      const parsed = new URL(value);
+      return (
+        parsed.protocol === 'https:' &&
+        parsed.origin === 'https://github.com' &&
+        !parsed.username &&
+        !parsed.password &&
+        parsed.pathname.startsWith('/' + REPO + '/')
+      );
+    } catch (e) {
+      return false;
+    }
+  }
   /** So sánh 2 số phiên bản "2.17.0" / "v2.16.2": -1 nhỏ hơn, 0 bằng, 1 lớn hơn, null nếu không hợp lệ. */
   function compare(a, b) {
     const p = (s) => {
@@ -30,8 +46,8 @@
     const sha = String(j.body || '').match(/SHA-256:\s*`([0-9a-f]{64})`/i);
     return {
       version: j.tag_name.replace(/^v/i, ''),
-      url: j.html_url || PAGE,
-      setupUrl: asset ? asset.browser_download_url : '',
+      url: repoUrl(j.html_url) ? j.html_url : PAGE,
+      setupUrl: asset && repoUrl(asset.browser_download_url) ? asset.browser_download_url : '',
       sha256: sha ? sha[1].toLowerCase() : '',
     };
   }

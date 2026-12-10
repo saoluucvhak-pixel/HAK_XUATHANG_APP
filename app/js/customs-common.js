@@ -13,7 +13,7 @@
   const esc = (s) => HAK.UI.esc(s);
   const NF = () => HAK.NumFmt;
   const money = (n) => (n === null || n === undefined || n === '' || !isFinite(+n) ? '' : NF().txt(+n, 'num'));
-  const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  const today = () => HAK.Util.localDateISO(new Date());
   const fold = (s) =>
     String(s == null ? '' : s)
       .normalize('NFD')

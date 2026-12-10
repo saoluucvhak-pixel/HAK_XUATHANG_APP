@@ -9,6 +9,7 @@
 (function (root) {
   'use strict';
   const HAK = (root.HAK = root.HAK || {});
+  const localDateISO = (HAK.Util || (typeof require === 'function' ? require('./util.js') : {})).localDateISO;
   const STATUS = { opened: 'Đã mở tờ khai', waiting: 'Chờ thông quan', cleared: 'Đã thông quan' };
   const STATUS_ORDER = ['opened', 'waiting', 'cleared'];
   const PAY_KIND = { tax: 'Thuế xuất khẩu', fee: 'Lệ phí / khác', refund: 'Hoàn thuế' };
@@ -335,7 +336,7 @@
     if (!STATUS[status]) throw Error('Trạng thái tờ khai không hợp lệ.');
     if (d.status === status) return d;
     d.status = status;
-    d.statusLog = (d.statusLog || []).concat([{ status, at: at || new Date().toISOString().slice(0, 10), by: by || '' }]);
+    d.statusLog = (d.statusLog || []).concat([{ status, at: at || localDateISO(new Date()), by: by || '' }]);
     d.revision = (d.revision || 0) + 1;
     return d;
   }
