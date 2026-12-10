@@ -184,6 +184,20 @@
     ],
     "ciRuns": [
       {
+        "name": "HAK quality PR #99 (Node 20/22/24, smoke, accept-windows; attempt 2)",
+        "runId": 48499940000,
+        "attempt": 2,
+        "headSha": "3484c73f19667755d4d60ac59c79b3c38779293f",
+        "status": "PASS",
+        "note": "Attempt 1 lỗi tại e2e-company-scope (BL-HAK không còn sau khi mở lại app); attempt 2 đạt, không đổi mã/test."
+      },
+      {
+        "name": "HAK quality push (Node 20/22/24, smoke, accept-windows)",
+        "runId": 48499933599,
+        "headSha": "3484c73f19667755d4d60ac59c79b3c38779293f",
+        "status": "PASS"
+      },
+      {
         "name": "HAK quality PR #99 (Node 20/22/24, smoke, accept-windows)",
         "runId": 48487168916,
         "status": "PASS"
