@@ -168,6 +168,7 @@
     ],
     "requirements": [],
     "tests": [
+      "2.28.1: check, format, lint, unit 894/894 ở UTC và Asia/Ho_Chi_Minh, dựng portable và scan-release đều đạt.",
       "Nhánh codex/v4-native-license-and-tz-hardening: node tools/check.cjs, format:check, lint đạt; tests 892 đạt, 0 lỗi, 1 bỏ qua ở TZ mặc định và Asia/Ho_Chi_Minh; TZ=Asia/Ho_Chi_Minh npm run verify đạt; npm run quality gate đạt 0 lỗi/cảnh báo, incomplete=true.",
       "Build Windows Run 48470576656 đạt compile, smoke, native self-tests (gồm 31 vector V4 và registry), NSIS, cài/nâng cấp/gỡ; lượt đầu 48470274122 phát hiện thời điểm cũ trong self-test registry, được sửa ở 0cba547.",
       "CI PR #99 run 48487168916 trên SHA 3de26dd đạt accept-windows đầy đủ, Node 20/22/24, smoke/e2e, npm run release và scan-release. Cục bộ release bị sandbox từ chối.",
@@ -186,6 +187,26 @@
       {
         "name": "Build Windows 2.28.1 (artifact 16621289590)",
         "runId": 48986697204,
+        "status": "PASS"
+      },
+      {
+        "name": "verify-build-artifact (2.28.1)",
+        "runId": 48988059906,
+        "status": "PASS"
+      },
+      {
+        "name": "verify-pinned-exe (2.28.1)",
+        "runId": 48988062349,
+        "status": "PASS"
+      },
+      {
+        "name": "upgrade-production (2.28.1)",
+        "runId": 48988064714,
+        "status": "PASS"
+      },
+      {
+        "name": "quality (2.28.1)",
+        "runId": 48986697829,
         "status": "PASS"
       },
       {
@@ -327,7 +348,7 @@
       "D1 hết hạn chặn ghi nghiệp vụ cho công ty nhưng giữ quyền xem, xuất và sao lưu.",
       "HAK_RECOVERY_V1 tắt mặc định trong gói Windows và portable."
     ],
-    "nextAction": "Hoàn tất cổng CI của PR #100. Chủ repo chốt tag và phát hành theo HAK_ACCEPTANCE.md sau khi gộp và CI main xanh.",
+    "nextAction": "Chủ repo review PR #100, gộp khi CI xanh và chốt tag/phát hành theo HAK_ACCEPTANCE.md sau khi CI main xanh.",
     "jsModulePlan": {
       "backup.js": "Tách giao diện lịch và nhắc sao lưu khỏi luồng journal/khôi phục; giữ kiểm tra dữ liệu và lock tại lớp điều phối.",
       "report.js": "Tách cách trình bày và đọc lại báo cáo. Giữ phép tính và quy đổi hiện tại.",

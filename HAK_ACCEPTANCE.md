@@ -12,10 +12,12 @@ Chuẩn áp dụng là [HAK Master V4.0](HAK_MASTER_V4.0.md). Hệ thống dùng
 | Artifact | [Run 48986697204 · artifact 16621289590](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/48986697204/artifacts/16621289590) |
 | EXE | `HAK_QuanLyXuatHang_Setup_v2.28.1.exe`, 5180138 byte, SHA-256 `db2a64d53b576d6810a24034a6b190b8ce1a38e26255c6ca5e92a79fd37a66ef` |
 | Build Windows | Đạt biên dịch, native self-test (gồm đường dẫn tải), NSIS /WX, cài sạch, nâng cấp từ 2.28.0 chính thức, cài lùi và gỡ. |
-| Kiểm artifact | Chờ CI |
-| Kiểm EXE đã ghim | Chờ CI |
-| Nâng cấp production | Chờ CI |
-| HAK quality | Chờ CI |
+| Kiểm artifact | [Run 48988059906](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/48988059906) đạt đối chiếu EXE, phiên bản, commit và SHA-256. |
+| Kiểm EXE đã ghim | [Run 48988062349](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/48988062349) đạt cài và kiểm nghiệp vụ/native trên đúng EXE. |
+| Nâng cấp production | [Run 48988064714](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/48988064714) đạt nâng cấp từ 2.27.1 đã kích hoạt trên đúng EXE. |
+| HAK quality | [Run 48986697829](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/48986697829) đạt 5/5 job gồm Node 20/22/24, smoke và accept-windows. |
+
+Linux: `node tools/check.cjs`, format và lint đạt. Unit 894/894 ở cả UTC và `Asia/Ho_Chi_Minh`, không bỏ qua. Dựng portable và quét 131 tệp đạt. Đã tải lại ZIP artifact, tính lại SHA-256 và đối chiếu với BUILD_INFO, SHA256SUMS và pin.
 
 ## Bằng chứng lịch sử của PR #99
 
@@ -41,7 +43,7 @@ Các PR cũ #91, #92, #93 đã đóng theo yêu cầu. Đã đối chiếu các 
 | TC01–TC06 | Nghiệp vụ xuất hàng và số liệu: `accept:release`, `e2e:customs`, `e2e:reports`, `e2e:carrier`, `e2e:excel-template`, `e2e:archive-ops`, `e2e:export-parity`. |
 | TC07–TC08, TC27 | Mẫu in, khổ trang, nội dung, tiếng Việt và dấu: `accept:release`, `e2e:bkls-readback`, `e2e-native-bkls.cjs`, `ui-audit`. |
 | TC09–TC13, TC16 | SQLite, chủ sở hữu, quyền, backup và khôi phục: `accept-windows`, bao gồm ca SQLite, backup sai databaseId, backup hỏng và phục hồi khi ngắt giữa chừng. |
-| TC14–TC15, TC23–TC25 | `Build Windows setup` xác minh bộ cài phát hành 2.27.1 và chạy `installer/test-setup.ps1` trên EXE ứng viên. Kiểm giữ bản ghi SQLite, databaseId, lỗi cài, gỡ cài đặt và cài lùi. |
+| TC14–TC15, TC23–TC25 | `Build Windows setup` xác minh bộ cài phát hành 2.28.0 và chạy `installer/test-setup.ps1` trên EXE ứng viên. Kiểm giữ bản ghi SQLite, databaseId, lỗi cài, gỡ cài đặt và cài lùi. |
 | TC17–TC22 | Khóa Ed25519 QA sinh trên runner. Kiểm kích hoạt, sửa chữ ký, hết hạn, định danh và bảo toàn sổ giấy phép. Mã thử khóa, tạo kho QA và mô phỏng lỗi chỉ biên dịch ở bản dựng QA. Job bộ cài kiểm không đóng các mã này. |
 | TC26, TC28–TC30 | Đối chiếu CI, phiên bản, SHA nguồn, SHA-256 EXE và phạm vi đã kiểm trước khi bàn giao. |
 
@@ -103,3 +105,103 @@ Quét QR bản giấy và backfill trên dữ liệu thực tế chưa có bằn
 - Kiểm thử độc lập bằng cách đọc lại kết quả xuất từ mã ứng viên: 879 unit test, 27 ca nghiệm thu phát hành và ca đối chiếu màn hình/Excel/Word/PDF đã đạt cục bộ. Nghiệp vụ BKLS đối chiếu đủ số phiếu, tổng và từng xe. Rà trực quan 12 mẫu PDF A4 trên 24 trang. Hai mẫu biên bản giữ chữ ký trên trang nội dung và BKLS từng xe giữ mỗi xe một trang. Máy giải mã đúng 5 QR trong nhóm mẫu hiện hành. Ca quét giấy bằng điện thoại chưa chạy.
 - Kết luận CI của nhánh tích hợp và nhật ký từng job nằm ở [checks của PR #95](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/95/checks). Repository công khai. Workflow dựng ghi artifact và không đăng GitHub Release. Bộ cài chỉ dành cho phân phối nội bộ.
 
+## Chốt phát hành 2.28.1 sau khi gộp PR
+
+Dùng phương thức **Create a merge commit** cho PR #100 để commit dựng vẫn nằm trong lịch sử `main`. Chạy tại checkout của repo bằng Bash có `gh`, `jq` và `sha256sum`. Kho GitHub công khai nên bước chuyển bản nháp sang Release công bố bộ cài. Kiểm tra quyền phân phối trước khi thực hiện bước đó.
+
+```bash
+set -euo pipefail
+repo=saoluucvhak-pixel/HAK_XUATHANG_APP
+tag=v2.28.1
+exe=HAK_QuanLyXuatHang_Setup_v2.28.1.exe
+source=e616c28089502e992bbb3f2cc610e8d777714d5b
+sha=db2a64d53b576d6810a24034a6b190b8ce1a38e26255c6ca5e92a79fd37a66ef
+build=48986697204
+
+git fetch origin refs/heads/main:refs/remotes/origin/main
+main="$(git rev-parse origin/main)"
+gh api "repos/$repo/pulls/100" --jq .merged | grep -Fx true
+git merge-base --is-ancestor "$(gh api "repos/$repo/pulls/100" --jq .merge_commit_sha)" "$main"
+git merge-base --is-ancestor "$source" "$main"
+git diff --exit-code "$source" "$main" -- app installer/native installer/setup.nsi
+gh run list --repo "$repo" --workflow quality.yml --commit "$main" --branch main --event push --limit 1 \
+  --json conclusion,status --jq '.[0] | select(.status=="completed") | .conclusion' | grep -Fx success
+test "$(git ls-remote --heads origin refs/heads/main | cut -f1)" = "$main"
+test -z "$(git ls-remote --tags origin "refs/tags/$tag")"
+
+dir="$(mktemp -d)"
+gh run download "$build" --repo "$repo" --name HAK_QuanLyXuatHang_Setup --dir "$dir"
+(
+  cd "$dir"
+  sha256sum --check SHA256SUMS.txt
+  printf '%s  %s\n' "$sha" "$exe" | sha256sum --check -
+  test "$(wc -c < "$exe" | tr -d ' ')" = 5180138
+  jq -e --arg sha "$sha" --arg source "$source" --arg exe "$exe" --arg run "$build" \
+    '.version=="2.28.1" and .commit==$source and .runId==$run and
+     .installer.name==$exe and .installer.sha256==$sha and .installer.bytes==5180138' BUILD_INFO.json >/dev/null
+)
+printf '%s\n\nSHA-256: `%s`\n\nCommit dựng: `%s`. CI dựng: %s.\n' \
+  'HAK Quản lý xuất hàng 2.28.1' "$sha" "$source" "$build" > "$dir/notes.md"
+git tag -a "$tag" "$main" -m 'HAK Quản lý xuất hàng 2.28.1'
+git push origin "refs/tags/$tag"
+test "$(git ls-remote --tags origin "refs/tags/$tag^{}" | cut -f1)" = "$main"
+gh release create "$tag" "$dir/$exe" "$dir/BUILD_INFO.json" "$dir/SHA256SUMS.txt" \
+  --repo "$repo" --verify-tag --draft --title 'HAK Quản lý xuất hàng 2.28.1' --notes-file "$dir/notes.md"
+for file in "$exe" BUILD_INFO.json SHA256SUMS.txt; do
+  digest="sha256:$(sha256sum "$dir/$file" | cut -d ' ' -f1)"
+  gh api "repos/$repo/releases" --jq '.[] | select(.tag_name=="v2.28.1" and .draft)' |
+    jq -e --arg name "$file" --arg digest "$digest" \
+      '.assets[] | select(.name==$name) | .state=="uploaded" and .digest==$digest' >/dev/null
+done
+gh release edit "$tag" --repo "$repo" --draft=false --latest
+gh api "repos/$repo/releases/tags/$tag" --jq '{html_url,draft,assets:[.assets[]|{name,digest}]}'
+```
+
+## Lưu trữ và dọn bốn nhánh cũ
+
+`native-login-core` là tổ tiên của `main`. Hai nhánh `native-credential-*` còn bốn commit riêng mỗi nhánh. `handoff/license-center-rc1` còn một commit riêng. PR #91–#93 đã đóng. Các lệnh sau ghim riêng đầu nhánh cần lưu, rồi kiểm tra trên GitHub trước khi xóa. Nếu đầu nhánh thay đổi hoặc có PR mở, lệnh dừng để đối chiếu lại.
+
+```bash
+set -euo pipefail
+repo=saoluucvhak-pixel/HAK_XUATHANG_APP
+gh api "repos/$repo/releases/tags/v2.28.1" --jq .draft | grep -Fx false
+git fetch origin '+refs/heads/*:refs/remotes/origin/*'
+branches=(
+  hak/v2.28.0-native-login-core
+  hak/v2.28.0-native-credential-store
+  hak/v2.28.0-native-credential-validation
+  handoff/license-center-rc1
+)
+expected=(
+  858fc5a82dcdcf98305f70c0b7c9d664247e5b2e
+  7b5be8db3c81669f1e3eb65b8c773754ad82ae1b
+  cd671e6deb1e2b5617bbfdcf6472307fd8669ac0
+  96f586d3a4dc7095d9c88c856fd37451f52a8e7b
+)
+open_refs="$(gh pr list --repo "$repo" --state open --limit 100 --json headRefName,baseRefName --jq '.[] | .headRefName,.baseRefName')"
+leases=()
+deletes=()
+for i in "${!branches[@]}"; do
+  branch="${branches[$i]}"
+  tip="$(git rev-parse "refs/remotes/origin/$branch")"
+  test "$tip" = "${expected[$i]}"
+  if grep -Fxq "$branch" <<< "$open_refs"; then
+    printf 'Còn PR mở dùng %s\n' "$branch" >&2
+    exit 1
+  fi
+  if ! git merge-base --is-ancestor "$tip" origin/main; then
+    archive="archive/v2.28.1/${branch##*/}"
+    remote="$(git ls-remote --tags origin "refs/tags/$archive^{}" | cut -f1)"
+    if [[ -z "$remote" ]]; then
+      git tag -a "$archive" "$tip" -m "Lưu đầu nhánh $branch"
+      git push origin "refs/tags/$archive"
+    fi
+    test "$(git ls-remote --tags origin "refs/tags/$archive^{}" | cut -f1)" = "$tip"
+  fi
+  leases+=("--force-with-lease=refs/heads/$branch:$tip")
+  deletes+=(":refs/heads/$branch")
+done
+git push --atomic "${leases[@]}" origin "${deletes[@]}"
+for branch in "${branches[@]}"; do test -z "$(git ls-remote --heads origin "refs/heads/$branch")"; done
+gh issue close 94 --repo "$repo" --reason completed
+```
