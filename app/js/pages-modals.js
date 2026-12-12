@@ -170,7 +170,7 @@
         return a
           .map(
             (x) =>
-              '<a href="#" class="badge text-bg-warning text-decoration-none" data-open-src="' +
+              '<a href="#" class="btn btn-xs btn-outline-warning" data-open-src="' +
               esc(x.id) +
               '" title="Mở hồ sơ nguồn: ' +
               esc(x.title) +
@@ -182,10 +182,10 @@
       if (pickState === 'error')
         return '<span class="badge text-bg-danger" title="Không đọc được các hồ sơ đã lưu — chưa biết phiếu này đã gán chưa">⚠ Chưa xác minh được</span>';
       if (!k)
-        return '<span class="badge text-bg-light border" title="Thiếu số phiếu / giờ / biển số để nhận diện">Chưa xác minh được</span>';
+        return '<span class="badge bg-body-tertiary text-body-secondary border" title="Thiếu số phiếu / giờ / biển số để nhận diện">Chưa xác minh được</span>';
       if (Array.from(pickAssigned.keys()).some((x) => x.indexOf('__failed__') === 0))
-        return '<span class="badge text-bg-light border" title="Có hồ sơ đã lưu không đọc được phiếu">Chưa gán (chưa đủ chắc)</span>';
-      return '<span class="badge text-bg-light border">Chưa gán</span>';
+        return '<span class="badge bg-body-tertiary text-body-secondary border" title="Có hồ sơ đã lưu không đọc được phiếu">Chưa gán (chưa đủ chắc)</span>';
+      return '<span class="badge bg-body-tertiary text-body-secondary border">Chưa gán</span>';
     };
     function rowsForPick(type) {
       const ds = getDs(type);

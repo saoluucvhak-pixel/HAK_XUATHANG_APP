@@ -251,7 +251,7 @@
             (b.saveError
               ? ' <span class="badge text-bg-danger" title="' +
                 esc(b.saveError) +
-                '">⚠ Chưa lưu bền</span> <button class="btn btn-sm btn-outline-danger py-0" data-retry-batch="' +
+                '">⚠ Chưa lưu bền</span> <button class="btn btn-xs btn-outline-danger" data-retry-batch="' +
                 esc(b.fileName) +
                 '" type="button">Thử lưu lại</button>'
               : b.saved
@@ -1538,7 +1538,7 @@
               ' ' +
               esc(D[k].title) +
               '</span>' +
-              '<span class="badge text-bg-light">Chuyển sang ➡</span>' +
+              '<span class="badge bg-body-tertiary text-body-secondary">Chuyển sang ➡</span>' +
               '</button>'
           )
           .join('') +

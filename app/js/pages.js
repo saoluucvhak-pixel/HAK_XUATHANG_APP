@@ -453,7 +453,7 @@
       ico('sheet', '📊') +
       'Xuất Excel</button></div></div>' +
       (pageBkls(type)
-        ? '<button class="btn btn-outline-dark" id="bkls-' + type + '" type="button">' + ico('bkls', '🧾') + 'Tạo BKLS…</button>'
+        ? '<button class="btn btn-outline-secondary" id="bkls-' + type + '" type="button">' + ico('bkls', '🧾') + 'Tạo BKLS…</button>'
         : '') +
       '</div>' +
       '<div class="form-text text-center mt-2" id="genHint-' +
@@ -929,7 +929,7 @@
         ? bs
             .map(
               (b) =>
-                '<div class="text-info">➡ "' +
+                '<div class="text-info-emphasis">➡ "' +
                 esc(b.fileName) +
                 '" đã chuyển sang <a href="#/' +
                 b.conv.to +

@@ -410,8 +410,14 @@
     });
   }
   async function render() {
-    if (!$('#page-contractstatus') || state.loading) return;
+    if (!$('#page-contractstatus')) return;
+    // Đang đọc mà có thay đổi mới (vd. Gắn vào hợp đồng): đọc lại một lần nữa khi xong, không bỏ qua.
+    if (state.loading) {
+      state.again = true;
+      return;
+    }
     state.loading = true;
+    state.again = false;
     $('#csrBody').innerHTML = '<tr><td colspan="17" class="muted text-center py-4">Đang đọc Lưu trữ…</td></tr>';
     try {
       await load();
@@ -424,6 +430,10 @@
         '<tr><td colspan="17" class="text-danger text-center py-4">' + esc(HAK.UI.friendly(e.message || e)) + '</td></tr>';
     } finally {
       state.loading = false;
+    }
+    if (state.again) {
+      state.again = false;
+      return render();
     }
   }
 

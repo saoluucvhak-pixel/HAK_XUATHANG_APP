@@ -741,6 +741,8 @@
         t.rows.map((r) =>
           r.c.map((v, i) => {
             if (!t.cols[i].n || v === '' || v == null) return v;
+            // Chỉ đổi ô đúng dạng số nf() ("1.234,5"); tên tàu, số chứng thư… trong cột Bên 1 / Bên 2 giữ nguyên chữ.
+            if (typeof v !== 'number' && !/^-?(\d{1,3}(\.\d{3})+|\d+)(,\d+)?$/.test(String(v).trim())) return v;
             const x = HAK.NumFmt.parse(String(v), 'num');
             return x === null ? v : x;
           })
@@ -786,7 +788,7 @@
                   ? 'text-bg-warning'
                   : x.s === 'info'
                     ? 'text-bg-info'
-                    : 'text-bg-light border') +
+                    : 'bg-body-tertiary text-body-secondary border') +
               '" style="font-size:.68rem" title="' +
               esc(x.t + ': ' + x.x) +
               '">' +

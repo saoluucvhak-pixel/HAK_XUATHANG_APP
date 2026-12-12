@@ -19,10 +19,10 @@
 body {background:var(--page-bg);color:var(--ink);font-family:'Be Vietnam Pro','Segoe UI',sans-serif;}
 .sidebar {background:var(--sb-bg);border-right:1px solid rgba(255,255,255,.09);}
 .sb-brand {border-bottom:1px solid rgba(255,255,255,.09);padding:20px 16px 17px;}
-.sb-logo {background:var(--hak-accent);color:#14283f;border:1px solid #e5d0a7;border-radius:9px;}
+.sb-logo {background:var(--hak-accent);color:#14283f;border:1px solid color-mix(in srgb, var(--hak-accent) 70%, #fff);border-radius:9px;}
 .sb-link {border:1px solid transparent;min-height:34px;}
 .sb-link:hover {background:rgba(255,255,255,.07);color:#fff;}
-.sb-link.active {background:rgba(220,187,133,.13);color:#f6e7cc;box-shadow:inset 3px 0 0 var(--hak-accent);border-color:rgba(220,187,133,.14);}
+.sb-link.active {background:color-mix(in srgb, var(--hak-accent) 13%, transparent);color:color-mix(in srgb, var(--hak-accent) 25%, #fff);box-shadow:inset 3px 0 0 var(--hak-accent);border-color:color-mix(in srgb, var(--hak-accent) 14%, transparent);}
 .sb-link.active .ico svg.i {color:var(--hak-accent);}
 .sb-label {color:#c4ced9;opacity:.75;letter-spacing:.08em;}
 .topbar {background:var(--card-bg);backdrop-filter:none;min-height:54px;padding:8px 20px;gap:10px;}
@@ -83,6 +83,8 @@ body {background:var(--page-bg);color:var(--ink);font-family:'Be Vietnam Pro','S
   --hak-radius: 10px;      /* khung con: bảng, ô thống kê, mục danh sách */
   --hak-radius-sm: 6px;    /* huy hiệu, nút nhỏ */
   --bs-border-radius-lg: var(--hak-radius-lg);
+  --bs-border-radius: var(--hak-radius-sm);    /* nút, ô nhập: cùng 6 px ở cỡ thường và cỡ nhỏ */
+  --bs-border-radius-sm: var(--hak-radius-sm);
   --bs-body-font-family: 'Be Vietnam Pro', 'Segoe UI', sans-serif;   /* tooltip / popover / hộp thoại dùng cùng font với trang */
   --bs-font-sans-serif: var(--bs-body-font-family);
 }
@@ -103,3 +105,27 @@ body {background:var(--page-bg);color:var(--ink);font-family:'Be Vietnam Pro','S
 .doc-type-nav-tabs .doc-tab { --bs-btn-color: var(--ink); --bs-btn-bg: transparent; --bs-btn-border-color: transparent; --bs-btn-hover-color: var(--ink); --bs-btn-hover-bg: var(--brand-soft); --bs-btn-hover-border-color: transparent; --bs-btn-active-color: var(--ink); --bs-btn-active-bg: var(--brand-soft); --bs-btn-active-border-color: transparent; }
 .ct-search-box { width: 220px; max-width: 100%; }
 [data-bs-theme="dark"] .text-bg-primary .btn-close { filter: none; }   /* nút đóng trên dải màu thương hiệu sáng (chế độ tối): dấu × tối, không trắng trên vàng */
+
+/* ==========================================================================
+   Đồng bộ giao diện đợt 2 (12/2026): các lớp "phụ" của Bootstrap đi theo chủ đề, sửa chỗ khó đọc ở chế độ tối.
+   ========================================================================== */
+/* Nền / chữ phụ của Bootstrap (bg-body-tertiary, text-body-secondary, border-primary-subtle…) theo màu chủ đề thay vì xám / xanh Bootstrap */
+:root, [data-bs-theme="dark"] {
+  --bs-secondary-color: var(--muted);
+  --bs-tertiary-bg: color-mix(in srgb, var(--card-bg) 85%, var(--brand-soft));
+  --bs-secondary-bg: color-mix(in srgb, var(--card-bg) 70%, var(--brand-soft));
+  --bs-primary-bg-subtle: var(--brand-soft);
+  --bs-primary-border-subtle: color-mix(in srgb, var(--brand) 35%, var(--card-bg));
+  --bs-primary-text-emphasis: var(--brand);
+}
+/* Dòng tiêu đề / nhóm .table-light: Bootstrap cố định chữ đen trên nền #f8f9fa (thành dải sáng chói ở chế độ tối) */
+.table-light {
+  --bs-table-color: var(--ink); --bs-table-bg: color-mix(in srgb, var(--card-bg) 75%, var(--brand-soft)); --bs-table-border-color: var(--card-border);
+  --bs-table-striped-bg: var(--brand-soft); --bs-table-striped-color: var(--ink); --bs-table-hover-bg: var(--brand-soft); --bs-table-hover-color: var(--ink);
+  --bs-table-active-bg: var(--brand-soft); --bs-table-active-color: var(--ink);
+}
+[data-bs-theme="dark"] .text-bg-warning .btn-close { filter: none; }   /* thông báo vàng ở chế độ tối: dấu × tối, không trắng trên vàng */
+.btn-lg { --bs-btn-border-radius: var(--hak-radius-sm); }             /* nút lớn cùng bo góc với nút bên cạnh */
+/* Biểu đồ trong Báo cáo mẫu: màu thương hiệu thay cho xanh Bootstrap (chỉ trong app; bản in giữ nguyên SVG) */
+#page-report .rt-chart [fill="#0a58ca"] { fill: var(--brand); }
+#page-report .rt-chart [stroke="#0a58ca"] { stroke: var(--brand); }
