@@ -164,7 +164,7 @@
     } else if (f.type === 'contract')
       ctl =
         '<div class="d-flex flex-wrap gap-2 align-items-center mb-1">' +
-        '  <input type="text" class="form-control form-control-sm ct-search-box" style="width: 220px;" placeholder="🔍 Lọc nhanh HĐ, tàu, khách…" data-search-target="' +
+        '  <input type="text" class="form-control form-control-sm ct-search-box" placeholder="🔍 Lọc nhanh HĐ, tàu, khách…" data-search-target="' +
         id +
         '">' +
         '  <select class="form-select" style="flex:1 1 16rem;min-width:0;max-width:100%" id="' +
@@ -372,14 +372,14 @@
       .join('');
 
     const typeNavTabs =
-      '<div class="doc-type-nav-tabs d-flex flex-wrap gap-1 p-1 bg-body-secondary rounded mb-3">' +
+      '<div class="doc-type-nav-tabs d-flex flex-wrap gap-1 p-1 mb-3">' +
       Object.keys(DOCS)
         .map(
           (k) =>
             '<a href="#/' +
             k +
             '" class="btn btn-sm ' +
-            (k === type ? 'btn-primary active fw-semibold shadow-sm' : 'btn-light border-0 text-dark') +
+            (k === type ? 'btn-primary active fw-semibold shadow-sm' : 'doc-tab') +
             '">' +
             DOCS[k].icon +
             ' ' +

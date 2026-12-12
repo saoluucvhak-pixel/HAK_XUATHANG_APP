@@ -192,6 +192,13 @@
     toast(ok ? msg : C().conflict ? CONFLICT_MSG : 'Không lưu được — bộ nhớ trình duyệt đầy hoặc bị chặn.', ok ? 'success' : 'error');
     return ok;
   }
+  /** Lưu không được (xung đột tab / bộ nhớ đầy): trả đối tượng đang sửa về như trước khi gán, để lần lưu sau không ghi kèm số liệu chưa xác nhận. */
+  function restore(obj, snap) {
+    if (!obj || !snap) return;
+    Object.keys(obj).forEach((k) => delete obj[k]);
+    Object.assign(obj, snap);
+    if (HAK.Pages) HAK.Pages.refreshSelects();
+  }
   /** Nút Xóa: lần 1 kiểm tra nơi đang dùng (đang dùng → chặn), không dùng → chờ bấm lần 2. */
   async function onDelete(btn, usageFn, doDelete, what) {
     if (btn.dataset.armed === '1') {
@@ -323,6 +330,7 @@
       if (v.tax && others.some((x) => norm(x.tax) === norm(v.tax))) warnings.push('Mã số thuế ' + v.tax + ' trùng với công ty khác.');
       if (warnings.length && !ack) return { warnings };
       const obj = isNew ? { id: C().newId('c_') } : c;
+      const snap = isNew ? null : JSON.parse(JSON.stringify(c));
       Object.assign(obj, v);
       if (isNew) C().data.companies.push(obj);
       if (HAK.Catalog && HAK.Catalog.syncCompanies) {
@@ -334,6 +342,14 @@
       }
       if (!commit((isNew ? 'Đã thêm' : 'Đã lưu') + ' công ty ' + (v.short || v.name) + '.')) {
         if (isNew) C().data.companies.pop();
+        else restore(c, snap);
+        if (HAK.Catalog && HAK.Catalog.syncCompanies) {
+          try {
+            HAK.Catalog.syncCompanies();
+          } catch (e) {
+            /* bỏ qua */
+          }
+        }
         return { errors: [C().conflict ? CONFLICT_MSG + ' (Bản nháp được giữ lại trên form này).' : 'Không lưu được.'] };
       }
       renderCompanies();
@@ -454,10 +470,12 @@
         if (others.some((x) => norm(x.name) === norm(v.name))) warnings.push('Đã có kho cùng tên "' + v.name + '".');
         if (warnings.length && !ack) return { warnings };
         const obj = isNew ? { id: C().newId('w_') } : w;
+        const snap = isNew ? null : JSON.parse(JSON.stringify(w));
         Object.assign(obj, v, { short: v.short || v.name });
         if (isNew) C().data.warehouses.push(obj);
         if (!commit((isNew ? 'Đã thêm' : 'Đã lưu') + ' kho ' + (obj.short || obj.name) + '.')) {
           if (isNew) C().data.warehouses.pop();
+          else restore(w, snap);
           return { errors: [C().conflict ? CONFLICT_MSG + ' (Bản nháp được giữ lại trên form này).' : 'Không lưu được.'] };
         }
         renderWarehouses();
@@ -648,17 +666,19 @@
     );
     $('#gSave').addEventListener('click', () => {
       const swapChanged = !!gDraft.autoSwap !== !!g.autoSwap;
+      const snap = JSON.parse(JSON.stringify(g));
       Object.assign(g, gDraft);
       const ok = commit('Đã lưu cài đặt chung.');
       if (ok) {
         mark(false);
       } else {
+        restore(g, snap); // bản nháp vẫn nằm trong gDraft / DRAFT_GENERAL_KEY
         if (HAK.Store) HAK.Store.set(DRAFT_GENERAL_KEY, gDraft);
         const st = $('#gState');
         st.className = 'small text-danger fw-semibold';
         st.textContent = '● ' + (C().conflict ? 'Xung đột: tab khác đã lưu. Bản nháp đã được giữ lại.' : 'Lỗi lưu dữ liệu.');
       }
-      if (swapChanged && HAK.App && HAK.App.reparse) HAK.App.reparse();
+      if (ok && swapChanged && HAK.App && HAK.App.reparse) HAK.App.reparse();
     });
     $('#gCancel').addEventListener('click', () => {
       if (HAK.Store) HAK.Store.remove(DRAFT_GENERAL_KEY);
@@ -739,10 +759,12 @@
         if (v.code && C().data.carrierCodes.some((x, j) => j !== i && ckey(x.code) === ckey(v.code)))
           errors.push('Mã "' + v.code + '" đã có.');
         if (errors.length) return { errors };
+        const snap = isNew ? null : JSON.parse(JSON.stringify(c));
         if (isNew) C().data.carrierCodes.push(v);
         else Object.assign(c, v);
         if (!commit((isNew ? 'Đã thêm' : 'Đã lưu') + ' mã ' + v.code + '.')) {
           if (isNew) C().data.carrierCodes.pop();
+          else restore(c, snap);
           return { errors: [C().conflict ? CONFLICT_MSG + ' (Bản nháp được giữ lại trên form này).' : 'Không lưu được.'] };
         }
         renderCarriers();
@@ -876,7 +898,7 @@
       checks
         .map(
           (c) =>
-            '<div class="d-flex align-items-center justify-content-between p-2 mb-2 border rounded bg-light bg-opacity-50">' +
+            '<div class="d-flex align-items-center justify-content-between p-2 mb-2 border rounded bg-body-tertiary">' +
             '  <div><div class="fw-semibold">' +
             (c.status === 'ok' ? '✅ ' : '⚠️ ') +
             esc(c.title) +

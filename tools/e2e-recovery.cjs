@@ -13,6 +13,17 @@ const PUB = { kty: 'OKP', crv: 'Ed25519', x: R.b64u(K.rawPub) };
 const OTHER = keyFromSeed(Buffer.from('HAKR1-OTHER-TEST-KEY-NOT-PINNED!'.slice(0, 32), 'utf8'));
 const ADMIN = ['quantri', 'matkhau-quantri-1'];
 const MST = '0401447476';
+// HAK.Auth.logout() kết thúc bằng location.reload(): chờ trang tải lại xong rồi mới thao tác tiếp, và bỏ qua lỗi
+// "Execution context was destroyed" khi lần tải lại chen vào trước lúc page.evaluate kịp trả kết quả (chập chờn ở CI).
+const logoutAndReload = async (page) => {
+  const reloaded = page.waitForEvent('load');
+  await page
+    .evaluate(() => HAK.Auth.logout())
+    .catch((e) => {
+      if (!/Execution context was destroyed|navigat/i.test(String(e && e.message))) throw e;
+    });
+  await reloaded;
+};
 const submit = (page) => page.locator('#authForm button[type=submit]').click();
 const sign = (wire, o = {}) => {
   const iat = o.iat ?? Math.floor(Date.now() / 1000);
@@ -102,7 +113,7 @@ async function setup(page, expired = false) {
   );
 }
 async function toForgot(page) {
-  await page.evaluate(() => HAK.Auth.logout());
+  await logoutAndReload(page);
   await page.locator('#auForgot').waitFor();
   await page.click('#auForgot');
 }
@@ -259,7 +270,7 @@ const login = async (page, [u, p]) => {
     {
       const exp = await open(browser);
       await setup(exp.page, true);
-      await exp.page.evaluate(() => HAK.Auth.logout());
+      await logoutAndReload(exp.page);
       await exp.page.locator('#auForgot').waitFor();
       for (let i = 0; i < 5; i++) {
         await login(exp.page, [ADMIN[0], 'sai-mat-khau-' + i]);

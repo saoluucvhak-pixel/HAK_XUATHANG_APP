@@ -36,7 +36,7 @@
     let normalized = '';
     const offsets = [];
     // Match without accents, but recover the original code (including Đ) from its source offsets.
-    for (let i = 0; i < source.length; ) {
+    for (let i = 0; i < source.length;) {
       const ch = String.fromCodePoint(source.codePointAt(i)),
         plain = ch
           .normalize('NFD')

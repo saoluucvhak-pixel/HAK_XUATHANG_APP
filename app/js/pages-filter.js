@@ -435,7 +435,7 @@
               esc(firstDoc) +
               (dups.length > 1 ? ', …' : '') +
               '.</span>' +
-              '  <button class="btn btn-xs btn-outline-warning text-dark py-0 px-2 fw-semibold" type="button" data-omit-dups="' +
+              '  <button class="btn btn-xs btn-outline-warning py-0 px-2 fw-semibold" type="button" data-omit-dups="' +
               type +
               '">Bỏ chọn các phiếu trùng</button>' +
               '</div>';
