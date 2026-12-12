@@ -244,7 +244,8 @@
       const dateStr = norm(r.dateStr || r.date || '');
       if (pk && dateStr) {
         const key = dateStr + '|' + pk;
-        const ts = r.ts || (r.time1 ? Date.parse(dateStr + ' ' + r.time1) || null : null);
+        // Dòng từ excel.parseSheet có ts1 (giờ cân vào, lưu dạng UTC) và time1 đã gồm cả ngày → dùng ts1 trước.
+        const ts = (isFinite(r.ts) && r.ts) || (isFinite(r.ts1) && r.ts1) || (r.time1 ? Date.parse(dateStr + ' ' + r.time1) || null : null);
         if (lastSeenByPlate.has(key)) {
           const prev = lastSeenByPlate.get(key);
           if (ts && prev.ts && Math.abs(ts - prev.ts) < minGap) {

@@ -50,12 +50,12 @@ body {background:var(--page-bg);color:var(--ink);font-family:'Be Vietnam Pro','S
 
 /* Tương phản WCAG AA (4,5:1) cho màu ngữ cảnh của Bootstrap — kiểm bằng tools/ui-audit (4 chủ đề × sáng/tối).
    Mặc định của Bootstrap (xanh #0d6efd, lá #198754, đỏ #dc3545, xám #6c757d, vàng #ffc107) chỉ đạt 3,2–4,5:1 trên nền ngà / nền navy tối. */
-.btn-outline-primary { --bs-btn-color:#0a58ca; --bs-btn-border-color:#0a58ca; --bs-btn-hover-bg:#0a58ca; --bs-btn-hover-border-color:#0a58ca; --bs-btn-active-bg:#0a58ca; --bs-btn-active-border-color:#0a58ca; --bs-btn-disabled-color:#0a58ca; --bs-btn-disabled-border-color:#0a58ca; }
+.btn-outline-primary { --bs-btn-color:var(--brand); --bs-btn-border-color:var(--brand); --bs-btn-hover-color:#fff; --bs-btn-hover-bg:var(--brand); --bs-btn-hover-border-color:var(--brand); --bs-btn-active-color:#fff; --bs-btn-active-bg:var(--brand); --bs-btn-active-border-color:var(--brand); --bs-btn-disabled-color:var(--brand); --bs-btn-disabled-border-color:var(--brand); }   /* màu thương hiệu của chủ đề (≥ 5,5:1 trên nền thẻ ở cả 4 chủ đề) — trước đây xanh Bootstrap, lệch màu với nút chính */
 .btn-outline-success { --bs-btn-color:#146c43; --bs-btn-border-color:#146c43; --bs-btn-hover-bg:#146c43; --bs-btn-hover-border-color:#146c43; --bs-btn-active-bg:#146c43; --bs-btn-active-border-color:#146c43; --bs-btn-disabled-color:#146c43; --bs-btn-disabled-border-color:#146c43; }
 .btn-outline-danger { --bs-btn-color:#b02a37; --bs-btn-border-color:#b02a37; --bs-btn-hover-bg:#b02a37; --bs-btn-hover-border-color:#b02a37; --bs-btn-active-bg:#b02a37; --bs-btn-active-border-color:#b02a37; --bs-btn-disabled-color:#b02a37; --bs-btn-disabled-border-color:#b02a37; }
 .btn-outline-secondary { --bs-btn-color:#565e64; --bs-btn-border-color:#565e64; --bs-btn-hover-bg:#565e64; --bs-btn-hover-border-color:#565e64; --bs-btn-active-bg:#565e64; --bs-btn-active-border-color:#565e64; --bs-btn-disabled-color:#565e64; --bs-btn-disabled-border-color:#565e64; }
 .text-warning { --bs-warning-rgb:122,82,0; }
-[data-bs-theme="dark"] .btn-outline-primary { --bs-btn-color:#6ea8fe; --bs-btn-border-color:#6ea8fe; --bs-btn-hover-color:#000; --bs-btn-hover-bg:#6ea8fe; --bs-btn-hover-border-color:#6ea8fe; --bs-btn-active-color:#000; --bs-btn-active-bg:#6ea8fe; --bs-btn-active-border-color:#6ea8fe; --bs-btn-disabled-color:#6ea8fe; --bs-btn-disabled-border-color:#6ea8fe; }
+[data-bs-theme="dark"] .btn-outline-primary { --bs-btn-color:var(--brand); --bs-btn-border-color:var(--brand); --bs-btn-hover-color:#14202e; --bs-btn-hover-bg:var(--brand); --bs-btn-hover-border-color:var(--brand); --bs-btn-active-color:#14202e; --bs-btn-active-bg:var(--brand); --bs-btn-active-border-color:var(--brand); --bs-btn-disabled-color:var(--brand); --bs-btn-disabled-border-color:var(--brand); }
 [data-bs-theme="dark"] .btn-outline-success { --bs-btn-color:#75b798; --bs-btn-border-color:#75b798; --bs-btn-hover-color:#000; --bs-btn-hover-bg:#75b798; --bs-btn-hover-border-color:#75b798; --bs-btn-active-color:#000; --bs-btn-active-bg:#75b798; --bs-btn-active-border-color:#75b798; --bs-btn-disabled-color:#75b798; --bs-btn-disabled-border-color:#75b798; }
 [data-bs-theme="dark"] .btn-outline-danger { --bs-btn-color:#ea868f; --bs-btn-border-color:#ea868f; --bs-btn-hover-color:#000; --bs-btn-hover-bg:#ea868f; --bs-btn-hover-border-color:#ea868f; --bs-btn-active-color:#000; --bs-btn-active-bg:#ea868f; --bs-btn-active-border-color:#ea868f; --bs-btn-disabled-color:#ea868f; --bs-btn-disabled-border-color:#ea868f; }
 [data-bs-theme="dark"] .btn-outline-secondary { --bs-btn-color:#adb5bd; --bs-btn-border-color:#adb5bd; --bs-btn-hover-color:#000; --bs-btn-hover-bg:#adb5bd; --bs-btn-hover-border-color:#adb5bd; --bs-btn-active-color:#000; --bs-btn-active-bg:#adb5bd; --bs-btn-active-border-color:#adb5bd; --bs-btn-disabled-color:#adb5bd; --bs-btn-disabled-border-color:#adb5bd; }
@@ -73,3 +73,33 @@ body {background:var(--page-bg);color:var(--ink);font-family:'Be Vietnam Pro','S
 [data-bs-theme="dark"] .pagination { --bs-pagination-active-color:#14202e; }
 [data-bs-theme="dark"] .dropdown-menu { --bs-dropdown-link-active-color:#14202e; }
 [data-bs-theme="dark"] .text-bg-primary { color:#14202e !important; }
+
+/* ==========================================================================
+   Đồng bộ giao diện (12/2026): một bộ token bo góc / font / màu nhấn cho mọi màn hình.
+   Chỉ dùng biến của chủ đề (--brand, --ink, --card-bg…), nên 4 chủ đề × sáng/tối đi cùng nhau.
+   ========================================================================== */
+:root {
+  --hak-radius-lg: 12px;   /* khung lớn: thẻ, hộp thoại, vùng thả file, khung tìm kiếm */
+  --hak-radius: 10px;      /* khung con: bảng, ô thống kê, mục danh sách */
+  --hak-radius-sm: 6px;    /* huy hiệu, nút nhỏ */
+  --bs-border-radius-lg: var(--hak-radius-lg);
+  --bs-body-font-family: 'Be Vietnam Pro', 'Segoe UI', sans-serif;   /* tooltip / popover / hộp thoại dùng cùng font với trang */
+  --bs-font-sans-serif: var(--bs-body-font-family);
+}
+.card, .hero, .dropzone, .zone-nav, .modal-content, .gs-panel, .auth-card, .loading-box { border-radius: var(--hak-radius-lg); }
+.tbl-wrap, .hak-table-region, .stat, .company-card, .auth-co, .hl-item, .sb-file { border-radius: var(--hak-radius); }
+.badge, kbd.ph, .help-flow span { border-radius: var(--hak-radius-sm); }
+.modal-content > .modal-header { border-top-left-radius: inherit; border-top-right-radius: inherit; }
+/* Màu nhấn còn sót của bản teal cũ → theo chủ đề */
+.doc-card:hover { box-shadow: 0 10px 26px color-mix(in srgb, var(--brand) 18%, transparent); }
+#topProgress .bar { background: linear-gradient(90deg, var(--brand), var(--brand-2)); box-shadow: 0 0 10px var(--brand-2); }
+/* .btn-xs (Bootstrap 5 không có): nút nhỏ trong thẻ cảnh báo / bảng — vẫn giữ vùng bấm ≥ 24 px (WCAG 2.5.8) */
+.btn-xs { --bs-btn-padding-y: .1rem; --bs-btn-padding-x: .5rem; --bs-btn-font-size: .75rem; --bs-btn-border-radius: var(--hak-radius-sm); min-height: 24px; line-height: 1.4; }
+/* Nút viền vàng: chữ đậm đạt 4,5:1 ở nền sáng, vàng sáng ở nền tối (thay cho text-dark cố định, không đọc được ở chế độ tối) */
+.btn-outline-warning { --bs-btn-color: #7a5200; --bs-btn-border-color: #b07a00; --bs-btn-hover-color: #1f1500; --bs-btn-hover-bg: #ffc107; --bs-btn-hover-border-color: #ffc107; --bs-btn-active-color: #1f1500; --bs-btn-active-bg: #ffc107; --bs-btn-active-border-color: #ffc107; }
+[data-bs-theme="dark"] .btn-outline-warning { --bs-btn-color: #ffc107; --bs-btn-border-color: #ffc107; }
+/* Thanh chuyển loại biên bản (đầu mỗi trang biên bản): cùng kiểu với tab vùng nhập liệu, không dùng nút trắng của Bootstrap */
+.doc-type-nav-tabs { background: color-mix(in srgb, var(--card-bg) 80%, var(--brand-soft)); border: 1px solid var(--card-border); border-radius: var(--hak-radius); }
+.doc-type-nav-tabs .doc-tab { --bs-btn-color: var(--ink); --bs-btn-bg: transparent; --bs-btn-border-color: transparent; --bs-btn-hover-color: var(--ink); --bs-btn-hover-bg: var(--brand-soft); --bs-btn-hover-border-color: transparent; --bs-btn-active-color: var(--ink); --bs-btn-active-bg: var(--brand-soft); --bs-btn-active-border-color: transparent; }
+.ct-search-box { width: 220px; max-width: 100%; }
+[data-bs-theme="dark"] .text-bg-primary .btn-close { filter: none; }   /* nút đóng trên dải màu thương hiệu sáng (chế độ tối): dấu × tối, không trắng trên vàng */

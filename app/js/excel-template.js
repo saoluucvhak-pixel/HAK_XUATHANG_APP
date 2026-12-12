@@ -528,7 +528,7 @@
         '  </div>' +
         '</div>' +
         '<div id="tplWizardCard" class="card d-none border-primary">' +
-        '  <div class="card-header bg-primary text-white d-flex align-items-center">' +
+        '  <div class="card-header text-bg-primary d-flex align-items-center">' +
         '    <span class="fw-semibold" id="tplWizardTitle">🛠️ Cấu hình Mẫu nhập Excel</span>' +
         '    <button type="button" class="btn-close btn-close-white ms-auto" id="tplWizardClose" aria-label="Đóng"></button>' +
         '  </div>' +
