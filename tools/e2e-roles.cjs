@@ -5,6 +5,17 @@ const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright');
 const url = process.env.HAK_APP_URL || pathToFileURL(path.resolve(__dirname, '../app/index.html')).href;
 const ADMIN = ['quantri', 'matkhau-quantri-1'];
+// HAK.Auth.logout() kết thúc bằng location.reload(): chờ trang tải lại xong rồi mới thao tác tiếp, và bỏ qua lỗi
+// "Execution context was destroyed" khi lần tải lại chen vào trước lúc page.evaluate kịp trả kết quả (chập chờn ở CI).
+const logoutAndReload = async (page) => {
+  const reloaded = page.waitForEvent('load');
+  await page
+    .evaluate(() => HAK.Auth.logout())
+    .catch((e) => {
+      if (!/Execution context was destroyed|navigat/i.test(String(e && e.message))) throw e;
+    });
+  await reloaded;
+};
 const submit = (page) => page.locator('#authForm button[type=submit]').click();
 const chooseCompany = async (page) => {
   await page.waitForFunction(() => document.querySelector('#auCos button') || !document.querySelector('#authGate'));
@@ -90,7 +101,7 @@ const tryCall = (page, src) =>
 
   // View: chỉ đọc
   const asUser = async (cred) => {
-    await page.evaluate(() => HAK.Auth.logout());
+    await logoutAndReload(page);
     await login(page, cred);
     await chooseCompany(page);
   };
@@ -136,7 +147,7 @@ const tryCall = (page, src) =>
 
   // Đăng xuất NGAY sau một thao tác bị từ chối: sự kiện không mất (nhật ký xong trước khi thu hồi phiên); mở lại app vẫn thấy đúng 1 bản ghi.
   assert.equal(await tryCall(page, "await HAK.Issued.add({id:'v2',type:'PXKKVCNB',no:'2'})"), 'PERMISSION_DENIED');
-  await page.evaluate(() => HAK.Auth.logout());
+  await logoutAndReload(page);
   await login(page, ADMIN);
   await chooseCompany(page);
   let rowsAdmin = await auditRows('view1');
@@ -269,7 +280,7 @@ const tryCall = (page, src) =>
   assert.equal(await page.locator('#authStepUp').count(), 0);
   const eid = await page.evaluate(() => HAK.Store.get('hak.auth.v1').users.find((u) => u.username === 'entry1').id);
   assert.equal(await tryCall(page, "await HAK.Auth.manageUsers('" + ADMIN[1] + "',{type:'disable',id:'" + eid + "'})"), 'ok');
-  await page.evaluate(() => HAK.Auth.logout());
+  await logoutAndReload(page);
   await login(page, ['entry1', 'mk-entry1-123']);
   await page.getByText('Sai tên đăng nhập hoặc mật khẩu.').waitFor();
   // Chuyển về một người: tài khoản cũ lưu ở archivedUsers, không đăng nhập được; Quản trị bản cài giữ
