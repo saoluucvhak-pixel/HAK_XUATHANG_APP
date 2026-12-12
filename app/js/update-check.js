@@ -43,7 +43,9 @@
   function parseRelease(j) {
     if (!j || typeof j.tag_name !== 'string' || compare(j.tag_name, '0.0.0') === null || j.draft || j.prerelease) return null;
     const asset = (j.assets || []).find((a) => /^HAK_QuanLyXuatHang_Setup_v.*\.exe$/i.test(a.name || ''));
-    const sha = String(j.body || '').match(/SHA-256:\s*`([0-9a-f]{64})`/i);
+    const sha =
+      /^sha256:([0-9a-f]{64})$/i.exec(asset?.digest || '') ||
+      String(j.body || '').match(/\bSHA-256(?:[ \t]*:[ \t]*|[ \t]+)`?([0-9a-f]{64})\b/i);
     return {
       version: j.tag_name.replace(/^v/i, ''),
       url: repoUrl(j.html_url) ? j.html_url : PAGE,
