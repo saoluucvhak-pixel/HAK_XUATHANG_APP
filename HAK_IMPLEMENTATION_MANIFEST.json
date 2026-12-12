@@ -5,12 +5,12 @@
   "repository": {
     "url": "https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP",
     "baseBranch": "main",
-    "baseSha": "f070eb28f90ed577e08b01b68f2f14a38c1a7e72",
-    "workBranch": "codex/v4-native-license-and-tz-hardening",
-    "headSha": "0cba547dbaaec24217e4f3de3b8b45268009a873 (commit nguồn dựng artifact)",
-    "pullRequest": "https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/99",
-    "sourceVersion": "2.27.1",
-    "targetVersion": "2.28.0"
+    "baseSha": "f019a35e67698df4e6cf4d82dc2af0297bd66293",
+    "workBranch": "codex/v2.28.1-release-readiness",
+    "headSha": "e616c28089502e992bbb3f2cc610e8d777714d5b",
+    "pullRequest": "https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/100",
+    "sourceVersion": "2.28.0",
+    "targetVersion": "2.28.1"
   },
   "permissions": {
     "commit": true,
@@ -33,7 +33,7 @@
     "stack": "HTML/JS offline + HAKDocs (.NET Framework, Windows OCR, winsqlite3) + NSIS",
     "versions": {
       "node(CI/test)": "20/22/24",
-      "appVersion": "2.28.0"
+      "appVersion": "2.28.1"
     },
     "platforms": [
       "windows-x64 (bản cài)",
@@ -168,6 +168,7 @@
     ],
     "requirements": [],
     "tests": [
+      "2.28.1: check, format, lint, unit 894/894 ở UTC và Asia/Ho_Chi_Minh, dựng portable và scan-release đều đạt.",
       "Nhánh codex/v4-native-license-and-tz-hardening: node tools/check.cjs, format:check, lint đạt; tests 892 đạt, 0 lỗi, 1 bỏ qua ở TZ mặc định và Asia/Ho_Chi_Minh; TZ=Asia/Ho_Chi_Minh npm run verify đạt; npm run quality gate đạt 0 lỗi/cảnh báo, incomplete=true.",
       "Build Windows Run 48470576656 đạt compile, smoke, native self-tests (gồm 31 vector V4 và registry), NSIS, cài/nâng cấp/gỡ; lượt đầu 48470274122 phát hiện thời điểm cũ trong self-test registry, được sửa ở 0cba547.",
       "CI PR #99 run 48487168916 trên SHA 3de26dd đạt accept-windows đầy đủ, Node 20/22/24, smoke/e2e, npm run release và scan-release. Cục bộ release bị sandbox từ chối.",
@@ -183,6 +184,31 @@
       "recovery-parity (3), e2e-recovery (IDB+SQLite), e2e-recovery-html đạt"
     ],
     "ciRuns": [
+      {
+        "name": "Build Windows 2.28.1 (artifact 16621289590)",
+        "runId": 48986697204,
+        "status": "PASS"
+      },
+      {
+        "name": "verify-build-artifact (2.28.1)",
+        "runId": 48988059906,
+        "status": "PASS"
+      },
+      {
+        "name": "verify-pinned-exe (2.28.1)",
+        "runId": 48988062349,
+        "status": "PASS"
+      },
+      {
+        "name": "upgrade-production (2.28.1)",
+        "runId": 48988064714,
+        "status": "PASS"
+      },
+      {
+        "name": "quality (2.28.1)",
+        "runId": 48986697829,
+        "status": "PASS"
+      },
       {
         "name": "HAK quality PR #99 (Node 20/22/24, smoke, accept-windows; attempt 2)",
         "runId": 48499940000,
@@ -276,6 +302,15 @@
     ],
     "artifacts": [
       {
+        "run_id": 48986697204,
+        "commit": "e616c28089502e992bbb3f2cc610e8d777714d5b",
+        "version": "2.28.1",
+        "sha256": "db2a64d53b576d6810a24034a6b190b8ce1a38e26255c6ca5e92a79fd37a66ef",
+        "bytes": 5180138,
+        "artifactId": 16621289590,
+        "file": "HAK_QuanLyXuatHang_Setup_v2.28.1.exe"
+      },
+      {
         "run_id": 48470576656,
         "commit": "0cba547dbaaec24217e4f3de3b8b45268009a873",
         "version": "2.28.0",
@@ -304,8 +339,8 @@
   },
   "progress": {
     "blockers": [
-      "PR #99 vẫn mở và chưa có review; CI xanh, nhưng quyền merge không được cấp. Chờ review/quyết định merge từ người có quyền.",
-      "Diff retry trạng thái SQLite trên credential-validation và credential-store đã được đối chiếu, review và xác định trùng nhau; vì ngoài phạm vi PR #99, giữ riêng trên hai nhánh, không xóa. native-login-core không có diff so với origin/main."
+      "Chưa quét mã QR BKLS trên bản giấy A4 bằng điện thoại.",
+      "Chưa đối soát ownership-inventory trên dữ liệu thực tế."
     ],
     "decisions": [
       "Giữ giao thức HAK4/HAKA4/.haksetup, khóa production, Product ID và App ID.",
@@ -313,7 +348,7 @@
       "D1 hết hạn chặn ghi nghiệp vụ cho công ty nhưng giữ quyền xem, xuất và sao lưu.",
       "HAK_RECOVERY_V1 tắt mặc định trong gói Windows và portable."
     ],
-    "nextAction": "Theo dõi review PR #99; chỉ người có quyền mới quyết định merge. Giữ nguyên ba nhánh credential đã đối chiếu; không trộn thay đổi retry SQLite ngoài phạm vi vào PR #99.",
+    "nextAction": "Chủ repo review PR #100, gộp khi CI xanh và chốt tag/phát hành theo HAK_ACCEPTANCE.md sau khi CI main xanh.",
     "jsModulePlan": {
       "backup.js": "Tách giao diện lịch và nhắc sao lưu khỏi luồng journal/khôi phục; giữ kiểm tra dữ liệu và lock tại lớp điều phối.",
       "report.js": "Tách cách trình bày và đọc lại báo cáo. Giữ phép tính và quy đổi hiện tại.",
