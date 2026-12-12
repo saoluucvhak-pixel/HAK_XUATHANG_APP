@@ -1,10 +1,25 @@
-# Nghiệm thu Xuất hàng 2.28.0
+# Nghiệm thu Xuất hàng 2.28.1
 
 Chuẩn áp dụng là [HAK Master V4.0](HAK_MASTER_V4.0.md). Hệ thống dùng chung một kho và kiểm phạm vi công ty ở HAKDocs theo ngoại lệ B1 đã duyệt. Không bật Recovery mới trong bản này.
 
-## Đợt hardening native / múi giờ (đang nghiệm thu)
+## Ứng viên 2.28.1
 
-Nhánh `codex/v4-native-license-and-tz-hardening` tạo từ `origin/main` SHA `f070eb28f90ed577e08b01b68f2f14a38c1a7e72`. PR [#99](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/99) vẫn mở trên SHA `3484c73f19667755d4d60ac59c79b3c38779293f`; push CI và PR CI đều đạt (PR run `48499940000`, attempt 2), chưa có review và trạng thái merge là `CLEAN`. Merge chưa được phép theo manifest. Giữ nguyên Product ID `com.hakgroup.xuathang`, giao thức HAK4/HAKA4, public key production và trạng thái OFF của HAK_RECOVERY_V1. Đã sửa ngày địa phương, URL cập nhật chỉ nhận HTTPS từ repo chuẩn, xác thực MaHS 10 chữ số giữ số 0 đầu, tiến triển LastSeen với dung sai rollback 300 giây, khóa đăng nhập kèm retryAfter/Retry-After, và chặn reparse point trong đường dẫn tải.
+[PR #100](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/100) tách kiểm đường dẫn ghi khỏi kiểm tệp hiện có, cập nhật SHA-256 và đồng bộ phiên bản. Hai việc ngoài CI còn lại là quét QR BKLS trên giấy A4 và đối soát ownership-inventory trên dữ liệu thực tế.
+
+| Bằng chứng 2.28.1 | Kết quả |
+|---|---|
+| Commit dựng | `e616c28089502e992bbb3f2cc610e8d777714d5b` |
+| Artifact | [Run 48986697204 · artifact 16621289590](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/48986697204/artifacts/16621289590) |
+| EXE | `HAK_QuanLyXuatHang_Setup_v2.28.1.exe`, 5180138 byte, SHA-256 `db2a64d53b576d6810a24034a6b190b8ce1a38e26255c6ca5e92a79fd37a66ef` |
+| Build Windows | Đạt biên dịch, native self-test (gồm đường dẫn tải), NSIS /WX, cài sạch, nâng cấp từ 2.28.0 chính thức, cài lùi và gỡ. |
+| Kiểm artifact | Chờ CI |
+| Kiểm EXE đã ghim | Chờ CI |
+| Nâng cấp production | Chờ CI |
+| HAK quality | Chờ CI |
+
+## Bằng chứng lịch sử của PR #99
+
+[PR #99](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/99) đã gộp vào `main` tại `f019a35`. Bảng sau lưu kết quả của ứng viên 2.28.0 để đối chiếu lịch sử.
 
 | Kiểm tra | Kết quả |
 |---|---|
@@ -88,46 +103,3 @@ Quét QR bản giấy và backfill trên dữ liệu thực tế chưa có bằn
 - Kiểm thử độc lập bằng cách đọc lại kết quả xuất từ mã ứng viên: 879 unit test, 27 ca nghiệm thu phát hành và ca đối chiếu màn hình/Excel/Word/PDF đã đạt cục bộ. Nghiệp vụ BKLS đối chiếu đủ số phiếu, tổng và từng xe. Rà trực quan 12 mẫu PDF A4 trên 24 trang. Hai mẫu biên bản giữ chữ ký trên trang nội dung và BKLS từng xe giữ mỗi xe một trang. Máy giải mã đúng 5 QR trong nhóm mẫu hiện hành. Ca quét giấy bằng điện thoại chưa chạy.
 - Kết luận CI của nhánh tích hợp và nhật ký từng job nằm ở [checks của PR #95](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/95/checks). Repository công khai. Workflow dựng ghi artifact và không đăng GitHub Release. Bộ cài chỉ dành cho phân phối nội bộ.
 
-## Dọn 9 nhánh remote cũ
-
-Đã đối chiếu với `main` tại `ca93a7f`. Tag được đề xuất trỏ tới `origin/handoff/v33-consolidated-20261202` chỉ bao phủ năm trong sáu nhánh bàn giao. `handoff/license-center-rc1` và hai nhánh `native-credential-*` còn commit ngoài cả tag đề xuất lẫn `main`. Các PR #91–#93 đang dùng ba nhánh native. Trước khi dọn toàn bộ, cần lưu các đầu nhánh còn riêng và xử lý ba PR đó. Chưa tạo tag hoặc xóa nhánh trong đợt này.
-
-Các lệnh dưới đây đối chiếu lại dữ liệu trước khi xóa. Bước xóa sẽ dừng nếu còn đầu nhánh chưa được lưu hoặc còn PR đang mở.
-
-```bash
-set -euo pipefail
-git fetch --prune origin '+refs/heads/*:refs/remotes/origin/*'
-archive=archive/handoff-v33-20261202
-git tag -a "$archive" origin/handoff/v33-consolidated-20261202 -m "HAK V3.3 handoff"
-git push origin "refs/tags/$archive"
-
-branches=(
-  hak/v2.28.0-native-credential-store
-  hak/v2.28.0-native-credential-validation
-  hak/v2.28.0-native-login-core
-  handoff/acceptance-execution-v1-20261201
-  handoff/data-ownership-v1-20261201
-  handoff/license-center-rc1
-  handoff/o04-recovery-20261202
-  handoff/v33-consolidated-20261202
-  handoff/xuathang-v33-acceptance-20261201
-)
-open_refs="$(gh pr list --state open --limit 100 --json headRefName,baseRefName --jq '.[]|.headRefName,.baseRefName')"
-leases=()
-refs=()
-for branch in "${branches[@]}"; do
-  tip="$(git rev-parse "refs/remotes/origin/$branch")"
-  if printf '%s\n' "$open_refs" | rg -Fxq "$branch"; then
-    printf 'Còn PR mở dùng %s\n' "$branch" >&2
-    exit 1
-  fi
-  if ! git merge-base --is-ancestor "$tip" origin/main &&
-     ! git merge-base --is-ancestor "$tip" "$archive"; then
-    printf 'Còn commit riêng trên %s\n' "$branch" >&2
-    exit 1
-  fi
-  leases+=("--force-with-lease=refs/heads/$branch:$tip")
-  refs+=(":refs/heads/$branch")
-done
-git push --atomic "${leases[@]}" origin "${refs[@]}"
-```
