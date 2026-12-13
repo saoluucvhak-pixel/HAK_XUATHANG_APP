@@ -1,5 +1,10 @@
 # Nhật ký thay đổi
 
+## 2.28.2
+
+- Kết nối SQLite (HAKDocs) gom các yêu cầu chỉ đọc (đọc bảng, kiểm tra, thăm dò trạng thái) vào một danh sách dùng chung. Chỉ những yêu cầu này được thử lại ngắn khi lỗi mạng tạm thời; yêu cầu ghi, sao lưu, kích hoạt không thử lại để tránh ghi trùng.
+- Tách giao diện lịch tự sao lưu SQLite (khối ④ ở Cài đặt → Sao lưu) và dải nhắc sao lưu ở mọi trang ra tệp riêng `backup-schedule-ui.js`. Giao diện và cách dùng không đổi.
+
 ## 2.28.1
 
 - Rà soát 12/2026: độ ẩm hàng ủy thác đọc đúng số thập phân; cảnh báo cân bất thường dùng đúng thời điểm; báo cáo hải quan tính đúng phần còn thiếu và phần dư; phím tắt Ctrl+S/P/E/F làm việc trên trang đang mở; lưu danh mục lỗi thì hoàn tác; khôi phục cài đặt giữ bản chụp an toàn.
