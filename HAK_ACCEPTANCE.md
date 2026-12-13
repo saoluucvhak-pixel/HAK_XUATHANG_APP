@@ -1,8 +1,21 @@
-# Nghiệm thu Xuất hàng 2.28.1
+# Nghiệm thu Xuất hàng 2.28.2
 
 Chuẩn áp dụng là [HAK Master V4.0](HAK_MASTER_V4.0.md). Hệ thống dùng chung một kho và kiểm phạm vi công ty ở HAKDocs theo ngoại lệ B1 đã duyệt. Không bật Recovery mới trong bản này.
 
-## Ứng viên 2.28.2 (PR #106)
+## Đã phát hành 2.28.2
+
+[Release v2.28.2](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/releases/tag/v2.28.2) đã công bố và là bản mới nhất. Tag `v2.28.2` trỏ `838db865e505b70e1a5d6f663afd93ef349e35d4` trên `main` (merge commit của [PR #106](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/106)). Bộ cài được đăng bằng nút **Đăng bản cài đã ghim**, [Run 49065568352](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/49065568352). Digest của tệp EXE trên Release là `sha256:8bf90cedf283b681948479c74146a04a3b524bde28a8e8e87799e3be2772f60c`, 5185692 byte, khớp bản đã ghim và kiểm. HAK quality trên `main` sau gộp: [Run 49062822286](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/49062822286) đạt.
+
+Không sửa hay đăng đè tag và Release `v2.28.1`, `v2.28.2`.
+
+### Nghiệm thu thực địa còn lại (ngoài CI)
+
+Chủ repo xác nhận hai mục sau trên bản 2.28.2 rồi chuyển `status` trong `HAK_IMPLEMENTATION_MANIFEST.json` sang `DONE`.
+
+- [ ] Quét QR BKLS trên bản giấy A4 bằng điện thoại: in Word/PDF BKLS tổng và từng xe từ bản 2.28.2, quét bằng điện thoại, đối chiếu số BKLS, tên và địa chỉ chủ lâm sản.
+- [ ] Chạy `ownership-inventory` trên dữ liệu thật: chạy trên bản sao dữ liệu thực tế của từng công ty, xác nhận không có hồ sơ lệch chủ sở hữu hoặc sai phạm vi công ty.
+
+## Ứng viên 2.28.2 (bằng chứng trước khi đăng)
 
 [PR #106](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/106) gom các yêu cầu SQLite chỉ đọc (`/db/query`, `/db/check`, `/db/status`) vào một danh sách dùng chung trong `storage.js` và tách giao diện lịch tự sao lưu SQLite cùng dải nhắc sao lưu sang `app/js/backup-schedule-ui.js`. Retry cho `/db/status` (commit `a555b9b`) đã có trên `main` từ PR #99; PR này thêm test cho đường đọc và đường ghi không thử lại.
 
@@ -14,24 +27,19 @@ Chuẩn áp dụng là [HAK Master V4.0](HAK_MASTER_V4.0.md). Hệ thống dùng
 | Kiểm artifact | [Run 49060232203](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/49060232203) đạt. |
 | Kiểm EXE đã ghim | [Run 49060234761](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/49060234761) đạt. |
 | Nâng cấp production | [Run 49060237297](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/49060237297) đạt nâng cấp từ 2.27.1 đã kích hoạt. |
-| HAK quality | Chạy trên PR #106, gồm `e2e:sqlite-backup`, `e2e:backup-ui`, `e2e:backup-ui-sqlite`. |
+| HAK quality | Đạt trên PR #106 (10/10: [Run 49060838409](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/49060838409), [Run 49060842970](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/49060842970)), gồm `e2e:sqlite-backup`, `e2e:backup-ui`, `e2e:backup-ui-sqlite`. |
 
 Linux trên `fc5846f`: `node tools/check.cjs`, format và lint đạt. Unit 910 đạt ở UTC và Asia/Ho_Chi_Minh; 3 bài QR BKLS cần Chromium chạy trong CI.
 
-Gộp PR #106 bằng **merge commit** (không squash) để commit dựng `fc5846f` là tổ tiên của `main`, rồi bấm **Đăng bản cài đã ghim** với `2.28.2`. Không sửa hay đăng đè tag và Release `v2.28.1`.
+PR #106 đã gộp bằng merge commit `838db86`, giữ commit dựng `fc5846f` là tổ tiên của `main`.
 
 ## Đã phát hành 2.28.1
 
-[Release v2.28.1](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/releases/tag/v2.28.1) đã công bố và là bản mới nhất. Tag `v2.28.1` trỏ `4c4c70f20da80dc60567150dafd2795676a09f00` trên `main`, sau khi gộp [PR #103](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/103) và [PR #104](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/104). Bộ cài được đăng bằng nút **Đăng bản cài đã ghim**, [Run 49056826440](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/49056826440). Digest của tệp EXE trên Release là `sha256:3adbd5784d9652b35ff56fd16f021e00a7d4458c2a001660aece0a407b1b5001`, khớp bản đã ghim và kiểm.
+[Release v2.28.1](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/releases/tag/v2.28.1) đã công bố; bản mới nhất hiện là 2.28.2. Tag `v2.28.1` trỏ `4c4c70f20da80dc60567150dafd2795676a09f00` trên `main`, sau khi gộp [PR #103](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/103) và [PR #104](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/104). Bộ cài được đăng bằng nút **Đăng bản cài đã ghim**, [Run 49056826440](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/49056826440). Digest của tệp EXE trên Release là `sha256:3adbd5784d9652b35ff56fd16f021e00a7d4458c2a001660aece0a407b1b5001`, khớp bản đã ghim và kiểm.
 
 Không sửa hay đăng đè tag và Release `v2.28.1`.
 
-### Nghiệm thu thực địa còn lại (ngoài CI)
-
-Chủ repo xác nhận hai mục sau rồi chuyển `status` trong `HAK_IMPLEMENTATION_MANIFEST.json` sang `DONE`.
-
-- [ ] Quét QR BKLS trên bản giấy A4 bằng điện thoại: in Word/PDF BKLS tổng và từng xe từ bản 2.28.1, quét bằng điện thoại, đối chiếu số BKLS, tên và địa chỉ chủ lâm sản.
-- [ ] Chạy `ownership-inventory` trên dữ liệu thật: chạy trên bản sao dữ liệu thực tế của từng công ty, xác nhận không có hồ sơ lệch chủ sở hữu hoặc sai phạm vi công ty.
+Hai mục nghiệm thu thực địa chuyển sang bản 2.28.2 (xem mục trên).
 
 ## Ứng viên 2.28.1 (bằng chứng trước khi đăng)
 
