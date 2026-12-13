@@ -46,7 +46,7 @@
       'help-veh',
       'Bảng cân + danh sách xe, tài xế theo từng đợt (v2.7.2)',
       '<p><b>Mỗi đợt xuất hàng có danh sách xe &amp; tài xế riêng</b> — chỉ áp cho bảng cân của đợt đó, không dùng cho lô / tàu khác.</p><ol>' +
-        '<li>Tải <b>file Excel mẫu</b>: Nhập liệu → khung <b>Danh sách xe &amp; tài xế</b> → <button type="button" class="btn btn-sm btn-outline-success py-0" data-sample-xlsx>⬇ Tải file Excel mẫu</button>. 1 file = 1 đợt: sheet <b>BANG CAN</b> (phiếu cân) + <b>DS XE - TAI XE</b> (biển số, tài xế, SĐT, mã ĐVVC).</li>' +
+        '<li>Tải <b>file Excel mẫu</b>: Nhập liệu → khung <b>Danh sách xe &amp; tài xế</b> → <button type="button" class="btn btn-xs btn-outline-success" data-sample-xlsx>⬇ Tải file Excel mẫu</button>. 1 file = 1 đợt: sheet <b>BANG CAN</b> (phiếu cân) + <b>DS XE - TAI XE</b> (biển số, tài xế, SĐT, mã ĐVVC).</li>' +
         '<li>Điền xong → Nhập liệu → chọn hình thức → thêm file làm đợt. App tự đọc danh sách xe trong file; cột <b>DS xe</b> của bảng đợt ghi số xe và số biển số khớp.</li>' +
         '<li>File cân lấy từ phần mềm cân (không có sheet DS XE): bấm dòng đợt → <b>⬆ Gắn file danh sách xe</b>, hoặc <b>Dự phòng — dùng danh sách của đợt khác</b> (★ = đợt gần nhất).</li></ol>' +
         '<ul><li>Đợt chưa có danh sách: báo đỏ "🚚 Chưa có" + cảnh báo; Tài xế / Đơn vị vận chuyển để trống trên biên bản, BKLS, PXKKVCNB.</li>' +

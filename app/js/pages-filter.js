@@ -321,7 +321,7 @@
               ? '<span class="badge text-bg-warning">● Chưa lưu thay đổi</span>'
               : act
                 ? '<span class="badge text-bg-success">✔ Đã lưu hồ sơ năm</span>'
-                : '<span class="badge text-bg-light border">Hồ sơ mới — chưa lưu</span>')
+                : '<span class="badge bg-body-tertiary text-body-secondary border">Hồ sơ mới — chưa lưu</span>')
       );
       bar.innerHTML = p.join(' <span class="muted">·</span> ');
 
@@ -458,7 +458,7 @@
               '</b> phiếu nghi vấn (' +
               detailArr.join(', ') +
               ').</span>' +
-              '  <button class="btn btn-xs btn-outline-dark py-0 px-2 fw-semibold" type="button" data-view-anomalies="' +
+              '  <button class="btn btn-xs btn-outline-secondary py-0 px-2 fw-semibold" type="button" data-view-anomalies="' +
               type +
               '">Chi tiết cảnh báo</button>' +
               '</div>';

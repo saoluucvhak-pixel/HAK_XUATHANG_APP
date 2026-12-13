@@ -304,3 +304,28 @@ test('openVersion: mở đúng bản cũ ở chế độ chỉ xem (không ghi k
   assert.equal(h.opened[h.opened.length - 1].rows.length, 2, 'bản hiện hành cũng mở được');
   await assert.rejects(Y.openVersion(a.id, 9), /Không có bản 9/);
 });
+test('lưu hồ sơ khác / Lưu trữ trong cùng cửa sổ không chặn lưu hồ sơ đang mở; hồ sơ lưu trữ không tính trùng', async () => {
+  const h = harness(),
+    Y = h.Y;
+  h.H.Pages.DOCS.uythac = { title: 'UT' };
+  const a = await Y.save('xuatkhau');
+  const b = await Y.save('uythac');
+  const a2 = await Y.save('xuatkhau'); // trước đây: "Kho hồ sơ đã thay đổi"
+  assert.equal(a2.id, a.id);
+  assert.equal(a2.revision, 2);
+  await Y.archiveRecord(b.id); // Lưu trữ hồ sơ Ủy thác ngay trong cửa sổ này
+  assert.equal((await Y.save('xuatkhau')).revision, 3);
+  // Thay đổi từ "cửa sổ khác" vẫn bị chặn
+  const s = await Y.read();
+  await Y.commit(s.revision, (x) => x);
+  await assert.rejects(Y.save('xuatkhau'), /Kho hồ sơ/);
+  h.H.Generator = { omitKey: (r) => r.plate + '|' + r.ticket };
+  const rows = [{ plate: '43C-1', ticket: 'P1', net: 1 }];
+  const recs = [
+    { id: 'x', title: 'Hồ sơ đang dùng', rows, params: {} },
+    { id: 'y', title: 'Hồ sơ đã lưu trữ', rows, params: {}, deletedAt: 1 },
+  ];
+  const dup = Y.checkDuplicates('z', rows, recs);
+  assert.equal(JSON.stringify(dup).includes('Hồ sơ đã lưu trữ'), false);
+  assert.equal(JSON.stringify(dup).includes('Hồ sơ đang dùng'), true);
+});

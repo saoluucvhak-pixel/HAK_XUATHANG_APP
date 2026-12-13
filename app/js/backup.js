@@ -1553,11 +1553,11 @@
         '<p class="small mb-2">Bản này chứa hồ sơ, đợt Excel và chứng từ của <b>tháng ' +
         esc(label) +
         '</b> (tính theo <b>ngày cân đầu tiên</b> của hồ sơ) cùng <b>' +
-        (cn.contracts || 0) +
+        (Number(cn.contracts) || 0) +
         '</b> hợp đồng, <b>' +
-        (cn.customs || 0) +
+        (Number(cn.customs) || 0) +
         '</b> tờ khai, <b>' +
-        (cn.customers || 0) +
+        (Number(cn.customers) || 0) +
         '</b> khách hàng mà các hồ sơ đó gắn tới.</p>' +
         restoreIntegrityWarning(info) +
         planHtml(info.plan) +

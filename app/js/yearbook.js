@@ -76,6 +76,13 @@
     cachedState = next;
     return next;
   }
+  /** Lưu một hồ sơ / Lưu trữ / Khôi phục từ CHÍNH cửa sổ này không làm các hồ sơ khác đang mở ở đây thành "cũ".
+   *  Chỉ thay đổi từ cửa sổ khác mới chặn lưu; hồ sơ bị chính lần ghi này sửa vẫn bị chặn nhờ so phiên bản của hồ sơ. */
+  async function commitHere(expected, change) {
+    const next = await commit(expected, change);
+    for (const t of Object.keys(active)) if (active[t] && active[t].storeRevision === expected) active[t].storeRevision = next.revision;
+    return next;
+  }
   let workingYear = new Date().getFullYear(),
     active = {},
     busy = false,
@@ -185,7 +192,7 @@
           : [],
       };
       validate(record);
-      const next = await commit(state.revision, (s) => {
+      const next = await commitHere(state.revision, (s) => {
         const at = s.records.findIndex((x) => x.id === record.id);
         if (at < 0) s.records.push(record);
         else s.records[at] = record;
@@ -245,8 +252,10 @@
   }
   /** Mở lại đúng một phiên bản cũ của hồ sơ ở chế độ CHỈ XEM (xuất / in lại đúng bản đã lưu; không ghi vào kho). rev = số bản; bản hiện hành cũng mở được. */
   async function openVersion(id, rev) {
+    // Đang xem file năm đã đóng: phiên bản nằm trong file đó, không còn trong kho đang dùng.
     const state = await read(),
-      r = state.records.find((x) => x.id === id);
+      offline = offlineView && offlineView.records.find((x) => x.id === id),
+      r = offline || state.records.find((x) => x.id === id);
     if (!r || !visible(r)) throw Error('Hồ sơ không còn hoạt động.');
     const v = rev === r.revision ? r : (r.versions || []).find((x) => x.revision === rev);
     if (!v) throw Error('Không có bản ' + rev + ' của hồ sơ này.');
@@ -288,7 +297,7 @@
 
   async function toggle(id) {
     const state = await read();
-    await commit(state.revision, (s) => {
+    await commitHere(state.revision, (s) => {
       const r = s.records.find((x) => x.id === id);
       if (!r || !visible(r)) throw Error('Không tìm thấy hồ sơ.');
       if (r.deletedAt) delete r.deletedAt;
@@ -749,7 +758,7 @@
         return H.Generator.omitKey(row);
       };
       records.forEach((rec) => {
-        if (rec.id === currentRecordId || !visible(rec)) return;
+        if (rec.id === currentRecordId || rec.deletedAt || !visible(rec)) return;
         (rec.rows || []).forEach((r) => {
           const k = keyOf(r);
           if (k !== null) {
