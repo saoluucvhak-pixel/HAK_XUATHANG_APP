@@ -22,6 +22,9 @@ try {
   $denial = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--selftest-denial-audit' -Wait -PassThru -RedirectStandardOutput $denialLog
   Get-Content $denialLog | Select-Object -Last 14
   if ($denial.ExitCode -ne 0) { Get-Content $denialLog | Where-Object { $_ -like 'FAIL*' } | Select-Object -First 20; throw 'Nhật ký từ chối quyền do HAKDocs tạo (giới hạn, gộp, chuẩn hóa) lỗi' }
+  $paths = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--selftest-download-paths' -Wait -PassThru
+  if ($paths.ExitCode -ne 0) { throw 'Native download path self-test failed' }
+  Write-Host 'Native download paths: deleted file, directory and UNC checks passed'
   $atomic = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList @('--selftest-atomic-save', ('"' + (Join-Path $temp 'atomic-save') + '"')) -Wait -PassThru -RedirectStandardOutput $atomicLog
   Get-Content $atomicLog | Select-Object -Last 12
   if ($atomic.ExitCode -ne 0) { Get-Content $atomicLog | Where-Object { $_ -like 'FAIL*' } | Select-Object -First 20; throw 'Ghi chứng từ nguyên tử: dừng tiến trình giữa lúc xuất (Word/PDF) lỗi' }

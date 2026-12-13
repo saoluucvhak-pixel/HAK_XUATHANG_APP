@@ -1,10 +1,17 @@
 # Nhật ký thay đổi
 
-## Chưa phát hành
+## 2.28.1
 
-- Hardening đang nghiệm thu: ngày nghiệp vụ dùng ngày địa phương ổn định quanh nửa đêm UTC; bộ kiểm tra cập nhật chỉ chấp nhận HTTPS trên repo chuẩn.
+- Rà soát 12/2026: độ ẩm hàng ủy thác đọc đúng số thập phân; cảnh báo cân bất thường dùng đúng thời điểm; báo cáo hải quan tính đúng phần còn thiếu và phần dư; phím tắt Ctrl+S/P/E/F làm việc trên trang đang mở; lưu danh mục lỗi thì hoàn tác; khôi phục cài đặt giữ bản chụp an toàn.
+- BKLS làm tròn số tấn khớp phiếu xuất kho (1.005 kg in 1,01 tấn). Chọn tháng sao lưu không còn chèn được mã HTML.
+- Dọn hồ sơ lưu trữ chỉ xóa đúng hồ sơ đã xuất và dừng nếu hồ sơ đổi sau khi xuất. Sổ năm không báo trùng với hồ sơ đã xóa, mở được phiên bản trong bản xem ngoại tuyến và lưu liên tiếp trong cùng cửa sổ không bị chặn nhầm.
+- Xuất Excel hợp đồng giữ nguyên văn bản trông giống số. Trạng thái hợp đồng tải lại khi có yêu cầu mới trong lúc đang tải.
+- Đồng bộ giao diện bốn chủ đề sáng và tối: màu chữ phụ, nền bảng, nhãn, nút nhỏ, viền bo góc, biểu đồ báo cáo và vùng bấm tối thiểu 24 px.
+- Hộp Lưu kiểm đường dẫn trước khi ghi và cho lưu tệp mới. Lịch sử tải báo đúng khi tệp đã bị xóa hoặc được thay bằng thư mục.
+- Kiểm tra cập nhật ưu tiên SHA-256 của asset GitHub và hỗ trợ cả ghi chú có và không có dấu backtick.
+
+- Ngày nghiệp vụ dùng ngày địa phương ổn định quanh nửa đêm UTC; bộ kiểm tra cập nhật chỉ chấp nhận HTTPS trên repo chuẩn.
 - Tăng kiểm tra native cho MaHS có đủ 10 chữ số, trạng thái lùi đồng hồ, và thời gian khóa trả về cùng `Retry-After`; chặn đường dẫn tải qua reparse point.
-- Chưa có bản Windows mới, SHA-256 installer ghim, hay CI cho nhánh này; xem trạng thái và các nhánh còn commit riêng trong `HAK_ACCEPTANCE.md`.
 
 - Giới hạn đăng ký và xem giấy phép theo phạm vi công ty của phiên native. Khóa đăng nhập theo tài khoản và báo rõ trạng thái tạm khóa khi xác nhận mật khẩu.
 - Áp dụng quyền ghi cho OCR và tạo thư mục. Tách lịch sử tải theo tài khoản và công ty. Từ chối UNC và điểm chuyển hướng khi mở hoặc kiểm tra tệp đã lưu.
@@ -15,7 +22,6 @@
 
 - Bảo vệ khóa quản trị, Google Sheet và các tác vụ OCR/lưu tệp ở lớp native. Trạng thái SQLite trước đăng nhập chỉ có thông tin tối thiểu.
 - Tách HAKDocs thành các tệp partial và biên dịch Windows từ mã nguồn. Gỡ helper cũ và tiện ích mở khóa/xóa dữ liệu khỏi cây app.
-- Dựng bộ cài ứng viên cùng phiên bản 2.28.0, kiểm nâng cấp từ 2.27.1 và xác nhận ba cổng kiểm tra trên đúng artifact trong hồ sơ nghiệm thu.
 
 - Siết chính sách nạp script và áp dụng giao diện ngay khi mở ứng dụng.
 - HAKDocs cấp mã cục bộ mới mỗi lần máy chủ khởi động. Mã hết hạn sau 24 giờ. Xác minh nhật ký ghi đúng tài khoản từ phiên native.

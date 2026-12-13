@@ -135,8 +135,8 @@ jobs:
             $expectedFile = "HAK_QuanLyXuatHang_Setup_$($r.tagName).exe"
             $asset = $release.assets | Where-Object { $_.name -eq $expectedFile } | Select-Object -First 1
             if (-not $asset) { continue }
-            $hash = [regex]::Match([string]$asset.digest, '^sha256:([0-9a-f]{64})$').Groups[1].Value
-            if (-not $hash) { $hash = [regex]::Match([string]$release.body, 'SHA-256:\s*`([0-9a-f]{64})`').Groups[1].Value }
+            $hash = [regex]::Match([string]$asset.digest, '(?i)^sha256:([0-9a-f]{64})$').Groups[1].Value
+            if (-not $hash) { $hash = [regex]::Match([string]$release.body, '(?i)\bSHA-256(?:[ \t]*:[ \t]*|[ \t]+)`?([0-9a-f]{64})\b').Groups[1].Value }
             if (-not $hash) { throw "No SHA-256 available for $expectedFile" }
             gh release download $r.tagName --repo "$env:GITHUB_REPOSITORY" --pattern "$expectedFile" --dir prev
             if ($LASTEXITCODE -ne 0) { throw "Cannot download $expectedFile" }

@@ -1153,6 +1153,7 @@ partial class HAKDocs {
   if(args.Length==2&&args[0]=="--selftest-password")return PasswordSelfTest(args[1]);
   if(args.Length==1&&args[0]=="--selftest-native-boundary")return NativeBoundarySelfTest()?0:1;
   if(args.Length==1&&args[0]=="--selftest-denial-audit")return DenialAuditSelfTest();
+  if(args.Length==1&&args[0]=="--selftest-download-paths")return DownloadPathsSelfTest();
   if(args.Length==2&&args[0]=="--selftest-atomic-save")return AtomicSaveSelfTest(args[1]);
   if(args.Length==4&&args[0]=="--atomic-save-child")return AtomicSaveChild(args[1],args[2],args[3]);
   if(args.Length==1&&args[0]=="--selftest-login-throttle")return LoginThrottle.SelfTest()?0:1;

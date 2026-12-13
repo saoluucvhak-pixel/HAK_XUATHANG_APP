@@ -44,6 +44,18 @@ test('đọc release: lấy bộ cài + SHA-256; bỏ bản nháp / tiền phát
   assert.equal(U.parseRelease(rel('nightly')), null);
   assert.equal(U.parseRelease(null), null);
 });
+test('SHA-256 ưu tiên digest của EXE và đọc được ghi chú phát hành có hoặc thiếu dấu bao', () => {
+  const release = rel('v2.28.0');
+  const asset = release.assets[0];
+  asset.digest = 'sha256:' + 'B'.repeat(64);
+  assert.equal(U.parseRelease(release).sha256, 'b'.repeat(64));
+  asset.digest = 'sha256:invalid';
+  assert.equal(U.parseRelease(release).sha256, 'a'.repeat(64));
+  release.body = '- sha-256 ' + 'C'.repeat(64) + '.';
+  assert.equal(U.parseRelease(release).sha256, 'c'.repeat(64));
+  release.body = '- SHA-256 ' + 'C'.repeat(65) + '.';
+  assert.equal(U.parseRelease(release).sha256, '');
+});
 test('parseRelease bỏ qua url không phải HTTPS trong repo và fallback URL/asset không hợp lệ', () => {
   const base = rel('v2.18.0');
   for (const url of [
