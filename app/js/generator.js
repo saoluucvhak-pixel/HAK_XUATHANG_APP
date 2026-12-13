@@ -513,9 +513,11 @@
     const { retRows, retKg, deliveredKg } = returnedInfo(rows, p, sum);
 
     // ---- khối lượng giám định: tự tính tấn khô / độ ẩm khi thiếu ----
+    // Ô độ ẩm là data-numfmt="dec": "49,981" là 49,981% (không phải 49.981) → đọc giống NumFmt / Cert.check.
+    const D = (v) => (HAK.NumFmt ? HAK.NumFmt.parse(v, 'dec') : N(v));
     let wet = N(p.certWet),
       dry = N(p.certDry),
-      moist = N(p.moisture);
+      moist = D(p.moisture);
     let autoNote = '';
     if (wet !== null && moist !== null && dry === null) {
       dry = Math.round(wet * (1 - moist / 100) * 100) / 100;

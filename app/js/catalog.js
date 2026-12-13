@@ -1594,6 +1594,7 @@
     const ed = state.editing;
     if (!ed) return;
     const before = M.copy(state.data);
+    let persisted = false; // chưa ghi xong → mọi lối ra (lỗi, bấm Hủy ở hộp xác nhận) đều trả dữ liệu trong bộ nhớ về như cũ
     clearCatErr();
     $('#catSave').disabled = true;
     try {
@@ -1739,6 +1740,7 @@
         });
       if (res.error) throw Error(res.error);
       await persist();
+      persisted = true;
       if (ed.kind !== 'customers') state.selectedParent = res.rec.id;
       if (ed.kind === 'exec' && ed.linkTo && HAK.Customs) {
         try {
@@ -1757,9 +1759,13 @@
         'success'
       );
     } catch (e) {
-      state.data = before;
-      showCatErr('Chưa lưu: ' + e.message, e.field ? [e.field] : inferErrFields(e.message));
+      if (!persisted) state.data = before;
+      showCatErr(
+        (persisted ? 'Đã lưu nhưng có lỗi khi đóng hộp thoại: ' : 'Chưa lưu: ') + e.message,
+        e.field ? [e.field] : inferErrFields(e.message)
+      );
     } finally {
+      if (!persisted) state.data = before; // Hủy ở hộp xác nhận: khách hàng "mới" vừa tạo / mã số thuế vừa gán không được ở lại để lần lưu sau ghi kèm
       $('#catSave').disabled = false;
     }
   }

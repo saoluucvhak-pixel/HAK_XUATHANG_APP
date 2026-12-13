@@ -115,7 +115,8 @@
     const d = new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]));
     return isNaN(d) ? null : d;
   }
-  const r2 = (x) => Math.round(x * 100) / 100;
+  // Làm tròn 2 chữ số theo giá trị thập phân (1005 kg → 1,01 tấn như PXK), tránh sai số dấu phẩy động (1.005*100 = 100,4999…)
+  const r2 = (x) => Math.round(Number((x * 100).toPrecision(12))) / 100;
   const escapeXmlText = (s) => {
     const clean = HAK.Util && HAK.Util.stripXmlCtrl ? HAK.Util.stripXmlCtrl(s) : String(s == null ? '' : s);
     return clean.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');

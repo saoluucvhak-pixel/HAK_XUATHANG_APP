@@ -18,6 +18,7 @@
     applyDeclFilter,
     byOpenDesc,
     card,
+    owedCard,
     contractBadge,
     contractLabel,
     contractOf,
@@ -591,7 +592,7 @@
       card('Tờ khai', list.length, s.opened + ' đã mở · ' + s.waiting + ' chờ thông quan · ' + s.cleared + ' đã thông quan') +
       card('Thuế XK phải nộp', money(s.payable) + ' đ') +
       card('Đã nộp thuế', money(s.paid) + ' đ', 'Lệ phí đã nộp: ' + money(s.fee) + ' đ') +
-      card('Còn phải nộp', '<span class="' + (s.remaining > 0 ? 'text-danger' : 'text-success') + '">' + money(s.remaining) + ' đ</span>');
+      owedCard(s, money);
     if (!list.some((d) => d.id === st.sel)) st.sel = list[0] ? list[0].id : '';
     $('#csBody').innerHTML = list
       .map((d) => {

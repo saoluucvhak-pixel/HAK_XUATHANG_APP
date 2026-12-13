@@ -804,7 +804,7 @@
           esc(m.id) +
           '" type="button" title="Xuất Excel">Excel</button>' +
           ((m.modes || []).indexOf('bkls') >= 0
-            ? '<button class="btn btn-outline-dark" data-act="bkls" data-id="' +
+            ? '<button class="btn btn-outline-secondary" data-act="bkls" data-id="' +
               esc(m.id) +
               '" type="button" title="Tạo lại Bảng kê lâm sản (số BKLS ' +
               esc((m.summary || {})['Số BKLS'] || '') +
@@ -870,7 +870,8 @@
       p = (n) => String(n).padStart(2, '0');
     return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
   };
-  let pruneIds = null;
+  let pruneIds = null,
+    pruneItems = null;
   function renderPrune() {
     const { esc } = UI(),
       box = document.getElementById('archPruneBody');
@@ -923,6 +924,7 @@
         if (HAK.Backup && HAK.Backup.saveBackupBlob) await HAK.Backup.saveBackupBlob(blob, name);
         else await HAK.Word.Files.saveBlob(blob, name);
         pruneIds = items.map((x) => x.meta.id);
+        pruneItems = items;
         document.getElementById('archPruneStep2').classList.remove('d-none');
         toast('Đã xuất ' + items.length + ' hồ sơ: ' + name + '. Kiểm tra file rồi tick xác nhận để xóa khỏi máy.', 'success');
       } catch (x) {
@@ -943,14 +945,21 @@
         e.currentTarget,
         async () => {
           const ids = pruneIds || [];
-          if (!ids.length) return;
+          if (!ids.length || !pruneItems) return;
           UI().Loading.show('Đang dọn ' + ids.length + ' hồ sơ…');
           try {
-            for (const id of ids) await delOne(id);
+            // Chỉ xóa khi hồ sơ CÒN ĐÚNG như bản vừa xuất (so trong cùng giao dịch); có thay đổi thì không xóa gì.
+            await closeVerified(pruneItems);
+          } catch (x) {
+            console.error(x);
+            UI().toast('Chưa dọn hồ sơ nào: có hồ sơ đã thay đổi sau khi xuất file. Bấm ① Xuất lại rồi dọn.', 'error');
+            pruneIds = pruneItems = null;
+            document.getElementById('archPruneStep2').classList.add('d-none');
+            return;
           } finally {
             UI().Loading.hide();
           }
-          pruneIds = null;
+          pruneIds = pruneItems = null;
           await render();
           UI().toast('Đã dọn ' + ids.length + ' hồ sơ cũ khỏi máy (đã có trong file vừa xuất).', 'success');
         },

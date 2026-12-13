@@ -144,10 +144,21 @@
         a.paid += t.paidTax;
         a.fee += t.paidFee;
         a.remaining += t.remaining || 0;
+        // Không bù trừ giữa các tờ khai (như CM().settlement / báo cáo theo hợp đồng): tờ khai nộp thừa không làm giảm số tờ khai khác còn nợ.
+        a.owed += t.owed || 0;
+        a.over += t.over || 0;
         a[d.status]++;
         return a;
       },
-      { payable: 0, paid: 0, fee: 0, remaining: 0, opened: 0, waiting: 0, cleared: 0 }
+      { payable: 0, paid: 0, fee: 0, remaining: 0, owed: 0, over: 0, opened: 0, waiting: 0, cleared: 0 }
+    );
+  }
+  /** Thẻ "Còn phải nộp": tổng còn nợ (không trừ phần nộp thừa của tờ khai khác); nộp thừa ghi riêng. */
+  function owedCard(s, money) {
+    return card(
+      'Còn phải nộp',
+      '<span class="' + (s.owed > 0 ? 'text-danger' : 'text-success') + '">' + money(s.owed) + ' đ</span>',
+      s.over > 0 ? 'Nộp thừa (chờ hoàn): ' + money(s.over) + ' đ' : ''
     );
   }
   HAK.CustomsCommon = {
@@ -159,6 +170,7 @@
     applyDeclFilter,
     byOpenDesc,
     card,
+    owedCard,
     contractBadge,
     contractLabel,
     contractOf,

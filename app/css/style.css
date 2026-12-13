@@ -104,7 +104,7 @@ body {
 .text-muted, .muted { color: var(--muted) !important; }
 .form-label { font-weight: 600; font-size: .84rem; margin-bottom: .25rem; }
 .form-text { font-size: .76rem; }
-.req::after { content: " *"; color: #e5484d; }
+.req::after { content: " *"; color: var(--bs-danger-text-emphasis); }
 
 /* ---------- Trang chủ ---------- */
 .hero {
@@ -238,7 +238,7 @@ body.gs-open { overflow: hidden; }
   --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; --s5: #e87ba4; --s6: #008300; --s7: #4a3aa7;
   --viz-grid: rgba(120, 130, 145, .22); --viz-base: rgba(120, 130, 145, .55); --viz-ax: #5c6b7c;
 }
-[data-bs-theme="dark"] #page-home {
+[data-bs-theme="dark"] :is(.viz-root, #dashBody, #page-home) {
   --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s6: #008300; --s7: #9085e9;
   --viz-grid: rgba(150, 165, 185, .18); --viz-base: rgba(150, 165, 185, .5); --viz-ax: #9fb0c3;
 }
@@ -423,12 +423,12 @@ svg.i { width: 1.1em; height: 1.1em; vertical-align: -.18em; flex: none; }
 .hl-ok .dot { background: #2f9e44; } .hl-warn .dot { background: #f08c00; } .hl-bad .dot { background: #e03131; }
 .hl-item.hl-bad { border-color: rgba(224,49,49,.45); } .hl-item.hl-warn { border-color: rgba(240,140,0,.4); }
 .hl-badge { font-size: .72rem; font-weight: 700; padding: 2px 8px; border-radius: 10px; }
-.hl-badge.hl-ok { background: rgba(47,158,68,.14); color: #1f7a35; } .hl-badge.hl-warn { background: rgba(240,140,0,.16); color: #d9480f; } .hl-badge.hl-bad { background: rgba(224,49,49,.14); color: #b02525; }
+.hl-badge.hl-ok { background: rgba(47,158,68,.14); color: #1f7a35; } .hl-badge.hl-warn { background: rgba(240,140,0,.16); color: #8a5200; } .hl-badge.hl-bad { background: rgba(224,49,49,.14); color: #b02525; }
 [data-bs-theme="dark"] .hl-badge.hl-warn { color: #ffa94d; }
 .min-w-0 { min-width: 0; }
 
 /* v2.13.0: ô vừa được OCR tự điền — tô vàng nhạt để người dùng đối chiếu với PDF gốc */
-.ocr-filled { background-color: #fff6cc !important; box-shadow: inset 0 0 0 1px #e0b100; }
+.ocr-filled { background-color: var(--bs-warning-bg-subtle) !important; box-shadow: inset 0 0 0 1px var(--bs-warning-border-subtle); }
 /* v2.16.0 Báo cáo thực hiện hợp đồng: cột đầu cố định khi kéo ngang */
 .co-table th.co-first, .co-table td.co-first { position: sticky; left: 0; z-index: 1; background: var(--card-bg, #fff); min-width: 260px; max-width: 320px; }
 .co-table thead th { white-space: normal; vertical-align: middle; }
@@ -443,7 +443,7 @@ svg.i { width: 1.1em; height: 1.1em; vertical-align: -.18em; flex: none; }
 #page-contractstatus .tbl-wrap .table td > .d-flex.flex-wrap { flex-wrap: nowrap !important; gap: 2px !important; margin-top: 2px; }
 #page-contractstatus .tbl-wrap .table td .badge { font-size: .58rem !important; padding: 1px 3px; }
 #page-contractstatus #csrBody td:last-child { min-width: 88px; }
-#page-contractstatus #csrBody td:last-child .btn, #page-contractstatus #csrBody td:last-child .badge { display: block; width: 100%; margin: 2px 0 0 !important; font-size: .7rem; padding: 2px 4px; text-align: center; }
+#page-contractstatus #csrBody td:last-child .btn, #page-contractstatus #csrBody td:last-child .badge { display: block; width: 100%; margin: 2px 0 0 !important; font-size: .7rem; padding: 2px 4px; text-align: center; min-height: 24px; }
 #page-contractstatus #csrBody td:first-child { min-width: 128px; }
 #page-contractstatus #csrBody td.num > div { white-space: normal; max-width: 7.5rem; margin-left: auto; line-height: 1.15; }
 /* v2.16.1 menu bên trái rộng hơn, tên mục dài tự xuống dòng — không bị cắt chữ */
@@ -457,6 +457,6 @@ svg.i { width: 1.1em; height: 1.1em; vertical-align: -.18em; flex: none; }
 .rt-chart { width: 100%; max-width: 720px; height: auto; color: var(--ink); }
 .rt-table th { white-space: normal; vertical-align: bottom; }
 .rt-table tr.main > td { background: var(--brand-soft); font-weight: 600; }
-.rt-table tr.sub > td { background: rgba(0, 0, 0, 0.03); }
+.rt-table tr.sub > td { background: color-mix(in srgb, var(--ink) 4%, var(--card-bg)); }
 .rt-table tr.other > td { font-style: italic; }
 .rt-meta dd { overflow-wrap: anywhere; }

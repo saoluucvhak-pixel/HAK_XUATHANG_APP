@@ -175,7 +175,7 @@
     const d = row.drill || {},
       b = [];
     const btn = (act, label) =>
-      '<button type="button" class="btn btn-sm btn-outline-primary py-0 px-1 me-1 mb-1" data-rt-act="' +
+      '<button type="button" class="btn btn-xs btn-outline-primary px-1 me-1 mb-1" data-rt-act="' +
       act +
       '" data-sec="' +
       esc(sec.id) +
@@ -378,7 +378,7 @@
             F(r.trips),
             F(r.kg),
             F(r.delKg),
-            '<button type="button" class="btn btn-sm btn-primary py-0" data-rt-focus="' + esc(r.id) + '">Mở hồ sơ</button>',
+            '<button type="button" class="btn btn-xs btn-primary" data-rt-focus="' + esc(r.id) + '">Mở hồ sơ</button>',
           ])
         ) + (d.members ? '<div class="small muted mt-2">Gồm các nhóm: ' + esc(d.members.join('; ')) + '</div>' : '')
       );

@@ -251,7 +251,7 @@
             (b.saveError
               ? ' <span class="badge text-bg-danger" title="' +
                 esc(b.saveError) +
-                '">⚠ Chưa lưu bền</span> <button class="btn btn-sm btn-outline-danger py-0" data-retry-batch="' +
+                '">⚠ Chưa lưu bền</span> <button class="btn btn-xs btn-outline-danger" data-retry-batch="' +
                 esc(b.fileName) +
                 '" type="button">Thử lưu lại</button>'
               : b.saved
@@ -1468,33 +1468,35 @@
         return;
       }
 
-      // 2. Ctrl/Cmd + S: Lưu nhanh hồ sơ hiện tại
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
-        const sec = $('#sec-' + App.type);
-        if (sec) {
-          const btnSave = sec.querySelector('[data-year-save]');
-          if (btnSave && !btnSave.disabled) {
-            e.preventDefault();
-            btnSave.click();
-            return;
-          }
+      // 2–4. Phím tắt trên trang biên bản ĐANG MỞ (#page-<loại> theo địa chỉ, không theo loại file vừa nạp);
+      // khi có hộp thoại đang mở thì để phím đi vào hộp thoại.
+      const mod = e.ctrlKey || e.metaKey;
+      if (!mod || e.altKey) return;
+      const cur = (location.hash || '').replace(/^#\//, '');
+      const page = HAK.Pages && HAK.Pages.DOCS[cur] ? $('#page-' + cur) : null;
+      if (!page || page.hidden || document.querySelector('.modal.show')) return;
+      const k = e.key.toLowerCase();
+      // Ctrl/Cmd + S: Lưu nhanh hồ sơ
+      if (k === 's') {
+        const btnSave = page.querySelector('[data-year-save]');
+        if (btnSave && !btnSave.disabled) {
+          e.preventDefault();
+          btnSave.click();
         }
+        return;
       }
-
-      // 3. Ctrl/Cmd + P hoặc Ctrl/Cmd + E: Xuất trọn bộ hồ sơ 1-chạm
-      if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'p' || e.key.toLowerCase() === 'e')) {
-        const btnPkg = $('#btnQuickPackage-' + App.type);
+      // Ctrl/Cmd + P hoặc Ctrl/Cmd + E: Xuất trọn bộ hồ sơ 1-chạm
+      if (k === 'p' || k === 'e') {
+        const btnPkg = $('#btnQuickPackage-' + cur);
         if (btnPkg && !btnPkg.disabled) {
           e.preventDefault();
           btnPkg.click();
-          return;
         }
+        return;
       }
-
-      // 4. Ctrl/Cmd + F: Nhảy nhanh vào ô tìm kiếm HĐ/Tàu
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
-        const sec = $('#sec-' + App.type);
-        const sbox = (sec && sec.querySelector('.ct-search-box')) || $('#sfGlobalSearch');
+      // Ctrl/Cmd + F: Nhảy nhanh vào ô tìm kiếm HĐ/Tàu
+      if (k === 'f') {
+        const sbox = page.querySelector('.ct-search-box');
         if (sbox) {
           e.preventDefault();
           sbox.focus();
@@ -1536,7 +1538,7 @@
               ' ' +
               esc(D[k].title) +
               '</span>' +
-              '<span class="badge text-bg-light">Chuyển sang ➡</span>' +
+              '<span class="badge bg-body-tertiary text-body-secondary">Chuyển sang ➡</span>' +
               '</button>'
           )
           .join('') +

@@ -528,7 +528,7 @@
         '  </div>' +
         '</div>' +
         '<div id="tplWizardCard" class="card d-none border-primary">' +
-        '  <div class="card-header bg-primary text-white d-flex align-items-center">' +
+        '  <div class="card-header text-bg-primary d-flex align-items-center">' +
         '    <span class="fw-semibold" id="tplWizardTitle">🛠️ Cấu hình Mẫu nhập Excel</span>' +
         '    <button type="button" class="btn-close btn-close-white ms-auto" id="tplWizardClose" aria-label="Đóng"></button>' +
         '  </div>' +
@@ -775,7 +775,7 @@
         '  <div class="p-3 mb-3 border rounded bg-light-subtle">' +
         '    <div class="d-flex align-items-center mb-2">' +
         '      <h6 class="text-primary fw-bold mb-0">3. Đọc thử & Đối chiếu dữ liệu</h6>' +
-        '      <button class="btn btn-sm btn-info ms-auto" id="wizBtnProbe" type="button">🔬 Đọc thử dữ liệu</button>' +
+        '      <button class="btn btn-sm btn-outline-primary ms-auto" id="wizBtnProbe" type="button">🔬 Đọc thử dữ liệu</button>' +
         '    </div>' +
         '    <div id="wizProbeResult">' +
         '      <div class="small text-muted py-2">Chọn file mẫu rồi bấm "Đọc thử dữ liệu" để kiểm tra trước khi lưu.</div>' +
@@ -942,7 +942,7 @@
         let previewHtml =
           '<div class="card mt-2 border-secondary-subtle">' +
           '  <div class="card-header py-1 px-2 d-flex align-items-center bg-body-tertiary">' +
-          '    <span class="small fw-semibold text-secondary">📋 Xem trước các dòng đầu tiên của sheet (bấm để chọn dòng tiêu đề)</span>' +
+          '    <span class="small fw-semibold text-body-secondary">📋 Xem trước các dòng đầu tiên của sheet (bấm để chọn dòng tiêu đề)</span>' +
           '  </div>' +
           '  <div class="table-responsive" style="max-height: 180px; overflow-y: auto;">' +
           '    <table class="table table-sm table-hover align-middle mb-0" style="font-size: 12px;">' +

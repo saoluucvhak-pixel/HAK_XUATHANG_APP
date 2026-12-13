@@ -238,7 +238,7 @@
     });
     main.push({
       cls: 'total',
-      c: ['TỔNG CỘNG (' + rows.length + ' tờ khai)', '', '', '', '', '', '', '', '', m0(g.payable), m0(g.paid), m0(g.remaining), m0(g.fee)],
+      c: ['TỔNG CỘNG (' + rows.length + ' tờ khai)', '', '', '', '', '', '', '', '', m0(g.payable), m0(g.paid), m0(g.owed), m0(g.fee)],
     });
     const supp = rows.flatMap((d) =>
       CM()
