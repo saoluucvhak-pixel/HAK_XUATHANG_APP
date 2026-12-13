@@ -4,6 +4,11 @@ name: Đăng bản cài đã ghim
 # Chỉ chạy tay trên main. Người chạy gõ lại số phiên bản để xác nhận.
 # Workflow không dựng lại bộ cài: nó tải artifact của lượt dựng đã ghim,
 # đối chiếu SHA-256, byte, commit và phiên bản rồi mới tạo tag và Release.
+# Trước khi đăng, cả ba cổng kiểm bộ cài đã ghim (verify-build-artifact,
+# verify-pinned-exe, upgrade-production) phải có lượt đạt trên một commit thuộc
+# main mang đúng tệp ghim này. Release được dựng ở dạng nháp với --target main;
+# tag chỉ sinh ra khi công bố, sau khi đã kiểm digest. Nếu lỗi trước khi công
+# bố, bản nháp bị xóa nên không để lại tag hay nháp chặn lần chạy lại.
 
 on:
   workflow_dispatch:
@@ -76,6 +81,26 @@ jobs:
             echo "Release $tag đã có; không đăng đè"; exit 1
           fi
 
+          if gh api "repos/$REPO/releases?per_page=100" \
+            --jq ".[] | select(.draft and .tag_name==\"$tag\") | .id" | grep -q .; then
+            echo "Đang có bản nháp $tag từ lần trước; xóa bản nháp đó rồi chạy lại"; exit 1
+          fi
+
+          # Ba cổng kiểm bộ cài đã ghim phải đạt trên commit thuộc main có đúng tệp ghim hiện tại.
+          want="$(jq -cS . "$pin")"
+          for wf in verify-build-artifact.yml verify-pinned-exe.yml upgrade-production.yml; do
+            ok=""
+            for head in $(gh api "repos/$REPO/actions/workflows/$wf/runs?status=success&per_page=100" \
+              --jq '.workflow_runs[] | select(.conclusion=="success") | .head_sha' | awk '!seen[$0]++'); do
+              git cat-file -e "$head^{commit}" 2>/dev/null || continue
+              git merge-base --is-ancestor "$head" "$main" || continue
+              got="$(git show "$head:$pin" 2>/dev/null | jq -cS . 2>/dev/null || true)"
+              if [ "$got" = "$want" ]; then ok="$head"; break; fi
+            done
+            [ -n "$ok" ] || { echo "Cổng $wf chưa có lượt đạt cho tệp ghim này trên main"; exit 1; }
+            echo "Cổng $wf đạt trên $ok"
+          done
+
           {
             echo "VERSION=$version"
             echo "RUN_ID=$run_id"
@@ -102,22 +127,40 @@ jobs:
              .installer.name==$exe and .installer.sha256==$sha and .installer.bytes==$bytes' \
             BUILD_INFO.json >/dev/null
 
-      - name: Tạo tag và đăng Release
+      - name: Dựng bản nháp, kiểm digest rồi công bố
         run: |
           set -euo pipefail
           printf 'HAK Quản lý xuất hàng %s\n\nSHA-256: `%s`\n\nCommit dựng: `%s`. CI dựng: %s.\n' \
             "$VERSION" "$SHA" "$SOURCE" "$RUN_ID" > notes.md
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag -a "$TAG" "$MAIN" -m "HAK Quản lý xuất hàng $VERSION"
-          git push origin "refs/tags/$TAG"
+          published=""
+          draft_id=""
+          cleanup() {
+            if [ -z "$published" ]; then
+              if [ -n "$draft_id" ]; then
+                gh api -X DELETE "repos/$REPO/releases/$draft_id" || true
+              fi
+              if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
+                git push origin --delete "refs/tags/$TAG" || true
+              fi
+              echo "Đã dọn bản nháp $TAG vì đăng chưa thành công"
+            fi
+          }
+          trap cleanup EXIT
           gh release create "$TAG" "dl/$EXE" dl/BUILD_INFO.json dl/SHA256SUMS.txt \
-            --repo "$REPO" --verify-tag --draft --title "HAK Quản lý xuất hàng $VERSION" --notes-file notes.md
+            --repo "$REPO" --draft --target "$MAIN" --title "HAK Quản lý xuất hàng $VERSION" --notes-file notes.md
+          draft="$(gh api "repos/$REPO/releases?per_page=100" --jq ".[] | select(.draft and .tag_name==\"$TAG\")")"
+          [ "$(printf '%s\n' "$draft" | jq -s length)" = 1 ] || { echo "Không tìm thấy đúng một bản nháp $TAG"; exit 1; }
+          draft_id="$(printf '%s' "$draft" | jq -r .id)"
           for file in "$EXE" BUILD_INFO.json SHA256SUMS.txt; do
             digest="sha256:$(sha256sum "dl/$file" | cut -d ' ' -f1)"
-            gh api "repos/$REPO/releases" --jq ".[] | select(.tag_name==\"$TAG\" and .draft)" |
-              jq -e --arg name "$file" --arg digest "$digest" \
-                '.assets[] | select(.name==$name) | .state=="uploaded" and .digest==$digest' >/dev/null
+            printf '%s' "$draft" | jq -e --arg name "$file" --arg digest "$digest" \
+              '[.assets[] | select(.name==$name and .state=="uploaded" and .digest==$digest)] | length == 1' >/dev/null \
+              || { echo "Digest của $file trên bản nháp không khớp"; exit 1; }
           done
+          printf '%s' "$draft" | jq -e --arg main "$MAIN" '.target_commitish==$main and (.assets|length)==3' >/dev/null \
+            || { echo "Bản nháp sai commit đích hoặc thừa/thiếu tệp"; exit 1; }
           gh release edit "$TAG" --repo "$REPO" --draft=false --latest
+          published=1
+          tagsha="$(gh api "repos/$REPO/commits/$TAG" --jq .sha)"
+          [ "$tagsha" = "$MAIN" ] || { echo "CẢNH BÁO: tag $TAG trỏ $tagsha, không phải $MAIN"; exit 1; }
           gh api "repos/$REPO/releases/tags/$TAG" --jq '{html_url, draft, assets: [.assets[] | {name, digest}]}'

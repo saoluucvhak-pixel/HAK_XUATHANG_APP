@@ -5,12 +5,26 @@
   "repository": {
     "url": "https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP",
     "baseBranch": "main",
-    "baseSha": "f019a35e67698df4e6cf4d82dc2af0297bd66293",
-    "workBranch": "claude/phat-hanh-2.28.1",
-    "headSha": "69e86d83bd443604ffbc3d0eb3d87e9135ce62a3",
-    "pullRequest": "https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/103",
+    "baseSha": "4c4c70f20da80dc60567150dafd2795676a09f00",
+    "workBranch": "codex/v2.28.1-post-release-hardening",
+    "headSha": "4c4c70f20da80dc60567150dafd2795676a09f00",
+    "pullRequest": "https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/105",
     "sourceVersion": "2.28.0",
-    "targetVersion": "2.28.1"
+    "targetVersion": "2.28.1",
+    "mergedPullRequests": [
+      "https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/103",
+      "https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/104"
+    ],
+    "release": {
+      "tag": "v2.28.1",
+      "commit": "4c4c70f20da80dc60567150dafd2795676a09f00",
+      "url": "https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/releases/tag/v2.28.1",
+      "publishRunId": 49056826440,
+      "buildRunId": 49046192581,
+      "installer": "HAK_QuanLyXuatHang_Setup_v2.28.1.exe",
+      "installerBytes": 5183471,
+      "installerSha256": "3adbd5784d9652b35ff56fd16f021e00a7d4458c2a001660aece0a407b1b5001"
+    }
   },
   "permissions": {
     "commit": true,
@@ -132,7 +146,8 @@
       "smoke": "npm run smoke",
       "quality": "npm run quality",
       "e2e": "xem package.json scripts e2e:*",
-      "installer": ".github/workflows/build-setup.yml (publish=false)"
+      "installer": ".github/workflows/build-setup.yml (publish=false)",
+      "publish": "Actions > Đăng bản cài đã ghim (publish-release.yml) trên main, gõ lại phiên bản; đòi đủ 3 cổng kiểm bộ cài đã ghim, dựng nháp rồi mới công bố."
     },
     "installer": "installer/setup.nsi chạy bằng NSIS /WX",
     "ciWorkflows": [
@@ -140,7 +155,8 @@
       ".github/workflows/build-setup.yml",
       ".github/workflows/verify-build-artifact.yml",
       ".github/workflows/verify-pinned-exe.yml",
-      ".github/workflows/upgrade-production.yml"
+      ".github/workflows/upgrade-production.yml",
+      ".github/workflows/publish-release.yml"
     ],
     "qaProductionSeparation": "Job chất lượng dựng riêng với HAK_QA_BUILD. Artifact NSIS dùng helper production, phục hồi HAKR1 tắt."
   },
@@ -185,6 +201,12 @@
       "recovery-parity (3), e2e-recovery (IDB+SQLite), e2e-recovery-html đạt"
     ],
     "ciRuns": [
+      {
+        "name": "Đăng bản cài đã ghim v2.28.1 (publish-release)",
+        "runId": 49056826440,
+        "headSha": "4c4c70f20da80dc60567150dafd2795676a09f00",
+        "status": "PASS"
+      },
       {
         "name": "Build Windows 2.28.1 (artifact 16647297851)",
         "runId": 49046192581,
@@ -344,7 +366,7 @@
       "D1 hết hạn chặn ghi nghiệp vụ cho công ty nhưng giữ quyền xem, xuất và sao lưu.",
       "HAK_RECOVERY_V1 tắt mặc định trong gói Windows và portable."
     ],
-    "nextAction": "Chủ repo review PR #100, gộp khi CI xanh và chốt tag/phát hành theo HAK_ACCEPTANCE.md sau khi CI main xanh.",
+    "nextAction": "Đã phát hành v2.28.1. Chỉ còn hai mục nghiệm thu thực địa ngoài CI: quét QR BKLS bản giấy A4 bằng điện thoại và chạy ownership-inventory trên dữ liệu thật. Chủ repo xác nhận hai mục này đạt thì chuyển status sang DONE.",
     "jsModulePlan": {
       "backup.js": "Tách giao diện lịch và nhắc sao lưu khỏi luồng journal/khôi phục; giữ kiểm tra dữ liệu và lock tại lớp điều phối.",
       "report.js": "Tách cách trình bày và đọc lại báo cáo. Giữ phép tính và quy đổi hiện tại.",
