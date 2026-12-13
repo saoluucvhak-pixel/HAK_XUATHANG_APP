@@ -6,9 +6,9 @@
     "url": "https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP",
     "baseBranch": "main",
     "baseSha": "f019a35e67698df4e6cf4d82dc2af0297bd66293",
-    "workBranch": "codex/v2.28.1-release-readiness",
-    "headSha": "e616c28089502e992bbb3f2cc610e8d777714d5b",
-    "pullRequest": "https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/100",
+    "workBranch": "claude/phat-hanh-2.28.1",
+    "headSha": "69e86d83bd443604ffbc3d0eb3d87e9135ce62a3",
+    "pullRequest": "https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/103",
     "sourceVersion": "2.28.0",
     "targetVersion": "2.28.1"
   },
@@ -168,6 +168,7 @@
     ],
     "requirements": [],
     "tests": [
+      "2.28.1 (gộp PR #100 với PR #101/#102): check, format, lint đạt; unit 901 đạt, 3 bài QR cần Chromium chạy trong CI; dựng portable và scan-release 131 tệp đạt.",
       "2.28.1: check, format, lint, unit 894/894 ở UTC và Asia/Ho_Chi_Minh, dựng portable và scan-release đều đạt.",
       "Nhánh codex/v4-native-license-and-tz-hardening: node tools/check.cjs, format:check, lint đạt; tests 892 đạt, 0 lỗi, 1 bỏ qua ở TZ mặc định và Asia/Ho_Chi_Minh; TZ=Asia/Ho_Chi_Minh npm run verify đạt; npm run quality gate đạt 0 lỗi/cảnh báo, incomplete=true.",
       "Build Windows Run 48470576656 đạt compile, smoke, native self-tests (gồm 31 vector V4 và registry), NSIS, cài/nâng cấp/gỡ; lượt đầu 48470274122 phát hiện thời điểm cũ trong self-test registry, được sửa ở 0cba547.",
@@ -185,28 +186,23 @@
     ],
     "ciRuns": [
       {
-        "name": "Build Windows 2.28.1 (artifact 16621289590)",
-        "runId": 48986697204,
+        "name": "Build Windows 2.28.1 (artifact 16647297851)",
+        "runId": 49046192581,
         "status": "PASS"
       },
       {
         "name": "verify-build-artifact (2.28.1)",
-        "runId": 48988059906,
+        "runId": 49046369404,
         "status": "PASS"
       },
       {
         "name": "verify-pinned-exe (2.28.1)",
-        "runId": 48988062349,
+        "runId": 49046371120,
         "status": "PASS"
       },
       {
         "name": "upgrade-production (2.28.1)",
-        "runId": 48988064714,
-        "status": "PASS"
-      },
-      {
-        "name": "quality (2.28.1)",
-        "runId": 48986697829,
+        "runId": 49046372906,
         "status": "PASS"
       },
       {
