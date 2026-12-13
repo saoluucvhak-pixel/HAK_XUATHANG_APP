@@ -8,7 +8,7 @@
     "baseSha": "838db865e505b70e1a5d6f663afd93ef349e35d4",
     "workBranch": "codex/v2.28.2-post-release-records",
     "headSha": "838db865e505b70e1a5d6f663afd93ef349e35d4",
-    "pullRequest": null,
+    "pullRequest": "https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/107",
     "sourceVersion": "2.28.1",
     "targetVersion": "2.28.2",
     "mergedPullRequests": [
