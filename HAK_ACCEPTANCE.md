@@ -4,20 +4,20 @@ Chuẩn áp dụng là [HAK Master V4.0](HAK_MASTER_V4.0.md). Hệ thống dùng
 
 ## Ứng viên 2.28.1
 
-[PR #100](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/100) tách kiểm đường dẫn ghi khỏi kiểm tệp hiện có, cập nhật SHA-256 và đồng bộ phiên bản. Hai việc ngoài CI còn lại là quét QR BKLS trên giấy A4 và đối soát ownership-inventory trên dữ liệu thực tế.
+[PR #100](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/100) tách kiểm đường dẫn ghi khỏi kiểm tệp hiện có, cập nhật SHA-256 và đồng bộ phiên bản. Nhánh `claude/phat-hanh-2.28.1` gộp PR #100 với `main` sau hai đợt rà soát 12/2026 ([PR #101](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/101), [PR #102](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/102)) và dựng lại bộ cài. Bản dựng trước từ `e616c28` không còn dùng để phát hành. Hai việc ngoài CI còn lại là quét QR BKLS trên giấy A4 và đối soát ownership-inventory trên dữ liệu thực tế.
 
 | Bằng chứng 2.28.1 | Kết quả |
 |---|---|
-| Commit dựng | `e616c28089502e992bbb3f2cc610e8d777714d5b` |
-| Artifact | [Run 48986697204 · artifact 16621289590](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/48986697204/artifacts/16621289590) |
-| EXE | `HAK_QuanLyXuatHang_Setup_v2.28.1.exe`, 5180138 byte, SHA-256 `db2a64d53b576d6810a24034a6b190b8ce1a38e26255c6ca5e92a79fd37a66ef` |
-| Build Windows | Đạt biên dịch, native self-test (gồm đường dẫn tải), NSIS /WX, cài sạch, nâng cấp từ 2.28.0 chính thức, cài lùi và gỡ. |
-| Kiểm artifact | [Run 48988059906](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/48988059906) đạt đối chiếu EXE, phiên bản, commit và SHA-256. |
-| Kiểm EXE đã ghim | [Run 48988062349](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/48988062349) đạt cài và kiểm nghiệp vụ/native trên đúng EXE. |
-| Nâng cấp production | [Run 48988064714](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/48988064714) đạt nâng cấp từ 2.27.1 đã kích hoạt trên đúng EXE. |
-| HAK quality | [Run 48986697829](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/48986697829) đạt 5/5 job gồm Node 20/22/24, smoke và accept-windows. |
+| Commit dựng | `69e86d83bd443604ffbc3d0eb3d87e9135ce62a3` |
+| Artifact | [Run 49046192581 · artifact 16647297851](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/49046192581/artifacts/16647297851) |
+| EXE | `HAK_QuanLyXuatHang_Setup_v2.28.1.exe`, 5183471 byte, SHA-256 `3adbd5784d9652b35ff56fd16f021e00a7d4458c2a001660aece0a407b1b5001` |
+| Build Windows | Đạt biên dịch, native self-test, NSIS /WX, cài sạch, nâng cấp từ 2.28.0 chính thức, cài lùi và gỡ. |
+| Kiểm artifact | [Run 49046369404](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/49046369404) đạt đối chiếu EXE, phiên bản, commit, byte và SHA-256. |
+| Kiểm EXE đã ghim | [Run 49046371120](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/49046371120) đạt cài và kiểm nghiệp vụ/native trên đúng EXE. |
+| Nâng cấp production | [Run 49046372906](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/49046372906) đạt nâng cấp từ 2.27.1 đã kích hoạt trên đúng EXE. |
+| HAK quality | Chạy trên nhánh phát hành; xem checks của PR phát hành. |
 
-Linux: `node tools/check.cjs`, format và lint đạt. Unit 894/894 ở cả UTC và `Asia/Ho_Chi_Minh`, không bỏ qua. Dựng portable và quét 131 tệp đạt. Đã tải lại ZIP artifact, tính lại SHA-256 và đối chiếu với BUILD_INFO, SHA256SUMS và pin.
+Linux trên `69e86d8`: `node tools/check.cjs`, format và lint đạt. Unit 901 đạt; 3 bài QR BKLS cần Chromium không chạy được cục bộ và chạy trong CI. Dựng portable và quét 131 tệp đạt.
 
 ## Bằng chứng lịch sử của PR #99
 
@@ -107,21 +107,22 @@ Quét QR bản giấy và backfill trên dữ liệu thực tế chưa có bằn
 
 ## Chốt phát hành 2.28.1 sau khi gộp PR
 
-Dùng phương thức **Create a merge commit** cho PR #100 để commit dựng vẫn nằm trong lịch sử `main`. Chạy tại checkout của repo bằng Bash có `gh`, `jq` và `sha256sum`. Kho GitHub công khai nên bước chuyển bản nháp sang Release công bố bộ cài. Kiểm tra quyền phân phối trước khi thực hiện bước đó.
+Dùng phương thức **Create a merge commit** cho [PR #103](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/103) để commit dựng vẫn nằm trong lịch sử `main`. Chạy tại checkout của repo bằng Bash có `gh`, `jq` và `sha256sum`. Kho GitHub công khai nên bước chuyển bản nháp sang Release công bố bộ cài. Kiểm tra quyền phân phối trước khi thực hiện bước đó.
 
 ```bash
 set -euo pipefail
 repo=saoluucvhak-pixel/HAK_XUATHANG_APP
 tag=v2.28.1
 exe=HAK_QuanLyXuatHang_Setup_v2.28.1.exe
-source=e616c28089502e992bbb3f2cc610e8d777714d5b
-sha=db2a64d53b576d6810a24034a6b190b8ce1a38e26255c6ca5e92a79fd37a66ef
-build=48986697204
+source=69e86d83bd443604ffbc3d0eb3d87e9135ce62a3
+pr=103
+sha=3adbd5784d9652b35ff56fd16f021e00a7d4458c2a001660aece0a407b1b5001
+build=49046192581
 
 git fetch origin refs/heads/main:refs/remotes/origin/main
 main="$(git rev-parse origin/main)"
-gh api "repos/$repo/pulls/100" --jq .merged | grep -Fx true
-git merge-base --is-ancestor "$(gh api "repos/$repo/pulls/100" --jq .merge_commit_sha)" "$main"
+gh api "repos/$repo/pulls/$pr" --jq .merged | grep -Fx true
+git merge-base --is-ancestor "$(gh api "repos/$repo/pulls/$pr" --jq .merge_commit_sha)" "$main"
 git merge-base --is-ancestor "$source" "$main"
 git diff --exit-code "$source" "$main" -- app installer/native installer/setup.nsi
 gh run list --repo "$repo" --workflow quality.yml --commit "$main" --branch main --event push --limit 1 \
@@ -135,10 +136,10 @@ gh run download "$build" --repo "$repo" --name HAK_QuanLyXuatHang_Setup --dir "$
   cd "$dir"
   sha256sum --check SHA256SUMS.txt
   printf '%s  %s\n' "$sha" "$exe" | sha256sum --check -
-  test "$(wc -c < "$exe" | tr -d ' ')" = 5180138
+  test "$(wc -c < "$exe" | tr -d ' ')" = 5183471
   jq -e --arg sha "$sha" --arg source "$source" --arg exe "$exe" --arg run "$build" \
     '.version=="2.28.1" and .commit==$source and .runId==$run and
-     .installer.name==$exe and .installer.sha256==$sha and .installer.bytes==5180138' BUILD_INFO.json >/dev/null
+     .installer.name==$exe and .installer.sha256==$sha and .installer.bytes==5183471' BUILD_INFO.json >/dev/null
 )
 printf '%s\n\nSHA-256: `%s`\n\nCommit dựng: `%s`. CI dựng: %s.\n' \
   'HAK Quản lý xuất hàng 2.28.1' "$sha" "$source" "$build" > "$dir/notes.md"
