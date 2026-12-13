@@ -51,6 +51,26 @@ test('workflow đăng bản chỉ đăng bộ cài đã ghim, chạy tay trên m
   assert.doesNotMatch(y, /npm |build\.ps1|makensis/i, 'không dựng lại bộ cài khi đăng');
 });
 
+test('nút đăng bản đòi đủ ba cổng kiểm và không để lại tag hay nháp khi lỗi', () => {
+  const y = fs.readFileSync(path.resolve('.github/workflows/publish-release.yml'), 'utf8');
+  for (const wf of ['verify-build-artifact.yml', 'verify-pinned-exe.yml', 'upgrade-production.yml']) {
+    assert.ok(y.includes(wf), `thiếu cổng ${wf}`);
+  }
+  assert.match(y, /runs\?status=success/);
+  assert.match(y, /git merge-base --is-ancestor "\$head" "\$main"/, 'lượt đạt phải nằm trên commit thuộc main');
+  assert.match(y, /git show "\$head:\$pin"/, 'lượt đạt phải mang đúng tệp ghim hiện tại');
+  assert.match(y, /--draft --target "\$MAIN"/, 'dựng bản nháp trỏ main, chưa sinh tag');
+  assert.doesNotMatch(y, /git push origin "refs\/tags/, 'không đẩy tag trước khi kiểm digest');
+  assert.doesNotMatch(y, /--verify-tag/);
+  assert.match(y, /trap cleanup EXIT/);
+  assert.match(y, /DELETE "repos\/\$REPO\/releases\/\$draft_id"/, 'lỗi trước khi công bố thì xóa bản nháp');
+  const digest = y.indexOf('.digest==$digest'),
+    publish = y.indexOf('--draft=false');
+  assert.ok(digest > 0 && publish > digest, 'chỉ công bố sau khi kiểm digest');
+  assert.ok(y.indexOf('published=1') > publish, 'chỉ đánh dấu đã công bố sau lệnh công bố');
+  assert.match(y, /select\(\.draft and \.tag_name==/, 'dừng nếu còn bản nháp cùng tag');
+});
+
 test('bộ cài chỉ dừng HAKDocs của thư mục cài (không dừng theo tên tiến trình làm ảnh hưởng bản cài / portable khác)', () => {
   const nsi = fs.readFileSync(path.resolve('installer/setup.nsi'), 'utf8'),
     ps = fs.readFileSync(path.resolve('installer/stop-hakdocs.ps1'), 'utf8');

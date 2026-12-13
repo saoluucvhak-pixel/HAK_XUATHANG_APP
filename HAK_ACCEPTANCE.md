@@ -2,9 +2,22 @@
 
 Chuẩn áp dụng là [HAK Master V4.0](HAK_MASTER_V4.0.md). Hệ thống dùng chung một kho và kiểm phạm vi công ty ở HAKDocs theo ngoại lệ B1 đã duyệt. Không bật Recovery mới trong bản này.
 
-## Ứng viên 2.28.1
+## Đã phát hành 2.28.1
 
-[PR #100](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/100) tách kiểm đường dẫn ghi khỏi kiểm tệp hiện có, cập nhật SHA-256 và đồng bộ phiên bản. Nhánh `claude/phat-hanh-2.28.1` gộp PR #100 với `main` sau hai đợt rà soát 12/2026 ([PR #101](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/101), [PR #102](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/102)) và dựng lại bộ cài. Bản dựng trước từ `e616c28` không còn dùng để phát hành. Hai việc ngoài CI còn lại là quét QR BKLS trên giấy A4 và đối soát ownership-inventory trên dữ liệu thực tế.
+[Release v2.28.1](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/releases/tag/v2.28.1) đã công bố và là bản mới nhất. Tag `v2.28.1` trỏ `4c4c70f20da80dc60567150dafd2795676a09f00` trên `main`, sau khi gộp [PR #103](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/103) và [PR #104](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/104). Bộ cài được đăng bằng nút **Đăng bản cài đã ghim**, [Run 49056826440](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/49056826440). Digest của tệp EXE trên Release là `sha256:3adbd5784d9652b35ff56fd16f021e00a7d4458c2a001660aece0a407b1b5001`, khớp bản đã ghim và kiểm.
+
+Không sửa hay đăng đè tag và Release `v2.28.1`.
+
+### Nghiệm thu thực địa còn lại (ngoài CI)
+
+Chủ repo xác nhận hai mục sau rồi chuyển `status` trong `HAK_IMPLEMENTATION_MANIFEST.json` sang `DONE`.
+
+- [ ] Quét QR BKLS trên bản giấy A4 bằng điện thoại: in Word/PDF BKLS tổng và từng xe từ bản 2.28.1, quét bằng điện thoại, đối chiếu số BKLS, tên và địa chỉ chủ lâm sản.
+- [ ] Chạy `ownership-inventory` trên dữ liệu thật: chạy trên bản sao dữ liệu thực tế của từng công ty, xác nhận không có hồ sơ lệch chủ sở hữu hoặc sai phạm vi công ty.
+
+## Ứng viên 2.28.1 (bằng chứng trước khi đăng)
+
+[PR #100](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/100) tách kiểm đường dẫn ghi khỏi kiểm tệp hiện có, cập nhật SHA-256 và đồng bộ phiên bản. Nhánh `claude/phat-hanh-2.28.1` gộp PR #100 với `main` sau hai đợt rà soát 12/2026 ([PR #101](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/101), [PR #102](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/102)) và dựng lại bộ cài. Bản dựng trước từ `e616c28` không dùng để phát hành.
 
 | Bằng chứng 2.28.1 | Kết quả |
 |---|---|
@@ -15,7 +28,7 @@ Chuẩn áp dụng là [HAK Master V4.0](HAK_MASTER_V4.0.md). Hệ thống dùng
 | Kiểm artifact | [Run 49046369404](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/49046369404) đạt đối chiếu EXE, phiên bản, commit, byte và SHA-256. |
 | Kiểm EXE đã ghim | [Run 49046371120](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/49046371120) đạt cài và kiểm nghiệp vụ/native trên đúng EXE. |
 | Nâng cấp production | [Run 49046372906](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/49046372906) đạt nâng cấp từ 2.27.1 đã kích hoạt trên đúng EXE. |
-| HAK quality | Chạy trên nhánh phát hành; xem checks của PR phát hành. |
+| HAK quality | Đạt trên PR #103 (10/10) và trên `main` sau gộp. |
 
 Linux trên `69e86d8`: `node tools/check.cjs`, format và lint đạt. Unit 901 đạt; 3 bài QR BKLS cần Chromium không chạy được cục bộ và chạy trong CI. Dựng portable và quét 131 tệp đạt.
 
@@ -105,9 +118,20 @@ Quét QR bản giấy và backfill trên dữ liệu thực tế chưa có bằn
 - Kiểm thử độc lập bằng cách đọc lại kết quả xuất từ mã ứng viên: 879 unit test, 27 ca nghiệm thu phát hành và ca đối chiếu màn hình/Excel/Word/PDF đã đạt cục bộ. Nghiệp vụ BKLS đối chiếu đủ số phiếu, tổng và từng xe. Rà trực quan 12 mẫu PDF A4 trên 24 trang. Hai mẫu biên bản giữ chữ ký trên trang nội dung và BKLS từng xe giữ mỗi xe một trang. Máy giải mã đúng 5 QR trong nhóm mẫu hiện hành. Ca quét giấy bằng điện thoại chưa chạy.
 - Kết luận CI của nhánh tích hợp và nhật ký từng job nằm ở [checks của PR #95](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/95/checks). Repository công khai. Workflow dựng ghi artifact và không đăng GitHub Release. Bộ cài chỉ dành cho phân phối nội bộ.
 
-## Chốt phát hành 2.28.1 sau khi gộp PR
+## Đăng bản bằng nút trên Actions
 
-Cách nhanh: sau khi gộp và CI của `main` xanh, vào Actions, chọn **Đăng bản cài đã ghim**, bấm **Run workflow** trên nhánh `main` và gõ phiên bản `2.28.1`. Workflow `publish-release.yml` đọc `installer/qa-artifact-pin.json`, tải đúng artifact đã ghim, đối chiếu SHA-256, byte, commit và `BUILD_INFO.json`, kiểm mã ứng dụng không đổi sau commit dựng, rồi gắn tag và đăng Release. Workflow dừng nếu tag hoặc Release đã có. Các lệnh dưới đây là cách làm tay tương đương.
+Sau khi gộp và CI của `main` xanh, vào Actions, chọn **Đăng bản cài đã ghim**, bấm **Run workflow** trên nhánh `main` và gõ phiên bản. Workflow `publish-release.yml`:
+
+- đọc `installer/qa-artifact-pin.json` và đòi phiên bản gõ vào khớp tệp ghim, `version.js` và `setup.nsi`;
+- đòi lượt dựng ghim đạt, CI `quality.yml` của `main` đạt, và cả ba cổng `verify-build-artifact.yml`, `verify-pinned-exe.yml`, `upgrade-production.yml` có lượt đạt trên một commit thuộc `main` mang đúng tệp ghim này;
+- tải đúng artifact, đối chiếu SHA-256, byte, commit và `BUILD_INFO.json`, kiểm mã ứng dụng không đổi sau commit dựng;
+- dựng Release ở dạng nháp với `--target` là `main`, kiểm digest từng tệp, rồi mới công bố. Tag chỉ sinh ra khi công bố. Lỗi trước bước công bố thì bản nháp bị xóa, nên không còn tag hay nháp chặn lần chạy lại.
+
+Workflow dừng nếu tag, Release hoặc bản nháp cùng tag đã có.
+
+## Chốt phát hành 2.28.1 (đã thực hiện, giữ để tham khảo)
+
+Đã đăng bằng nút trên Actions, Run 49056826440. Các lệnh dưới đây là cách làm tay tương đương lúc chuẩn bị.
 
 Dùng phương thức **Create a merge commit** cho [PR #103](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/103) để commit dựng vẫn nằm trong lịch sử `main`. Chạy tại checkout của repo bằng Bash có `gh`, `jq` và `sha256sum`. Kho GitHub công khai nên bước chuyển bản nháp sang Release công bố bộ cài. Kiểm tra quyền phân phối trước khi thực hiện bước đó.
 
