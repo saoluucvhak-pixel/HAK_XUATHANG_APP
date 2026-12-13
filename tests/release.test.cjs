@@ -36,6 +36,21 @@ test('workflow lưu bộ cài đã kiểm để phân phối nội bộ', () => 
   assert.doesNotMatch(y, /build\.ps1.*-Qa/);
 });
 
+test('workflow đăng bản chỉ đăng bộ cài đã ghim, chạy tay trên main và không đăng đè', () => {
+  const y = fs.readFileSync(path.resolve('.github/workflows/publish-release.yml'), 'utf8');
+  const on = y.slice(y.indexOf('\non:'), y.indexOf('\npermissions:'));
+  assert.match(on, /workflow_dispatch:/);
+  assert.doesNotMatch(on, /\b(?:push|pull_request|schedule|workflow_run):/);
+  assert.match(y, /github\.ref == 'refs\/heads\/main'/);
+  assert.match(y, /installer\/qa-artifact-pin\.json/);
+  assert.match(y, /INPUT_VERSION" != "\$version"/, 'người chạy phải gõ lại đúng phiên bản ghim');
+  assert.match(y, /sha256sum --check SHA256SUMS\.txt/);
+  assert.match(y, /git diff --exit-code "\$source" "\$main" -- app installer\/native installer\/setup\.nsi/);
+  assert.match(y, /đã có; không đăng đè/);
+  assert.doesNotMatch(y, /\$\{\{\s*(?:inputs|github\.event)\.[^}]*\}\}[^\n]*\n?[^\n]*run:/, 'không chèn input thẳng vào lệnh');
+  assert.doesNotMatch(y, /npm |build\.ps1|makensis/i, 'không dựng lại bộ cài khi đăng');
+});
+
 test('bộ cài chỉ dừng HAKDocs của thư mục cài (không dừng theo tên tiến trình làm ảnh hưởng bản cài / portable khác)', () => {
   const nsi = fs.readFileSync(path.resolve('installer/setup.nsi'), 'utf8'),
     ps = fs.readFileSync(path.resolve('installer/stop-hakdocs.ps1'), 'utf8');

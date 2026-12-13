@@ -107,6 +107,8 @@ Quét QR bản giấy và backfill trên dữ liệu thực tế chưa có bằn
 
 ## Chốt phát hành 2.28.1 sau khi gộp PR
 
+Cách nhanh: sau khi gộp và CI của `main` xanh, vào Actions, chọn **Đăng bản cài đã ghim**, bấm **Run workflow** trên nhánh `main` và gõ phiên bản `2.28.1`. Workflow `publish-release.yml` đọc `installer/qa-artifact-pin.json`, tải đúng artifact đã ghim, đối chiếu SHA-256, byte, commit và `BUILD_INFO.json`, kiểm mã ứng dụng không đổi sau commit dựng, rồi gắn tag và đăng Release. Workflow dừng nếu tag hoặc Release đã có. Các lệnh dưới đây là cách làm tay tương đương.
+
 Dùng phương thức **Create a merge commit** cho [PR #103](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/103) để commit dựng vẫn nằm trong lịch sử `main`. Chạy tại checkout của repo bằng Bash có `gh`, `jq` và `sha256sum`. Kho GitHub công khai nên bước chuyển bản nháp sang Release công bố bộ cài. Kiểm tra quyền phân phối trước khi thực hiện bước đó.
 
 ```bash
