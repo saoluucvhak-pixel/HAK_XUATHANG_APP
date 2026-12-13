@@ -2,6 +2,11 @@
 
 ## 2.28.1
 
+- Rà soát 12/2026: độ ẩm hàng ủy thác đọc đúng số thập phân; cảnh báo cân bất thường dùng đúng thời điểm; báo cáo hải quan tính đúng phần còn thiếu và phần dư; phím tắt Ctrl+S/P/E/F làm việc trên trang đang mở; lưu danh mục lỗi thì hoàn tác; khôi phục cài đặt giữ bản chụp an toàn.
+- BKLS làm tròn số tấn khớp phiếu xuất kho (1.005 kg in 1,01 tấn). Chọn tháng sao lưu không còn chèn được mã HTML.
+- Dọn hồ sơ lưu trữ chỉ xóa đúng hồ sơ đã xuất và dừng nếu hồ sơ đổi sau khi xuất. Sổ năm không báo trùng với hồ sơ đã xóa, mở được phiên bản trong bản xem ngoại tuyến và lưu liên tiếp trong cùng cửa sổ không bị chặn nhầm.
+- Xuất Excel hợp đồng giữ nguyên văn bản trông giống số. Trạng thái hợp đồng tải lại khi có yêu cầu mới trong lúc đang tải.
+- Đồng bộ giao diện bốn chủ đề sáng và tối: màu chữ phụ, nền bảng, nhãn, nút nhỏ, viền bo góc, biểu đồ báo cáo và vùng bấm tối thiểu 24 px.
 - Hộp Lưu kiểm đường dẫn trước khi ghi và cho lưu tệp mới. Lịch sử tải báo đúng khi tệp đã bị xóa hoặc được thay bằng thư mục.
 - Kiểm tra cập nhật ưu tiên SHA-256 của asset GitHub và hỗ trợ cả ghi chú có và không có dấu backtick.
 
