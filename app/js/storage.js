@@ -44,8 +44,10 @@
 
   /** Gọi HAKDocs. Lỗi: Error có .code ('conflict' | 'fk' | 'unique' | 'scope' | 'unreachable' …), .status, .detail; .conflict = true khi xung đột phiên bản. */
   const writes = new Set();
+  // Đường CHỈ ĐỌC: không tính là ghi đang chờ, và được thử lại ngắn khi lỗi mạng tạm thời. Mọi đường khác (tx, backup, reset, activate…) là ghi.
+  const READ_ONLY_PATHS = new Set(['/db/query', '/db/check', '/db/status']);
   async function call(path, body, opt) {
-    const isWrite = body !== undefined && path !== '/db/query' && path !== '/db/check' && path !== '/db/status';
+    const isWrite = body !== undefined && !READ_ONLY_PATHS.has(path);
     const p = callInner(path, body, opt);
     if (isWrite) writes.add(p);
     try {
@@ -69,7 +71,7 @@
     try {
       // Yêu cầu CHỈ ĐỌC (đọc bảng, kiểm tra, thăm dò trạng thái) gặp lỗi mạng tạm thời (vd Windows hết bộ đệm socket: ERR_NO_BUFFER_SPACE) thì thử lại ngắn.
       // Yêu cầu GHI không thử lại: không biết đã tới máy chủ chưa → tránh ghi trùng (khóa lạc quan chỉ chặn ghi đè, không chặn thêm mới).
-      const readOnly = path === '/db/query' || path === '/db/check' || path === '/db/status';
+      const readOnly = READ_ONLY_PATHS.has(path);
       // Ngoại lệ có chứng minh: giao dịch chỉ gồm put/del khóa kv là LẶP LẠI ĐƯỢC (cùng giá trị) — lỗi truyền (không có phản hồi HTTP) được thử lại tối đa 3 lần.
       // Không áp dụng cho append (nhật ký), clear, bảng nghiệp vụ hay giao dịch rỗng. Chẩn đoán an toàn: chỉ đếm, không ghi khóa/giá trị/token.
       const repeatable =

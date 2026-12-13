@@ -579,6 +579,54 @@ test('SQLite: thử lại trạng thái khi lỗi mạng tạm thời, không th
   }
 });
 
+test('SQLite: đọc (/db/query, /db/check, /db/status) thử lại khi lỗi mạng tạm thời; ghi khác (/db/backup, /db/activate) không thử lại', async () => {
+  const b = await boot(true);
+  const fetch = global.fetch;
+  let target = '',
+    fail = 0,
+    seen = 0;
+  global.fetch = async (url, options) => {
+    if (target && String(url).endsWith(target)) {
+      seen++;
+      if (fail > 0) {
+        fail--;
+        throw new TypeError('net::ERR_NO_BUFFER_SPACE');
+      }
+    }
+    return fetch(url, options);
+  };
+  const run = async (path, body, fails) => {
+    target = path;
+    fail = fails;
+    seen = 0;
+    try {
+      return await S.call(path, body);
+    } finally {
+      target = '';
+    }
+  };
+  try {
+    S._reset();
+    await S.start();
+    const q = await run('/db/query', { table: 'kv', where: { key: 'hak.none' } }, 2);
+    assert.equal(seen, 3, '/db/query: lỗi 2 lần rồi đọc được');
+    assert.ok(Array.isArray(q.rows));
+    await run('/db/check', {}, 1);
+    assert.equal(seen, 2, '/db/check: lỗi 1 lần rồi đọc được');
+    await run('/db/status', undefined, 3);
+    assert.equal(seen, 4, '/db/status: tối đa 1 + 3 lần');
+    await assert.rejects(run('/db/query', { table: 'kv' }, 9), { code: 'unreachable' });
+    assert.equal(seen, 4, 'đọc bỏ cuộc sau 1 + 3 lần');
+    for (const path of ['/db/backup', '/db/activate']) {
+      await assert.rejects(run(path, {}, 9), { code: 'unreachable' });
+      assert.equal(seen, 1, path + ' là ghi: không thử lại');
+    }
+  } finally {
+    global.fetch = fetch;
+    await b.close();
+  }
+});
+
 test('SQLite: giao dịch chỉ put/del khóa kv (lặp lại được) được thử lại khi lỗi truyền; append/bảng nghiệp vụ/rỗng/AbortError thì không', async () => {
   const b = await boot(true);
   const fetch = global.fetch;
