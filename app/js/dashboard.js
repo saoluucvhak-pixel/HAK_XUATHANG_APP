@@ -85,29 +85,23 @@
     if (todo.length > 6)
       A.push({ ico: '⏳', txt: '… và ' + (todo.length - 6) + ' đợt khác chưa lập chứng từ.', href: '#/chungtu', tag: 'Mở' });
     // 2. BKLS trùng số giữa các đợt
-    const bk = new Map();
-    issued
-      .filter((r) => r.kind === 'bkls')
-      .forEach((r) => {
-        const k = r.cid + '|' + r.soBkls;
-        (bk.get(k) || bk.set(k, []).get(k)).push(r);
+    // Một lần lập BKLS gộp nhiều đợt (cùng issueId) không phải trùng số (xem HAK.Issued.bklsDupGroups).
+    (HAK.Issued ? HAK.Issued.bklsDupGroups(issued) : []).forEach((l) => {
+      const dots = [...new Set(l.map((r) => r.batch))];
+      A.push({
+        ico: '⚠',
+        txt:
+          'Số BKLS <b>' +
+          esc(l[0].soBkls) +
+          '</b> (' +
+          esc(l[0].cua) +
+          ') dùng cho ' +
+          new Set(l.map((r) => r.issueId || r.id)).size +
+          ' lần lập khác nhau: ' +
+          dots.map((b) => '"' + esc(b) + '"').join(', '),
+        href: '#/chungtu',
+        tag: 'Kiểm tra',
       });
-    bk.forEach((l) => {
-      if (l.length > 1)
-        A.push({
-          ico: '⚠',
-          txt:
-            'Số BKLS <b>' +
-            esc(l[0].soBkls) +
-            '</b> (' +
-            esc(l[0].cua) +
-            ') dùng cho ' +
-            l.length +
-            ' đợt khác nhau: ' +
-            l.map((r) => '"' + esc(r.batch) + '"').join(', '),
-          href: '#/chungtu',
-          tag: 'Kiểm tra',
-        });
     });
     // 3. PXK chồng dải số
     const px = issued.filter((r) => r.kind === 'pxk');

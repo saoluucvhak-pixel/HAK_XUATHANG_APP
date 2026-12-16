@@ -143,7 +143,13 @@
       const confirmMsgs = [];
       if (HAK.Issued && !src && !(HAK.Yearbook && HAK.Yearbook.active(type) && HAK.Yearbook.active(type).readonly)) {
         // tạo lại từ Lưu trữ = in lại bản đã lập → không cảnh báo trùng với chính nó
-        const conflicts = HAK.Issued.checkBkls({ cid: p.giaoId, so: p.bklsSoBkls, type, batch: batchLabelName });
+        const conflicts = HAK.Issued.checkBkls({
+          cid: p.giaoId,
+          so: p.bklsSoBkls,
+          type,
+          batch: batchLabelName,
+          batches: perBatchMain.concat(perBatchTv).map((x) => x.b.fileName), // lập lại BKLS gộp nhiều đợt: không báo trùng với chính nó
+        });
         if (conflicts.length)
           confirmMsgs.push(
             'Số BKLS ' +
@@ -311,6 +317,8 @@
         }
 
         if (HAK.Issued && !(HAK.Yearbook && HAK.Yearbook.active(type) && HAK.Yearbook.active(type).readonly)) {
+          // Một lần lập = một issueId cho mọi dòng (mọi đợt, cả bản trả về) — bảng điều khiển không báo trùng số với chính nó
+          const issueId = 'L' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
           for (const { b, sub } of perBatchMain) {
             const sumB = G().summarize(sub);
             const old = HAK.Issued.list.find(
@@ -328,6 +336,7 @@
               trips: sumB.trips,
               kg: sumB.kg,
               soBkls: p.bklsSoBkls,
+              issueId,
               benMua: benMuaTen,
               outputs: Object.keys(want).filter((k) => want[k]),
             });
@@ -351,6 +360,7 @@
                 trips: sumB.trips,
                 kg: sumB.kg,
                 soBkls: soBklsTv,
+                issueId,
                 benMua: giao.name,
                 outputs: Object.keys(want).filter((k) => want[k]),
               });
