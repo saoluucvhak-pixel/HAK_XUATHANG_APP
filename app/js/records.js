@@ -286,10 +286,31 @@
         want = nk(o.so);
       if (!want) return out;
       this.list.forEach((r) => {
-        if (r.kind === 'bkls' && r.cid === o.cid && nk(r.soBkls) === want && !(r.type === o.type && r.batch === o.batch))
+        if (
+          r.kind === 'bkls' &&
+          r.cid === o.cid &&
+          nk(r.soBkls) === want &&
+          !(r.type === o.type && (r.batch === o.batch || (o.batches || []).includes(r.batch)))
+        )
           out.push({ rec: r, why: 'sameNo' });
       });
       return out;
+    },
+    /**
+     * Số BKLS (cùng công ty) dùng cho nhiều LẦN LẬP khác nhau. Một lần lập BKLS gộp nhiều đợt ghi nhiều dòng
+     * cùng issueId → chỉ là một lần, không báo trùng. Dòng cũ chưa có issueId: mỗi dòng là một lần.
+     * @returns {Array<Array<object>>} mỗi phần tử là các dòng của một số BKLS bị dùng lại
+     */
+    bklsDupGroups(list) {
+      const nk = (x) => (x == null ? '' : String(x)).replace(/\s+/g, '').toUpperCase();
+      const bk = new Map();
+      (list || this.list)
+        .filter((r) => r.kind === 'bkls' && nk(r.soBkls))
+        .forEach((r) => {
+          const k = r.cid + '|' + nk(r.soBkls);
+          (bk.get(k) || bk.set(k, []).get(k)).push(r);
+        });
+      return [...bk.values()].filter((l) => new Set(l.map((r) => r.issueId || r.id)).size > 1);
     },
   };
 
