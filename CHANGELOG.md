@@ -1,5 +1,10 @@
 # Nhật ký thay đổi
 
+## 2.28.3
+
+- Lập một BKLS cho nhiều đợt cùng lúc không còn bị bảng điều khiển báo trùng số BKLS. Bảng điều khiển chỉ cảnh báo khi cùng một số BKLS của cùng công ty được dùng ở từ hai lần lập khác nhau, và so số không phân biệt hoa/thường hay khoảng trắng.
+- Lập lại đúng BKLS gộp nhiều đợt không còn hỏi trùng với chính nó. Dòng nhật ký lập từ trước bản này vẫn tính mỗi dòng là một lần lập, nên cảnh báo cũ của BKLS gộp đã lập sẽ hết khi lập lại.
+
 ## 2.28.2
 
 - Kết nối SQLite (HAKDocs) gom các yêu cầu chỉ đọc (đọc bảng, kiểm tra, thăm dò trạng thái) vào một danh sách dùng chung. Chỉ những yêu cầu này được thử lại ngắn khi lỗi mạng tạm thời; yêu cầu ghi, sao lưu, kích hoạt không thử lại để tránh ghi trùng.
