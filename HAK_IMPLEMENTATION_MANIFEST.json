@@ -5,17 +5,19 @@
   "repository": {
     "url": "https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP",
     "baseBranch": "main",
-    "baseSha": "838db865e505b70e1a5d6f663afd93ef349e35d4",
-    "workBranch": "codex/v2.28.2-post-release-records",
-    "headSha": "838db865e505b70e1a5d6f663afd93ef349e35d4",
-    "pullRequest": "https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/107",
-    "sourceVersion": "2.28.1",
-    "targetVersion": "2.28.2",
+    "baseSha": "78f4c6fb97f37dab35998d635a3956baeefd5b30",
+    "workBranch": "claude/phat-hanh-2.28.3",
+    "headSha": "baea724df739f0e602c10ff614bf4bf4063a7ec8",
+    "pullRequest": "https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/109",
+    "sourceVersion": "2.28.2",
+    "targetVersion": "2.28.3",
     "mergedPullRequests": [
       "https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/103",
       "https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/104",
       "https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/105",
-      "https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/106"
+      "https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/106",
+      "https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/107",
+      "https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/108"
     ],
     "release": {
       "tag": "v2.28.2",
@@ -37,6 +39,15 @@
       "installer": "HAK_QuanLyXuatHang_Setup_v2.28.1.exe",
       "installerBytes": 5183471,
       "installerSha256": "3adbd5784d9652b35ff56fd16f021e00a7d4458c2a001660aece0a407b1b5001"
+    },
+    "candidate": {
+      "version": "2.28.3",
+      "commit": "baea724df739f0e602c10ff614bf4bf4063a7ec8",
+      "buildRunId": 49938564103,
+      "artifactId": 17063997099,
+      "installer": "HAK_QuanLyXuatHang_Setup_v2.28.3.exe",
+      "installerBytes": 5186167,
+      "installerSha256": "b4ea3b8901dc064a03e066b74e2d8ca78bf7bfac17a35f627c8359e690e8182e"
     }
   },
   "permissions": {
@@ -60,7 +71,7 @@
     "stack": "HTML/JS offline + HAKDocs (.NET Framework, Windows OCR, winsqlite3) + NSIS",
     "versions": {
       "node(CI/test)": "20/22/24",
-      "appVersion": "2.28.2"
+      "appVersion": "2.28.3"
     },
     "platforms": [
       "windows-x64 (bản cài)",
@@ -412,7 +423,7 @@
       "D1 hết hạn chặn ghi nghiệp vụ cho công ty nhưng giữ quyền xem, xuất và sao lưu.",
       "HAK_RECOVERY_V1 tắt mặc định trong gói Windows và portable."
     ],
-    "nextAction": "Đã phát hành v2.28.2 (bản mới nhất). Chỉ còn hai mục nghiệm thu thực địa ngoài CI trên bản 2.28.2: quét QR BKLS bản giấy A4 bằng điện thoại và chạy ownership-inventory trên dữ liệu thật. Chủ repo xác nhận hai mục này đạt thì chuyển status sang DONE.",
+    "nextAction": "Đã phát hành v2.28.2. Ứng viên 2.28.3 (PR #109, gồm sửa cảnh báo trùng số BKLS của PR #108) đã dựng ở run 49938564103, ghim và qua ba workflow kiểm (verify-build-artifact, verify-pinned-exe, upgrade-production); chờ HAK quality xanh, gộp PR #109 bằng merge commit, rồi chạy \"Đăng bản cài đã ghim\" với 2.28.3. Hai mục nghiệm thu thực địa ngoài CI vẫn còn: quét QR BKLS bản giấy A4 bằng điện thoại và chạy ownership-inventory trên dữ liệu thật.",
     "jsModulePlan": {
       "backup.js": "Đã tách giao diện lịch tự sao lưu SQLite và dải nhắc sao lưu sang backup-schedule-ui.js (2.28.2). Còn lại: tách luồng journal/khôi phục khỏi giao diện thẻ Sao lưu.",
       "report.js": "Tách cách trình bày và đọc lại báo cáo. Giữ phép tính và quy đổi hiện tại.",
