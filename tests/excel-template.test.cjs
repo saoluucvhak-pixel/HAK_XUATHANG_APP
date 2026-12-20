@@ -718,3 +718,42 @@ test('Mẫu không chọn một trong hai dòng tiêu đề khớp khi dòng đ�
   const template = { headerRow: 1, headerNames: { ticket: 'Số phiếu', plate: 'Biển số', date: 'Ngày cân', net: 'Khối lượng' } };
   assert.equal(ExcelTemplate.matchSheet(wb, 'Can', template).ok, false);
 });
+
+test('Dòng tổng không nhãn không được tính vào khối lượng ở cả hai chế độ nhập', () => {
+  const wb = createWorkbook({
+    Can: [
+      ['Số phiếu', 'Biển số', 'Ngày cân', 'Khối lượng hàng (kg)'],
+      ['P1', '51C-123.45', '25/11/2026', 1000],
+      ['P2', '51C-543.21', '25/11/2026', 1500],
+      [null, null, null, 2500],
+      ['P3', null, null, 500],
+      [null, null, '25/11/2026', 700],
+    ],
+  });
+  const explicit = { headerRow: 1, mapping: { ticket: 0, plate: 1, date: 2, net: 3 } };
+  for (const opts of [{}, explicit]) {
+    const data = HAK.Excel.parseSheet(wb, 'Can', opts);
+    assert.equal(data.ok, true);
+    assert.deepEqual(
+      data.rows.map((row) => row.idx),
+      [2, 3, 5, 6]
+    );
+    assert.equal(
+      data.rows.reduce((sum, row) => sum + row.net, 0),
+      3700
+    );
+    assert.equal(data.skipped, 1);
+    assert.ok(data.warnings.some((w) => /tổng không nhãn.*dòng Excel: 4/.test(w)));
+  }
+
+  const onlyTotal = createWorkbook({
+    Can: [
+      ['Số phiếu', 'Biển số', 'Ngày cân', 'Khối lượng hàng (kg)'],
+      [null, null, null, 2500],
+    ],
+  });
+  const data = HAK.Excel.parseSheet(onlyTotal, 'Can', explicit);
+  assert.equal(data.ok, false);
+  assert.deepEqual(data.rows, []);
+  assert.ok(data.errors.some((e) => /tổng không nhãn.*dòng Excel: 2/.test(e)));
+});

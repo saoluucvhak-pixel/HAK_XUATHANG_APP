@@ -2,7 +2,7 @@
  * records.js — dữ liệu nghiệp vụ lưu bền trong IndexedDB (HAK.DB):
  *   HAK.Batches : các ĐỢT Excel đã nhập ở mục Nhập liệu (thông số + file gốc) → mở lại app vẫn còn, đọc lại bằng đúng bộ đọc hiện hành.
  *   HAK.Issued  : nhật ký chứng từ đã lập (PXKKVCNB / BKLS) → cảnh báo trùng số, gợi ý số kế tiếp, tra cứu về sau.
- * Lỗi lưu KHÔNG bao giờ làm hỏng việc chính (mọi hàm ghi đều bắt lỗi và chỉ báo cảnh báo).
+ * Lỗi lưu được báo theo từng luồng; nhật ký BKLS ghi trong một giao dịch riêng.
  */
 (function (root) {
   'use strict';
@@ -186,6 +186,11 @@
    * rec = { id, at, kind:'pxk'|'bkls', type, cid, cua, batch, from, to, trips, kg,
    *         pxkFrom, pxkTo (kind pxk) | soBkls, benMua, outputs (kind bkls), canCuLenh }
    */
+  const normalizeBklsNo = (no) =>
+    String(no ?? '')
+      .replace(/\s+/g, '')
+      .toUpperCase();
+  const bklsJournalKey = 'hak.issued.bklsRevision';
   const Issued = {
     list: [], // mới → cũ
     loaded: false,
@@ -211,6 +216,40 @@
         warn('Không ghi được nhật ký chứng từ vừa lập.');
       }
       return rec;
+    },
+    async saveBkls(drafts) {
+      if (!drafts.length) return;
+      const db = DB();
+      const revision = (await db.get('kv', bklsJournalKey))?.val;
+      // Đọc lại dữ liệu đã lưu để tìm cả các bản lập trước ở cửa sổ khác.
+      const current = (await db.getAll('issued')).sort((a, b) => b.at - a.at);
+      const replaced = new Set();
+      const at = Date.now();
+      const issueId = 'L' + at.toString(36) + Math.random().toString(36).slice(2, 10);
+      const by = HAK.Auth && HAK.Auth.who ? HAK.Auth.who() : undefined;
+      const next = drafts.map((draft, i) => {
+        const no = normalizeBklsNo(draft.soBkls);
+        const matches = current.filter(
+          (r) =>
+            r.kind === 'bkls' && r.cid === draft.cid && r.type === draft.type && r.batch === draft.batch && normalizeBklsNo(r.soBkls) === no
+        );
+        matches.forEach((r) => replaced.add(r.id));
+        return { ...draft, id: matches[0]?.id || 'i' + issueId + '-' + i, kind: 'bkls', issueId, at, by };
+      });
+      const keptIds = new Set(next.map((r) => r.id));
+      await db.guarded(
+        ['issued', 'kv'],
+        'kv',
+        bklsJournalKey,
+        (currentRevision) => (currentRevision?.val === revision ? null : 'Nhật ký BKLS vừa thay đổi ở cửa sổ khác. Vui lòng thử lại.'),
+        (tx) => {
+          const journal = tx.objectStore('issued');
+          for (const id of replaced) if (!keptIds.has(id)) journal.delete(id);
+          for (const rec of next) journal.put(rec);
+          tx.objectStore('kv').put({ key: bklsJournalKey, val: issueId, ts: at });
+        }
+      );
+      this.list = next.concat(this.list.filter((rec) => !replaced.has(rec.id) && !keptIds.has(rec.id)));
     },
     async update(rec) {
       try {
@@ -278,18 +317,14 @@
     },
     /** Xung đột khi lập BKLS: số BKLS đã dùng cho đợt khác (cùng công ty). */
     checkBkls(o) {
-      const out = [],
-        nk = (x) =>
-          String(x == null ? '' : x)
-            .replace(/\s+/g, '')
-            .toUpperCase(), // "010/2026/bkls " ≡ "010/2026/BKLS"
-        want = nk(o.so);
+      const out = [];
+      const want = normalizeBklsNo(o.so);
       if (!want) return out;
       this.list.forEach((r) => {
         if (
           r.kind === 'bkls' &&
           r.cid === o.cid &&
-          nk(r.soBkls) === want &&
+          normalizeBklsNo(r.soBkls) === want &&
           !(r.type === o.type && (r.batch === o.batch || (o.batches || []).includes(r.batch)))
         )
           out.push({ rec: r, why: 'sameNo' });
@@ -302,14 +337,13 @@
      * @returns {Array<Array<object>>} mỗi phần tử là các dòng của một số BKLS bị dùng lại
      */
     bklsDupGroups(list) {
-      const nk = (x) => (x == null ? '' : String(x)).replace(/\s+/g, '').toUpperCase();
       const bk = new Map();
-      (list || this.list)
-        .filter((r) => r.kind === 'bkls' && nk(r.soBkls))
-        .forEach((r) => {
-          const k = r.cid + '|' + nk(r.soBkls);
-          (bk.get(k) || bk.set(k, []).get(k)).push(r);
-        });
+      for (const r of list || this.list) {
+        const no = r.kind === 'bkls' && normalizeBklsNo(r.soBkls);
+        if (!no) continue;
+        const k = r.cid + '|' + no;
+        (bk.get(k) || bk.set(k, []).get(k)).push(r);
+      }
       return [...bk.values()].filter((l) => new Set(l.map((r) => r.issueId || r.id)).size > 1);
     },
   };

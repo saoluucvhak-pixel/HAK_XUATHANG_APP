@@ -316,59 +316,26 @@
           );
         }
 
+        const warn = preWarn.slice();
         if (HAK.Issued && !(HAK.Yearbook && HAK.Yearbook.active(type) && HAK.Yearbook.active(type).readonly)) {
-          // Một lần lập = một issueId cho mọi dòng (mọi đợt, cả bản trả về) — bảng điều khiển không báo trùng số với chính nó
-          const issueId = 'L' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-          for (const { b, sub } of perBatchMain) {
-            const sumB = G().summarize(sub);
-            const old = HAK.Issued.list.find(
-              (r) => r.kind === 'bkls' && r.cid === p.giaoId && r.type === type && r.batch === b.fileName && r.soBkls === p.bklsSoBkls
-            );
-            if (old) await HAK.Issued.remove(old.id);
-            await HAK.Issued.add({
-              kind: 'bkls',
-              type,
-              cid: p.giaoId,
-              cua: giao.short || giao.name,
-              batch: b.fileName,
-              from: sumB.from,
-              to: sumB.to,
-              trips: sumB.trips,
-              kg: sumB.kg,
-              soBkls: p.bklsSoBkls,
-              issueId,
-              benMua: benMuaTen,
-              outputs: Object.keys(want).filter((k) => want[k]),
+          const outputs = Object.keys(want).filter((k) => want[k]);
+          const journalRows = (batches, soBkls, benMua) =>
+            batches.map(({ b, sub }) => {
+              const { from, to, trips, kg } = G().summarize(sub);
+              return { type, cid: p.giaoId, cua: giao.short || giao.name, batch: b.fileName, from, to, trips, kg, soBkls, benMua, outputs };
             });
-          }
-          if (hasReturned && rowsReturned.length) {
-            const soBklsTv = p.bklsSoBkls + '-TV';
-            for (const { b, sub } of perBatchTv) {
-              const sumB = G().summarize(sub);
-              const old = HAK.Issued.list.find(
-                (r) => r.kind === 'bkls' && r.cid === p.giaoId && r.type === type && r.batch === b.fileName && r.soBkls === soBklsTv
-              );
-              if (old) await HAK.Issued.remove(old.id);
-              await HAK.Issued.add({
-                kind: 'bkls',
-                type,
-                cid: p.giaoId,
-                cua: giao.short || giao.name,
-                batch: b.fileName,
-                from: sumB.from,
-                to: sumB.to,
-                trips: sumB.trips,
-                kg: sumB.kg,
-                soBkls: soBklsTv,
-                issueId,
-                benMua: giao.name,
-                outputs: Object.keys(want).filter((k) => want[k]),
-              });
-            }
+          const drafts = journalRows(perBatchMain, p.bklsSoBkls, benMuaTen);
+          if (hasReturned && rowsReturned.length) drafts.push(...journalRows(perBatchTv, p.bklsSoBkls + '-TV', giao.name));
+          try {
+            await HAK.Issued.saveBkls(drafts);
+          } catch (e) {
+            console.warn('Không ghi được nhật ký BKLS:', e);
+            const message = 'Đã xuất BKLS nhưng chưa cập nhật nhật ký. Vui lòng kiểm tra nhật ký trước khi lập lại.';
+            if (packageOptions) toast(message, 'warning');
+            else warn.push(message);
           }
         }
 
-        const warn = preWarn.slice();
         const thieu = [
           ['MST', gCommon.mstChu],
           ['địa chỉ', gCommon.diaChiChu],

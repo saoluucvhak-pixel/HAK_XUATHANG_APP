@@ -162,6 +162,15 @@ const pdfText = async (f) => {
     );
   }
 
+  const firstJournal = await p.evaluate(async () => {
+    const [row] = await HAK.DB.getAll('issued');
+    if (!row) throw new Error('Lần xuất Word đầu không ghi nhật ký BKLS.');
+    // Mô phỏng bản ghi cũ dùng chữ thường và có khoảng trắng trong số BKLS.
+    await HAK.DB.put('issued', { ...row, soBkls: ' 001 / 2026 / bkls ' });
+    await HAK.Issued.load();
+    return row;
+  });
+
   console.log('2) Lọc giờ cân 08:00 → 09:30: chỉ phiếu B2 (21,00 tấn) — Word tổng, không có xe ngoài bộ lọc');
   await setTime('08:00', '09:30');
   await makeBkls('total', 'docx');
@@ -175,6 +184,19 @@ const pdfText = async (f) => {
       'BKLS tổng: không có xe ngoài khoảng giờ và không có phiếu KL = 0'
     );
   }
+
+  const journalAfter = await p.evaluate(async () => ({
+    saved: await HAK.DB.getAll('issued'),
+    duplicates: HAK.Issued.bklsDupGroups().length,
+  }));
+  check(
+    journalAfter.saved.length === 1 &&
+      journalAfter.saved[0].id === firstJournal.id &&
+      journalAfter.saved[0].soBkls === firstJournal.soBkls &&
+      journalAfter.saved[0].kg === 21000 &&
+      journalAfter.duplicates === 0,
+    'Lập lại cùng đợt thay đúng bản ghi dù khác cách viết số BKLS'
+  );
 
   console.log('3) PDF (bản in thật) đọc lại: cùng tập phiếu');
   await setTime('', '');
@@ -203,6 +225,41 @@ const pdfText = async (f) => {
         'Trang ' + (i + 1) + ' có đúng xe và đúng số BKLS'
       );
     });
+  const rolledBack = await p.evaluate(async () => {
+    const before = JSON.stringify(await HAK.DB.getAll('issued'));
+    const visible = JSON.stringify(HAK.Issued.list);
+    const [old] = JSON.parse(before);
+    const guarded = HAK.DB.guarded;
+    const storageCall = HAK.Storage.call;
+    if (HAK.Storage.isSqlite()) {
+      HAK.Storage.call = (route, body, ...args) => {
+        if (route === '/db/tx' && body.ops.some((op) => op.table === 'issued')) {
+          const conflict = { op: 'guard', table: 'kv', key: 'qa.missing-revision', ifRev: 1 };
+          return storageCall(route, { ...body, ops: body.ops.concat(conflict) }, ...args);
+        }
+        return storageCall(route, body, ...args);
+      };
+    } else {
+      HAK.DB.guarded = (stores, guardStore, key, guard, apply) =>
+        guarded(stores, guardStore, key, guard, (tx) => {
+          apply(tx);
+          throw new Error('QA: lỗi khi hoàn tất giao dịch nhật ký');
+        });
+    }
+    try {
+      await HAK.Issued.saveBkls([
+        { ...old, kg: 1 },
+        { ...old, batch: 'tra-ve.xlsx', soBkls: old.soBkls + '-TV', kg: 2 },
+      ]);
+      return false;
+    } catch {
+      return before === JSON.stringify(await HAK.DB.getAll('issued')) && visible === JSON.stringify(HAK.Issued.list);
+    } finally {
+      HAK.DB.guarded = guarded;
+      HAK.Storage.call = storageCall;
+    }
+  });
+  check(rolledBack, 'Lỗi ở cuối giao dịch giữ nguyên nhật ký cũ và không tạo bản trả về dở dang');
   check(errs.length === 0, 'không có lỗi script' + (errs.length ? ': ' + errs.slice(0, 2).join(' | ') : ''));
   await browser.close();
   if (failures.length) {
