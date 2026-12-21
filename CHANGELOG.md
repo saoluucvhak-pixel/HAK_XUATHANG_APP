@@ -1,5 +1,11 @@
 # Nhật ký thay đổi
 
+## 2.28.4
+
+- Khi nhập phiếu cân, bỏ qua dòng tổng không nhãn chỉ có khối lượng và báo số dòng Excel để đối soát.
+- Khi lập lại BKLS cùng công ty, loại chứng từ và đợt, số BKLS được đối chiếu không phân biệt chữ hoa, chữ thường hay khoảng trắng.
+- Ghi nhật ký của một lần lập BKLS trong cùng giao dịch. Nếu ghi lỗi, giữ nhật ký cũ và cảnh báo sau khi xuất tệp.
+
 ## 2.28.3
 
 - Lập một BKLS cho nhiều đợt cùng lúc không còn bị bảng điều khiển báo trùng số BKLS. Bảng điều khiển chỉ cảnh báo khi cùng một số BKLS của cùng công ty được dùng ở từ hai lần lập khác nhau, và so số không phân biệt hoa/thường hay khoảng trắng.
