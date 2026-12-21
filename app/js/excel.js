@@ -633,6 +633,11 @@
         skipped++;
         continue;
       }
+      if (noIdentity && (net !== null || (gross !== null && tare !== null))) {
+        issues.weightOnly.push(r + 1 + rowOff);
+        skipped++;
+        continue;
+      }
       if (!plate && net === null) {
         skipped++;
         continue;
@@ -676,10 +681,6 @@
         note: has('note') && !isBlank(g('note')) ? String(g('note')).trim() : '',
         warn: [],
       };
-      if (noIdentity) {
-        issues.weightOnly.push(row.idx);
-        row.warn.push('Dòng chỉ có khối lượng (thiếu biển, số phiếu, ngày — nghi dòng tổng cộng)');
-      }
       const nw = pNet.warn || pGross.warn || pTare.warn;
       if (nw) {
         issues.weirdNum.push(row.idx + ' (' + nw + ')');
@@ -798,17 +799,26 @@
     ds.cancelledKg = cancelled.reduce((a, c) => a + c.net, 0);
     ds.excluded = excluded;
     ds.excludedKg = excluded.reduce((a, c) => a + c.net, 0);
+    const lim = (a) => a.slice(0, 8).join(', ') + (a.length > 8 ? ' … (+' + (a.length - 8) + ')' : '');
+    const weightOnlyWarning = issues.weightOnly.length
+      ? 'Đã bỏ qua ' +
+        issues.weightOnly.length +
+        ' dòng chỉ có khối lượng, thiếu biển số, số phiếu và ngày cân (nghi dòng tổng không nhãn; dòng Excel: ' +
+        lim(issues.weightOnly) +
+        ').'
+      : '';
+    if (weightOnlyWarning) ds.warnings.push('⚠ ' + weightOnlyWarning);
     if (!rows.length) {
       ds.errors.push(
         'Không có dòng dữ liệu hợp lệ sau dòng tiêu đề.' +
           (issues.noWeight.length ? ' (' + issues.noWeight.length + ' dòng có biển số/số phiếu nhưng không đọc được khối lượng.)' : '') +
-          (excluded.length ? ' (' + excluded.length + ' phiếu có KL ≤ 0 đã loại khỏi tổng.)' : '')
+          (excluded.length ? ' (' + excluded.length + ' phiếu có KL ≤ 0 đã loại khỏi tổng.)' : '') +
+          (weightOnlyWarning ? ' ' + weightOnlyWarning : '')
       );
       return ds;
     }
 
     // ---- Cảnh báo dữ liệu ----
-    const lim = (a) => a.slice(0, 8).join(', ') + (a.length > 8 ? ' … (+' + (a.length - 8) + ')' : '');
     if (issues.noWeight.length)
       ds.warnings.push(
         '⚠ ' +
@@ -826,14 +836,6 @@
           ' dòng có giờ 24:00:00 không chuẩn — cần kiểm tra lại ngày cân (dòng Excel: ' +
           lim(issues.badTime24) +
           ').'
-      );
-    if (issues.weightOnly.length)
-      ds.warnings.push(
-        '⚠ CẢNH BÁO: ' +
-          issues.weightOnly.length +
-          ' dòng chỉ có khối lượng (không biển số, số phiếu, ngày — nghi dòng tổng cộng không nhãn) ở dòng Excel: ' +
-          lim(issues.weightOnly) +
-          '.'
       );
     if (issues.weirdNum.length)
       ds.warnings.push(
