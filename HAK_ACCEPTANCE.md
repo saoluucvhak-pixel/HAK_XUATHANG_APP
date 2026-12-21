@@ -1,4 +1,21 @@
-# Nghiệm thu Xuất hàng 2.28.3
+# Nghiệm thu Xuất hàng 2.28.4
+
+Chuẩn áp dụng là [HAK Master V4.0](HAK_MASTER_V4.0.md).
+
+## Ứng viên 2.28.4
+
+[PR #111](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/111) sửa tổng khối lượng khi nhập Excel và cách đối chiếu, ghi nhật ký khi lập lại BKLS. [PR #112](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/112) đồng bộ phiên bản và ghim bộ cài.
+
+| Bằng chứng | Kết quả |
+|---|---|
+| CI sửa lỗi #111 | [Run 50678172896](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/50678172896) đạt 5/5. |
+| Commit dựng | `faa8b7d1c9d08f808b4ca1266a04e19a812707f3` |
+| Artifact | [Run 50752098947 · artifact 17417071330](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/50752098947/artifacts/17417071330) |
+| EXE | `HAK_QuanLyXuatHang_Setup_v2.28.4.exe`, 5186556 byte, SHA-256 `0778266a381553ee2c38d76d3ab62e55921615811e56c923824fc41bb2a0dcd4` |
+| Windows runner | Cài mới, nâng cấp từ 2.28.3, xử lý lỗi cài, gỡ và quay về 2.28.3 đã đạt. Ca quay về giữ dữ liệu, định danh SQLite và kiểm tra toàn vẹn. |
+| Phát hành | Chờ CI trên main và ba cổng kiểm đúng EXE đã ghim. |
+
+Nghiệm thu trên dữ liệu thật và quét QR bản giấy vẫn ghi ở mục thực địa dưới đây.
 
 Chuẩn áp dụng là [HAK Master V4.0](HAK_MASTER_V4.0.md). Hệ thống dùng chung một kho và kiểm phạm vi công ty ở HAKDocs theo ngoại lệ B1 đã duyệt. Không bật Recovery mới trong bản này.
 
