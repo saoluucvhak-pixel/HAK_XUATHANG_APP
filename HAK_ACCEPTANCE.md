@@ -2,7 +2,7 @@
 
 Chuẩn áp dụng là [HAK Master V4.0](HAK_MASTER_V4.0.md).
 
-## Ứng viên 2.28.4
+## Đã phát hành 2.28.4
 
 [PR #111](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/111) sửa tổng khối lượng khi nhập Excel và cách đối chiếu, ghi nhật ký khi lập lại BKLS. [PR #112](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/112) đồng bộ phiên bản và ghim bộ cài.
 
@@ -13,15 +13,22 @@ Chuẩn áp dụng là [HAK Master V4.0](HAK_MASTER_V4.0.md).
 | Artifact | [Run 50752098947 · artifact 17417071330](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/50752098947/artifacts/17417071330) |
 | EXE | `HAK_QuanLyXuatHang_Setup_v2.28.4.exe`, 5186556 byte, SHA-256 `0778266a381553ee2c38d76d3ab62e55921615811e56c923824fc41bb2a0dcd4` |
 | Windows runner | Cài mới, nâng cấp từ 2.28.3, xử lý lỗi cài, gỡ và quay về 2.28.3 đã đạt. Ca quay về giữ dữ liệu, định danh SQLite và kiểm tra toàn vẹn. |
-| Phát hành | Chờ CI trên main và ba cổng kiểm đúng EXE đã ghim. |
+| Kiểm artifact | [Run 50752499573](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/50752499573) đạt. |
+| Kiểm native trên EXE đã ghim | [Run 50752506001](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/50752506001) đạt. |
+| Nâng cấp từ 2.27.1 đã kích hoạt | [Run 50752511863](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/50752511863) đạt. |
+| HAK quality | PR #112 [Run 50752504575](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/50752504575) và main [Run 50753427849](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/50753427849) đều đạt 5/5. |
+| Phát hành | [Release v2.28.4](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/releases/tag/v2.28.4) qua [Run 50756829502](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/50756829502). Tag trỏ `00c29334f665452b5a8dbc71f707d52dfde1e2f6`. Đã tải lại EXE và đối chiếu SHA-256 với bản ghim. |
 
-Nghiệm thu trên dữ liệu thật và quét QR bản giấy vẫn ghi ở mục thực địa dưới đây.
+### Nghiệm thu thực địa còn lại
+
+- [ ] Quét QR BKLS trên bản giấy A4 bằng điện thoại và đối chiếu thông tin chủ lâm sản.
+- [ ] Chạy `ownership-inventory` trên bản sao dữ liệu thật của từng công ty.
 
 Chuẩn áp dụng là [HAK Master V4.0](HAK_MASTER_V4.0.md). Hệ thống dùng chung một kho và kiểm phạm vi công ty ở HAKDocs theo ngoại lệ B1 đã duyệt. Không bật Recovery mới trong bản này.
 
 ## Đã phát hành 2.28.3
 
-[Release v2.28.3](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/releases/tag/v2.28.3) đã công bố và là bản mới nhất. Tag `v2.28.3` trỏ `3bbdac5389fa0798d2235546a326f0fee1c4eb68` trên `main` (merge commit của [PR #109](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/109)). Bộ cài được đăng bằng nút **Đăng bản cài đã ghim**, [Run 49948006144](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/49948006144). Digest của tệp EXE trên Release là `sha256:b4ea3b8901dc064a03e066b74e2d8ca78bf7bfac17a35f627c8359e690e8182e`, 5186167 byte, khớp bản đã ghim và kiểm. HAK quality trên `main` sau gộp: [Run 49944469084](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/49944469084) đạt.
+[Release v2.28.3](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/releases/tag/v2.28.3) đã công bố. Tag `v2.28.3` trỏ `3bbdac5389fa0798d2235546a326f0fee1c4eb68` trên `main` (merge commit của [PR #109](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/109)). Bộ cài được đăng bằng nút **Đăng bản cài đã ghim**, [Run 49948006144](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/49948006144). Digest của tệp EXE trên Release là `sha256:b4ea3b8901dc064a03e066b74e2d8ca78bf7bfac17a35f627c8359e690e8182e`, 5186167 byte, khớp bản đã ghim và kiểm. HAK quality trên `main` sau gộp: [Run 49944469084](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/49944469084) đạt.
 
 Không sửa hay đăng đè tag và Release `v2.28.2`, `v2.28.3`.
 
@@ -53,7 +60,7 @@ PR #109 đã gộp bằng merge commit `3bbdac5`, giữ commit dựng `baea724` 
 
 ## Đã phát hành 2.28.2
 
-[Release v2.28.2](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/releases/tag/v2.28.2) đã công bố; bản mới nhất hiện là 2.28.3. Tag `v2.28.2` trỏ `838db865e505b70e1a5d6f663afd93ef349e35d4` trên `main` (merge commit của [PR #106](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/106)). Bộ cài được đăng bằng nút **Đăng bản cài đã ghim**, [Run 49065568352](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/49065568352). Digest của tệp EXE trên Release là `sha256:8bf90cedf283b681948479c74146a04a3b524bde28a8e8e87799e3be2772f60c`, 5185692 byte, khớp bản đã ghim và kiểm. HAK quality trên `main` sau gộp: [Run 49062822286](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/49062822286) đạt.
+[Release v2.28.2](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/releases/tag/v2.28.2) đã công bố. Tag `v2.28.2` trỏ `838db865e505b70e1a5d6f663afd93ef349e35d4` trên `main` (merge commit của [PR #106](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/106)). Bộ cài được đăng bằng nút **Đăng bản cài đã ghim**, [Run 49065568352](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/49065568352). Digest của tệp EXE trên Release là `sha256:8bf90cedf283b681948479c74146a04a3b524bde28a8e8e87799e3be2772f60c`, 5185692 byte, khớp bản đã ghim và kiểm. HAK quality trên `main` sau gộp: [Run 49062822286](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/49062822286) đạt.
 
 Không sửa hay đăng đè tag và Release `v2.28.1`, `v2.28.2`.
 
