@@ -63,6 +63,46 @@ try {
   if ($manifestRun.ExitCode -ne 0) { Get-Content -LiteralPath $manifestErr; throw 'Backup Manifest V2 restore binding self-test failed' }
   $tokenRot = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--selftest-token-rotation' -Wait -PassThru
   if ($tokenRot.ExitCode -ne 0) { throw 'Token rotation self-test failed' }
+  $tokenRenew = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--selftest-token-renewal' -Wait -PassThru
+  if ($tokenRenew.ExitCode -ne 0) { throw 'Token renewal self-test failed' }
+  # Lối tắt HAK mở lại app khi máy chủ còn dưới 2 giờ mã: máy chủ còn hạn trả lời "dùng tiếp", giữ mã; máy chủ tới ngưỡng (giả lập, chỉ bản QA) dừng, xóa mã, nhả cổng.
+  $exeText = [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes((Resolve-Path app/native/HAKDocs.exe).Path))
+  $qaBuild = $exeText.Contains([Text.Encoding]::Latin1.GetString([Text.Encoding]::Unicode.GetBytes('HAK_TEST_TOKEN_AGED')))
+  function Test-Listening { $c = New-Object Net.Sockets.TcpClient; try { $c.Connect('127.0.0.1', 31879); return $true } catch { return $false } finally { $c.Dispose() } }
+  function Request-Renewal {
+    $req = New-Object Threading.EventWaitHandle($false, [Threading.EventResetMode]::AutoReset, 'Local\HAK.Renew.31879')
+    $ans = New-Object Threading.EventWaitHandle($false, [Threading.EventResetMode]::AutoReset, 'Local\HAK.RenewAnswer.31879')
+    try { [void]$ans.Reset(); [void]$req.Set(); return $ans.WaitOne(5000) } finally { $req.Dispose(); $ans.Dispose() }
+  }
+  function Start-TestServe {
+    $p = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--serve' -PassThru -WindowStyle Hidden
+    for ($i = 0; $i -lt 50 -and -not (Test-Listening); $i++) { Start-Sleep -Milliseconds 100 }
+    if (-not (Test-Listening)) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; throw 'HAKDocs --serve không mở cổng' }
+    return $p
+  }
+  $oldDataDir = $env:HAK_DATA_DIR
+  $env:HAK_DATA_DIR = Join-Path $temp 'renew-data'
+  try {
+    $fresh = Start-TestServe
+    try {
+      $before = Get-Content app/native/hakdocs-token.js -Raw
+      if (-not (Request-Renewal)) { throw 'Máy chủ còn hạn mã phải trả lời yêu cầu đổi mã' }
+      Start-Sleep -Milliseconds 500
+      if ($fresh.HasExited -or -not (Test-Listening)) { throw 'Máy chủ còn hạn mã không được tự dừng' }
+      if ((Get-Content app/native/hakdocs-token.js -Raw) -ne $before) { throw 'Máy chủ còn hạn mã không được đổi mã' }
+    } finally { Stop-Process -Id $fresh.Id -Force -ErrorAction SilentlyContinue; [void]$fresh.WaitForExit(5000) }
+    if ($qaBuild) {
+      $env:HAK_NATIVE_TEST_FIXTURE = '1'; $env:HAK_TEST_TOKEN_AGED = '1'
+      try { $aged = Start-TestServe } finally { Remove-Item Env:HAK_NATIVE_TEST_FIXTURE, Env:HAK_TEST_TOKEN_AGED }
+      try {
+        if (-not (Request-Renewal)) { throw 'Máy chủ tới ngưỡng đổi mã phải trả lời yêu cầu' }
+        if (-not $aged.WaitForExit(10000)) { throw 'Máy chủ tới ngưỡng đổi mã phải tự dừng' }
+        if (Test-Listening) { throw 'Máy chủ tới ngưỡng đổi mã vẫn mở cổng' }
+        if (Test-Path app/native/hakdocs-token.js) { throw 'Máy chủ dừng để đổi mã phải xóa mã cũ' }
+      } finally { Stop-Process -Id $aged.Id -Force -ErrorAction SilentlyContinue }
+      Write-Host 'Đổi máy chủ khi mã sắp hết hạn: đúng'
+    }
+  } finally { $env:HAK_DATA_DIR = $oldDataDir }
   $cutover = Start-Process -FilePath app/native/HAKDocs.exe -ArgumentList '--selftest-sqlite-restore-cutover' -Wait -PassThru
   if ($cutover.ExitCode -ne 0) { throw 'SQLite restore cutover self-test failed' }
   # Thư viện Ed25519 đã ghim: ghi hash/chữ ký Authenticode của DLL để đối chiếu; rồi chạy vector giấy phép V4 của lớp native.

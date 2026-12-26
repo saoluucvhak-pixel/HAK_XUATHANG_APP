@@ -233,12 +233,21 @@ partial class HAKDocs {
  /* Mã bảo vệ: HAKDocs ghi vào native\hakdocs-token.js (app nạp bằng thẻ script). Trang web bên ngoài (iframe sandbox cũng có Origin "null") không đọc được file này nên không gọi được OCR / hộp Lưu / mở thư mục. */
  static string TokenFile {get{return Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"hakdocs-token.js");}}
  static readonly TimeSpan StartupTokenTtl=TimeSpan.FromHours(24);
+ /* Mã chỉ sống 24 giờ kể từ khi máy chủ khởi động. Trình mở app (lối tắt HAK) hỏi máy chủ đang chạy trước khi dùng lại: mã còn dưới TokenRenewMargin
+    thì máy chủ dừng hẳn (hoàn tất yêu cầu đang chạy, xóa mã, nhả mutex) và trình mở khởi động máy chủ mới với mã mới, để cửa sổ vừa mở không bị ngắt giữa chừng.
+    Trình mở không đọc mã; chỉ máy chủ tự quyết theo tuổi mã của chính nó. Không nới thời hạn, không đổi cách kiểm mã. */
+ static readonly TimeSpan TokenRenewMargin=TimeSpan.FromHours(2);
+ const string ServeMutexName="Local\\HAK.WindowsOCR.31879",RenewRequestName="Local\\HAK.Renew.31879",RenewAnswerName="Local\\HAK.RenewAnswer.31879";
+ static bool TokenNeedsRenewal(TimeSpan elapsed){return elapsed>=StartupTokenTtl-TokenRenewMargin;}
  sealed class StartupToken {
   readonly string value;
   readonly Stopwatch age=Stopwatch.StartNew();
-  internal StartupToken(string value){this.value=value;}
-  internal bool Active {get{return age.Elapsed<StartupTokenTtl;}}
-  internal bool Matches(string given){return Matches(given,age.Elapsed);}
+  readonly TimeSpan head;
+  internal StartupToken(string value):this(value,TimeSpan.Zero){}
+  internal StartupToken(string value,TimeSpan head){this.value=value;this.head=head;}
+  internal TimeSpan Elapsed {get{return head+age.Elapsed;}}
+  internal bool Active {get{return Elapsed<StartupTokenTtl;}}
+  internal bool Matches(string given){return Matches(given,Elapsed);}
   internal bool Matches(string given,TimeSpan elapsed){
    if(elapsed>=StartupTokenTtl||given==null||given.Length!=value.Length)return false;
    int diff=0;for(int i=0;i<value.Length;i++)diff|=value[i]^given[i];
@@ -269,21 +278,42 @@ partial class HAKDocs {
     !token.Matches(newValue,StartupTokenTtl)&&!token.Matches(newValue,StartupTokenTtl+TimeSpan.FromSeconds(1));
   }finally{Directory.Delete(dir,true);}
  }
+ static bool TokenRenewalSelfTest(){
+  var limit=StartupTokenTtl-TokenRenewMargin;
+  const string value="0123456789abcdef0123456789abcdef";
+  var aged=new StartupToken(value,limit);
+  return TokenRenewMargin>TimeSpan.Zero&&TokenRenewMargin<StartupTokenTtl&&
+   !TokenNeedsRenewal(TimeSpan.Zero)&&!TokenNeedsRenewal(limit-TimeSpan.FromTicks(1))&&TokenNeedsRenewal(limit)&&TokenNeedsRenewal(StartupTokenTtl)&&
+   !TokenNeedsRenewal(new StartupToken(value).Elapsed)&&aged.Active&&TokenNeedsRenewal(aged.Elapsed)&&aged.Matches(value)&&
+   !aged.Matches(value,StartupTokenTtl)&&!new StartupToken(value,StartupTokenTtl).Active&&!new StartupToken(value,StartupTokenTtl).Matches(value);
+ }
+ static TimeSpan InitialTokenAge(){
+#if HAK_QA_BUILD
+  // Chỉ bản QA: giả lập máy chủ đã chạy tới ngưỡng đổi mã để kiểm thử trên Windows (installer/native/test.ps1).
+  if(Environment.GetEnvironmentVariable("HAK_NATIVE_TEST_FIXTURE")=="1"&&Environment.GetEnvironmentVariable("HAK_TEST_TOKEN_AGED")=="1")return StartupTokenTtl-TokenRenewMargin;
+#endif
+  return TimeSpan.Zero;
+ }
  static bool TokenOk(string given){var token=startupToken;return token!=null&&token.Matches(given);}
  /* Đọc bỏ phần thân yêu cầu trước khi trả lỗi: đóng kết nối khi còn dữ liệu chưa đọc làm Windows gửi RST → trình duyệt chỉ thấy "Failed to fetch" thay vì lỗi 403 rõ ràng. */
  static void DrainBody(Stream s,Dictionary<string,string> h){int n;if(h.ContainsKey("Content-Length")&&Int32.TryParse(h["Content-Length"],out n)&&n>0){var buf=new byte[65536];long left=Math.Min((long)n,64L*1024*1024);try{while(left>0){int r=s.Read(buf,0,(int)Math.Min((long)buf.Length,left));if(r<=0)break;left-=r;}}catch{}}}
  static async Task Reply(Stream s,int code,object data,bool cors){byte[] bytes;try{bytes=Encoding.UTF8.GetBytes(Json.Serialize(data));}catch(InvalidOperationException){code=500;bytes=Encoding.UTF8.GetBytes("{\"error\":{\"code\":\"too-large\",\"message\":\"Kết quả vượt 45 MB. Hãy truy vấn theo từng phần (limit / offset).\"}}");}string retry="";if(code==429){var envelope=data as Dictionary<string,object>;var err=envelope==null?null:Get(envelope,"error",null) as Dictionary<string,object>;int seconds;if(err!=null&&Int32.TryParse(Convert.ToString(Get(err,"retryAfter",null)),out seconds)&&seconds>0)retry="Retry-After: "+seconds+"\r\n";}var head="HTTP/1.1 "+code+" "+(code==200?"OK":"Error")+"\r\nContent-Type: application/json; charset=utf-8\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Length: "+bytes.Length+"\r\n"+retry+(cors?"Access-Control-Allow-Origin: null\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type, X-HAK-Client, X-HAK-Token, X-HAK-Session\r\n"+(retry.Length>0?"Access-Control-Expose-Headers: Retry-After\r\n":"")+"Access-Control-Allow-Private-Network: true\r\n":"")+"\r\n";var h=Encoding.ASCII.GetBytes(head);await s.WriteAsync(h,0,h.Length);await s.WriteAsync(bytes,0,bytes.Length);}
  static bool LoginRetryHeaderSelfTest(){using(var stream=new MemoryStream()){var data=DbErr("locked","locked",new Dictionary<string,object>{{"retryAfter",17}});Reply(stream,429,data,true).GetAwaiter().GetResult();var wire=Encoding.UTF8.GetString(stream.ToArray());return wire.StartsWith("HTTP/1.1 429 Error\r\n",StringComparison.Ordinal)&&wire.Contains("Retry-After: 17\r\n")&&wire.Contains("Access-Control-Expose-Headers: Retry-After\r\n")&&wire.Contains("\"retryAfter\":17");}}
  static void Serve(){
-  using(var single=new Mutex(false,"Local\\HAK.WindowsOCR.31879")){
+  using(var single=new Mutex(false,ServeMutexName))
+  using(var renew=new EventWaitHandle(false,EventResetMode.AutoReset,RenewRequestName))
+  using(var answer=new EventWaitHandle(false,EventResetMode.AutoReset,RenewAnswerName)){
    try{if(!single.WaitOne(0))return;}catch(AbandonedMutexException){/* mutex đã thuộc phiên này */}
    var listener=new TcpListener(IPAddress.Loopback,Port);
    var requests=new List<Task>();
+   bool renewing=false;
    try{
-    var token=new StartupToken(NewToken(TokenFile));
+    var token=new StartupToken(NewToken(TokenFile),InitialTokenAge());
     startupToken=token;
     listener.Start(512);
     while(token.Active){
+     // Trình mở app hỏi trước khi dùng lại máy chủ: còn đủ hạn thì trả lời ngay; sắp hết hạn thì dừng để trình mở khởi động máy chủ mới với mã mới.
+     if(renew.WaitOne(0)){if(TokenNeedsRenewal(token.Elapsed)){renewing=true;break;}answer.Set();}
      if(!listener.Server.Poll(200000,SelectMode.SelectRead))continue;
      if(!token.Active)break;
      var client=listener.AcceptTcpClient();
@@ -292,10 +322,25 @@ partial class HAKDocs {
     }
    }finally{
     listener.Stop();
+    if(renewing)answer.Set();
     // Hết hạn thì ngừng nhận yêu cầu mới; giao dịch đang chạy được hoàn tất trước khi thoát.
     try{Task.WaitAll(requests.ToArray());}
     finally{startupToken=null;try{File.Delete(TokenFile);}finally{single.ReleaseMutex();}}
    }
+  }
+ }
+ /* Trình mở app, khi đã có máy chủ đang nghe: yêu cầu máy chủ tự đổi nếu mã sắp hết hạn, rồi chờ nó nhả mutex để máy chủ mới lấy được.
+    Máy chủ bản cũ không trả lời thì dùng tiếp như trước. */
+ static void RetireExpiringServer(){
+  using(var renew=new EventWaitHandle(false,EventResetMode.AutoReset,RenewRequestName))
+  using(var answer=new EventWaitHandle(false,EventResetMode.AutoReset,RenewAnswerName)){
+   answer.Reset();renew.Set();
+   if(!answer.WaitOne(3000))renew.Reset();
+  }
+  if(ServerListening())return;
+  using(var single=new Mutex(false,ServeMutexName)){
+   try{if(single.WaitOne(TimeSpan.FromMinutes(2)))single.ReleaseMutex();}
+   catch(AbandonedMutexException){single.ReleaseMutex();}
   }
  }
  static bool ServerListening(){
