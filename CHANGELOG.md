@@ -1,5 +1,10 @@
 # Nhật ký thay đổi
 
+## 2.28.6
+
+- Tên tệp sao lưu tạo trước khi chuyển sang SQLite, trước khi kích hoạt SQLite, trước khi đổi chủ sở hữu dữ liệu và tên mặc định của bản sao lưu nay theo giờ máy (giờ Việt Nam), giống bản sao lưu tự động. Trước đây theo giờ UTC, lệch 7 giờ.
+- Ghim mã băm thêm 6 thư viện nhúng (jspdf, docxtemplater, docx-preview, bootstrap js và css, FileSaver) để đổi thư viện phải rà lại lỗ hổng.
+
 ## 2.28.5
 
 - Mở lại app bằng lối tắt HAK khi máy chủ nội bộ đã chạy trên 22 giờ thì app khởi động máy chủ mới, không còn tự ngắt giữa chừng khi đủ 24 giờ. Cửa sổ app đã mở từ trước cần mở lại bằng lối tắt; lưu dữ liệu đang nhập trước khi mở thêm cửa sổ.
