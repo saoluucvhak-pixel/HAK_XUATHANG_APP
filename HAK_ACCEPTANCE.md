@@ -2,9 +2,9 @@
 
 Chuẩn áp dụng là [HAK Master V4.0](HAK_MASTER_V4.0.md).
 
-## Ứng viên 2.28.5
+## Đã phát hành 2.28.5
 
-[PR #114](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/114) sửa HAKDocs tự tắt sau 24 giờ khi mở lại app và số BKLS gợi ý khi sang năm mới.
+[PR #114](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/114) sửa HAKDocs tự tắt sau 24 giờ khi mở lại app và số BKLS gợi ý khi sang năm mới. [PR #115](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/115) nâng phiên bản và ghim bộ cài.
 
 | Bằng chứng | Kết quả |
 |---|---|
@@ -12,7 +12,16 @@ Chuẩn áp dụng là [HAK Master V4.0](HAK_MASTER_V4.0.md).
 | Artifact | [Run 52039214406 · artifact 17947980402](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/52039214406/artifacts/17947980402) |
 | EXE | `HAK_QuanLyXuatHang_Setup_v2.28.5.exe`, 5187777 byte, SHA-256 `9099627934ef86a89efb80aa9f1e197e82574a42860167bd945ccafc0ece3687` |
 | Windows runner | Cài mới, nâng cấp từ 2.28.4, xử lý lỗi cài, gỡ và quay về 2.28.4 đã đạt. Ca quay về giữ dữ liệu, định danh SQLite và kiểm tra toàn vẹn. |
-| Phát hành | Chưa phát hành. Chờ CI và ba cổng kiểm đúng EXE đã ghim. |
+| Kiểm artifact | [Run 52039532302](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/52039532302) đạt. |
+| Kiểm native trên EXE đã ghim | [Run 52039534300](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/52039534300) đạt. |
+| Nâng cấp từ 2.27.1 đã kích hoạt | [Run 52039536071](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/52039536071) đạt. |
+| HAK quality | PR #115 [Run 52041089282](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/52041089282) và main [Run 52043638672](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/52043638672) đều đạt 5/5. |
+| Phát hành | [Release v2.28.5](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/releases/tag/v2.28.5) qua [Run 52046137931](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/52046137931). Tag trỏ `3799939003cc3f713539dc76fa6f8fd592d4f9b2`. Đã tải lại EXE và đối chiếu SHA-256 với bản ghim. |
+
+### Nghiệm thu thực địa còn lại
+
+- [ ] Quét QR BKLS trên bản giấy A4 bằng điện thoại và đối chiếu thông tin chủ lâm sản.
+- [ ] Chạy `ownership-inventory` trên bản sao dữ liệu thật của từng công ty.
 
 ## Đã phát hành 2.28.4
 
@@ -30,11 +39,6 @@ Chuẩn áp dụng là [HAK Master V4.0](HAK_MASTER_V4.0.md).
 | Nâng cấp từ 2.27.1 đã kích hoạt | [Run 50752511863](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/50752511863) đạt. |
 | HAK quality | PR #112 [Run 50752504575](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/50752504575) và main [Run 50753427849](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/50753427849) đều đạt 5/5. |
 | Phát hành | [Release v2.28.4](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/releases/tag/v2.28.4) qua [Run 50756829502](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/50756829502). Tag trỏ `00c29334f665452b5a8dbc71f707d52dfde1e2f6`. Đã tải lại EXE và đối chiếu SHA-256 với bản ghim. |
-
-### Nghiệm thu thực địa còn lại
-
-- [ ] Quét QR BKLS trên bản giấy A4 bằng điện thoại và đối chiếu thông tin chủ lâm sản.
-- [ ] Chạy `ownership-inventory` trên bản sao dữ liệu thật của từng công ty.
 
 Chuẩn áp dụng là [HAK Master V4.0](HAK_MASTER_V4.0.md). Hệ thống dùng chung một kho và kiểm phạm vi công ty ở HAKDocs theo ngoại lệ B1 đã duyệt. Không bật Recovery mới trong bản này.
 

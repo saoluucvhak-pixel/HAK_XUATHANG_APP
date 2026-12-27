@@ -5,12 +5,12 @@
   "repository": {
     "url": "https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP",
     "baseBranch": "main",
-    "baseSha": "00c29334f665452b5a8dbc71f707d52dfde1e2f6",
-    "workBranch": "codex/release-2.28.4-record",
-    "headSha": "00c29334f665452b5a8dbc71f707d52dfde1e2f6",
-    "pullRequest": "https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/112",
-    "sourceVersion": "2.28.3",
-    "targetVersion": "2.28.4",
+    "baseSha": "3799939003cc3f713539dc76fa6f8fd592d4f9b2",
+    "workBranch": "claude/ho-so-2.28.5",
+    "headSha": "3799939003cc3f713539dc76fa6f8fd592d4f9b2",
+    "pullRequest": "https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/115",
+    "sourceVersion": "2.28.4",
+    "targetVersion": "2.28.5",
     "mergedPullRequests": [
       "https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/103",
       "https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/104",
@@ -21,9 +21,23 @@
       "https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/109",
       "https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/110",
       "https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/111",
-      "https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/112"
+      "https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/112",
+      "https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/113",
+      "https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/114",
+      "https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/115"
     ],
     "release": {
+      "tag": "v2.28.5",
+      "commit": "3799939003cc3f713539dc76fa6f8fd592d4f9b2",
+      "url": "https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/releases/tag/v2.28.5",
+      "publishRunId": 52046137931,
+      "buildRunId": 52039214406,
+      "buildCommit": "b225cedc017289aff392a99856b43faf29406cc2",
+      "installer": "HAK_QuanLyXuatHang_Setup_v2.28.5.exe",
+      "installerBytes": 5187777,
+      "installerSha256": "9099627934ef86a89efb80aa9f1e197e82574a42860167bd945ccafc0ece3687"
+    },
+    "previousRelease": {
       "tag": "v2.28.4",
       "commit": "00c29334f665452b5a8dbc71f707d52dfde1e2f6",
       "url": "https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/releases/tag/v2.28.4",
@@ -33,17 +47,6 @@
       "installer": "HAK_QuanLyXuatHang_Setup_v2.28.4.exe",
       "installerBytes": 5186556,
       "installerSha256": "0778266a381553ee2c38d76d3ab62e55921615811e56c923824fc41bb2a0dcd4"
-    },
-    "previousRelease": {
-      "tag": "v2.28.3",
-      "commit": "3bbdac5389fa0798d2235546a326f0fee1c4eb68",
-      "url": "https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/releases/tag/v2.28.3",
-      "publishRunId": 49948006144,
-      "buildRunId": 49938564103,
-      "buildCommit": "baea724df739f0e602c10ff614bf4bf4063a7ec8",
-      "installer": "HAK_QuanLyXuatHang_Setup_v2.28.3.exe",
-      "installerBytes": 5186167,
-      "installerSha256": "b4ea3b8901dc064a03e066b74e2d8ca78bf7bfac17a35f627c8359e690e8182e"
     }
   },
   "permissions": {
@@ -67,7 +70,7 @@
     "stack": "HTML/JS offline + HAKDocs (.NET Framework, Windows OCR, winsqlite3) + NSIS",
     "versions": {
       "node(CI/test)": "20/22/24",
-      "appVersion": "2.28.4"
+      "appVersion": "2.28.5"
     },
     "platforms": [
       "windows-x64 (bản cài)",
@@ -222,6 +225,36 @@
       "recovery-parity (3), e2e-recovery (IDB+SQLite), e2e-recovery-html đạt"
     ],
     "ciRuns": [
+      {
+        "name": "Phát hành v2.28.5",
+        "runId": 52046137931,
+        "status": "PASS"
+      },
+      {
+        "name": "HAK quality trên main cho v2.28.5",
+        "runId": 52043638672,
+        "status": "PASS"
+      },
+      {
+        "name": "Kiểm nâng cấp từ 2.27.1 đã kích hoạt trên EXE 2.28.5",
+        "runId": 52039536071,
+        "status": "PASS"
+      },
+      {
+        "name": "Kiểm native trên EXE 2.28.5",
+        "runId": 52039534300,
+        "status": "PASS"
+      },
+      {
+        "name": "Kiểm artifact 2.28.5",
+        "runId": 52039532302,
+        "status": "PASS"
+      },
+      {
+        "name": "Build Windows 2.28.5",
+        "runId": 52039214406,
+        "status": "PASS"
+      },
       {
         "name": "Phát hành v2.28.4",
         "runId": 50756829502,
@@ -435,6 +468,15 @@
     ],
     "artifacts": [
       {
+        "run_id": 52039214406,
+        "commit": "b225cedc017289aff392a99856b43faf29406cc2",
+        "version": "2.28.5",
+        "sha256": "9099627934ef86a89efb80aa9f1e197e82574a42860167bd945ccafc0ece3687",
+        "bytes": 5187777,
+        "artifactId": 17947980402,
+        "file": "HAK_QuanLyXuatHang_Setup_v2.28.5.exe"
+      },
+      {
         "run_id": 50752098947,
         "commit": "faa8b7d1c9d08f808b4ca1266a04e19a812707f3",
         "version": "2.28.4",
@@ -490,7 +532,7 @@
       "D1 hết hạn chặn ghi nghiệp vụ cho công ty nhưng giữ quyền xem, xuất và sao lưu.",
       "HAK_RECOVERY_V1 tắt mặc định trong gói Windows và portable."
     ],
-    "nextAction": "Đã phát hành v2.28.4. Hai mục nghiệm thu thực địa còn chờ xác nhận gồm quét QR BKLS bản giấy A4 và chạy ownership-inventory trên bản sao dữ liệu thực tế.",
+    "nextAction": "Đã phát hành v2.28.5. Hai mục nghiệm thu thực địa còn chờ xác nhận gồm quét QR BKLS bản giấy A4 và chạy ownership-inventory trên bản sao dữ liệu thực tế.",
     "jsModulePlan": {
       "backup.js": "Đã tách giao diện lịch tự sao lưu SQLite và dải nhắc sao lưu sang backup-schedule-ui.js (2.28.2). Còn lại: tách luồng journal/khôi phục khỏi giao diện thẻ Sao lưu.",
       "report.js": "Tách cách trình bày và đọc lại báo cáo. Giữ phép tính và quy đổi hiện tại.",
