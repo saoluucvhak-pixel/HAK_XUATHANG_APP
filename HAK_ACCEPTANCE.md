@@ -1,6 +1,18 @@
-# Nghiệm thu Xuất hàng 2.28.4
+# Nghiệm thu Xuất hàng 2.28.5
 
 Chuẩn áp dụng là [HAK Master V4.0](HAK_MASTER_V4.0.md).
+
+## Ứng viên 2.28.5
+
+[PR #114](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/pull/114) sửa HAKDocs tự tắt sau 24 giờ khi mở lại app và số BKLS gợi ý khi sang năm mới.
+
+| Bằng chứng | Kết quả |
+|---|---|
+| Commit dựng | `b225cedc017289aff392a99856b43faf29406cc2` |
+| Artifact | [Run 52039214406 · artifact 17947980402](https://github.com/saoluucvhak-pixel/HAK_XUATHANG_APP/actions/runs/52039214406/artifacts/17947980402) |
+| EXE | `HAK_QuanLyXuatHang_Setup_v2.28.5.exe`, 5187777 byte, SHA-256 `9099627934ef86a89efb80aa9f1e197e82574a42860167bd945ccafc0ece3687` |
+| Windows runner | Cài mới, nâng cấp từ 2.28.4, xử lý lỗi cài, gỡ và quay về 2.28.4 đã đạt. Ca quay về giữ dữ liệu, định danh SQLite và kiểm tra toàn vẹn. |
+| Phát hành | Chưa phát hành. Chờ CI và ba cổng kiểm đúng EXE đã ghim. |
 
 ## Đã phát hành 2.28.4
 
