@@ -5,7 +5,7 @@
 (function (root) {
   'use strict';
   const HAK = (root.HAK = root.HAK || {});
-  HAK.VERSION = '2.28.4';
+  HAK.VERSION = '2.28.5';
   function paint() {
     if (!root.document) return;
     root.document.querySelectorAll('[data-hak-version]').forEach((el) => {

@@ -1,5 +1,10 @@
 # Nhật ký thay đổi
 
+## 2.28.5
+
+- Mở lại app bằng lối tắt HAK khi máy chủ nội bộ đã chạy trên 22 giờ thì app khởi động máy chủ mới, không còn tự ngắt giữa chừng khi đủ 24 giờ. Cửa sổ app đã mở từ trước cần mở lại bằng lối tắt; lưu dữ liệu đang nhập trước khi mở thêm cửa sổ.
+- Sang năm mới, số BKLS gợi ý bắt đầu lại từ 001 theo năm hiện tại (giờ Việt Nam), ví dụ 099/2026/BKLS thì gợi ý 001/2027/BKLS.
+
 ## 2.28.4
 
 - Khi nhập phiếu cân, bỏ qua dòng tổng không nhãn chỉ có khối lượng và báo số dòng Excel để đối soát.
