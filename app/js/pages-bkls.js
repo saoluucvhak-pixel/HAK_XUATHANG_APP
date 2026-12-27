@@ -105,7 +105,8 @@
             HAK.Issued && p.giaoId
               ? HAK.Issued.list.find((r) => r.kind === 'bkls' && r.cid === p.giaoId && !/-TV$/.test(r.soBkls || ''))
               : null;
-          const so = (last && HAK.Issued.nextBklsNo(last.soBkls)) || '001/' + new Date().getFullYear() + '/BKLS';
+          const year = HAK.Issued ? HAK.Issued.vnYear() : new Date().getFullYear();
+          const so = (last && HAK.Issued.nextBklsNo(last.soBkls)) || '001/' + year + '/BKLS';
           p.bklsSoBkls = so;
           const f = fieldDef(type, 'bklsSoBkls');
           if (!src && f) setField(type, f, so);

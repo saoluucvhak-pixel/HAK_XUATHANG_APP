@@ -12,6 +12,16 @@
     if (HAK.UI) HAK.UI.toast(m, 'warning');
   };
 
+  /** Năm hiện tại theo giờ Việt Nam (Asia/Ho_Chi_Minh), không theo UTC: 31/12 lúc 18:00 UTC đã là 01/01 năm sau ở Việt Nam. */
+  const vnYear = (now) => {
+    const d = now instanceof Date ? now : new Date();
+    try {
+      return Number(new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric' }).format(d));
+    } catch (e) {
+      return d.getFullYear();
+    }
+  };
+
   /* ======================= Các đợt Excel ======================= */
   const bid = (type, fileName) => type + '|' + fileName;
   /** Công ty đang làm việc của phiên native (null khi không dùng phiên native). */
@@ -293,12 +303,20 @@
     lastBkls(cid) {
       return this.list.find((r) => r.kind === 'bkls' && r.cid === cid) || null;
     },
-    /** "010/2026/BKLS" → "011/2026/BKLS" (giữ độ rộng số, chỉ tăng số đầu tiên). */
-    nextBklsNo(so) {
+    /**
+     * "010/2026/BKLS" → "011/2026/BKLS" (giữ độ rộng số, chỉ tăng số đầu tiên).
+     * Sang năm mới (năm trong số cũ khác năm hiện tại theo giờ Việt Nam) thì đánh lại từ đầu: "099/2026/BKLS" → "001/2027/BKLS".
+     * now: thời điểm tính năm (mặc định là bây giờ) — truyền ngày cố định để kiểm thử.
+     */
+    nextBklsNo(so, now) {
       const m = String(so || '').match(/^(\D*)(\d+)(.*)$/);
       if (!m) return '';
+      const y = m[3].match(/^(\D+)(\d{4})(?!\d)/),
+        cur = vnYear(now);
+      if (y && Number(y[2]) !== cur) return m[1] + '1'.padStart(m[2].length, '0') + y[1] + cur + m[3].slice(y[0].length);
       return m[1] + String(Number(m[2]) + 1).padStart(m[2].length, '0') + m[3];
     },
+    vnYear,
 
     /** Chứng từ đã lập thuộc phạm vi công ty đang xem (quy tắc 36). Bản ghi cũ chưa có cid vẫn hiện (không giấu dữ liệu). */
     scoped(key) {

@@ -1169,6 +1169,7 @@ partial class HAKDocs {
   if(args.Length==1&&args[0]=="--selftest-owned-query")return OwnedQuerySelfTest()?0:1;
   if(args.Length==1&&args[0]=="--selftest-ownership-migration")return OwnershipMigrationSelfTest()?0:1;
   if(args.Length==1&&args[0]=="--selftest-token-rotation")return TokenRotationSelfTest()?0:1;
+  if(args.Length==1&&args[0]=="--selftest-token-renewal")return TokenRenewalSelfTest()?0:1;
   if(args.Length==1&&args[0]=="--selftest-backup-manifest-restore")return BackupManifestRestoreSelfTest()?0:1;
   if(args.Length==1&&args[0]=="--selftest-sqlite-restore-cutover")return SqliteRestoreCutoverSelfTest()?0:1;
   if(args.Length==1&&args[0]=="--selftest-install-admin")return InstallAdminAuth.SelfTest()?0:1;
@@ -1189,10 +1190,11 @@ partial class HAKDocs {
   if(args.Length>0&&args[0]=="--status"){Console.WriteLine(Json.Serialize(Status()));return 0;}
   if(args.Length>=3&&args[0]=="--ocr"){var result=Read(ParseFile(args[1]),args.Length>3?Int32.Parse(args[3]):1,args.Length>4?Int32.Parse(args[4]):0,"",args.Length>5?args[5]:"document").GetAwaiter().GetResult();File.WriteAllText(args[2],Json.Serialize(result),new UTF8Encoding(false));return 0;}
   if(args.Length>0&&args[0]=="--serve"){Serve();return 0;}
-  // Nhiều cửa sổ dùng máy chủ đang chạy; trình mở app không đọc lại hoặc thay đổi mã.
+  // Nhiều cửa sổ dùng máy chủ đang chạy; trình mở app không đọc lại hoặc thay đổi mã. Máy chủ còn dưới 2 giờ mã thì được thay bằng máy chủ mới (mã mới).
   using(var launch=new Mutex(false,"Local\\HAK.Launch.31879")){
    try{if(!launch.WaitOne(15000))return 1;}catch(AbandonedMutexException){/* mutex đã thuộc phiên này */}
    try{
+    if(ServerListening())RetireExpiringServer();
     if(!ServerListening()){
      using(var server=Process.Start(new ProcessStartInfo(Process.GetCurrentProcess().MainModule.FileName,"--serve"){UseShellExecute=false,CreateNoWindow=true,WindowStyle=ProcessWindowStyle.Hidden})){
       bool up=false;
