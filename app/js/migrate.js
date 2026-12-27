@@ -31,6 +31,12 @@
   const stable = (v) => JSON.stringify(sortKeys(v === undefined ? null : v));
   const b64ok = (s) => typeof s === 'string' && /^[A-Za-z0-9+/]*={0,2}$/.test(s) && s.length % 4 === 0;
   const isCatalog = (d) => d && typeof d === 'object' && Array.isArray(d.contracts);
+  /** Dấu thời gian theo giờ máy (giờ Việt Nam ở máy người dùng) cho tên tệp sao lưu: 20261227-183005. */
+  const localStamp = () => {
+    const d = new Date(),
+      p2 = (n) => String(n).padStart(2, '0');
+    return d.getFullYear() + p2(d.getMonth() + 1) + p2(d.getDate()) + '-' + p2(d.getHours()) + p2(d.getMinutes()) + p2(d.getSeconds());
+  };
 
   /* ---------------- chụp nhất quán ---------------- */
   async function fingerprint(snap) {
@@ -373,7 +379,7 @@
     await S().openSession(null, 'migrate');
     let backup = null;
     try {
-      backup = await call('/db/backup', { name: 'pre-activate-' + new Date().toISOString().replace(/[:.]/g, '-') });
+      backup = await call('/db/backup', { name: 'pre-activate-' + localStamp() });
       await call('/db/activate', Object.assign({ expected: plan(snap).expected }, await stepBody('kích hoạt SQLite làm nguồn chính')));
     } catch (e) {
       return { activated: false, ok: false, reason: e.message, detail: e.detail || null, backup };
