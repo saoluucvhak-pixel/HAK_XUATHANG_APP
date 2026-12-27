@@ -291,7 +291,7 @@ class HakDb : IDisposable {
    }
    string backup=null;
    if(plan.Count>0&&Meta("own.backup.v1")==null&&!String.IsNullOrEmpty(backupDir)){
-    backup=Path.Combine(backupDir,"pre-ownership-"+DateTime.UtcNow.ToString("yyyyMMddHHmmss")+".db");Backup(backup);SetMeta("own.backup.v1",backup);
+    backup=Path.Combine(backupDir,"pre-ownership-"+DateTime.Now.ToString("yyyyMMddHHmmss")+".db");Backup(backup);SetMeta("own.backup.v1",backup);
    }
    if(plan.Count>0){
     Exec("BEGIN IMMEDIATE");

@@ -232,4 +232,13 @@ test('Thư viện nhúng (không thuộc npm audit): ghim phiên bản đã rà 
   assert.equal(sha('pizzip.min.js'), '5a49e8df753c9f6d59d0a46839d086e6ab8b386a4c423ee4a7cbc8e7cbee02e3');
   assert.equal(sha('xlsx.full.min.js'), 'cc015130aa8521e7f088f88898eba949ccdcbfb38df0bd129b44b7273c3a6f41');
   assert.equal(sha('exceljs.min.js'), '7e49da68588e250dbb8bba190d2caa8ab3787cc0284bda1d8b2f805c4df742c9');
+  // Các thư viện nhúng còn lại (ghim 27/12/2026 theo bản đang phát hành 2.28.5): đổi tệp thì phải rà lỗ hổng rồi mới cập nhật mã băm.
+  assert.match(read('jspdf.umd.min.js').slice(0, 200), /Version 4\.2\.1/);
+  assert.match(read('bootstrap.bundle.min.js').slice(0, 120), /v5\.3\.8/);
+  assert.equal(sha('jspdf.umd.min.js'), 'e6551fcdc32f09d6853b2c5126d18d01d9447e0da618a41a11ebeee0f6c20d54');
+  assert.equal(sha('docxtemplater.min.js'), '402d3cd3bd1684262a5e94b8fd8179a2c5446631741b890636f095c7b66a0e17');
+  assert.equal(sha('docx-preview.min.js'), '051ef503f2677d53159a388b7384e950eda41ea4e47a103e5e36f124d7faea40');
+  assert.equal(sha('bootstrap.bundle.min.js'), 'e4fd49181388c48ec5040bd3fe66f57c29c8e67fcd8502b3354b96ec7ab47cc7');
+  assert.equal(sha('bootstrap.min.css'), '8f8173cb2d8f867274aeb0cb15328e60f490c7f272351e51a55f1dabb486e4ff');
+  assert.equal(sha('FileSaver.min.js'), 'c68874cbaa2fd1650b7d770b328680ea765fb3376023cc3608427fde4f0d0481');
 });

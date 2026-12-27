@@ -22,7 +22,12 @@
     ['verify', '④ Đối chiếu từng bản ghi, tệp và tổng số'],
     ['activate', '⑤ Kích hoạt SQLite làm nguồn dữ liệu chính'],
   ];
-  const stamp = () => new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '');
+  // Giờ máy (giờ Việt Nam ở máy người dùng), không theo UTC, để tên tệp sao lưu khớp giờ người dùng thấy.
+  const stamp = () => {
+    const d = new Date(),
+      p2 = (n) => String(n).padStart(2, '0');
+    return d.getFullYear() + p2(d.getMonth() + 1) + p2(d.getDate()) + p2(d.getHours()) + p2(d.getMinutes()) + p2(d.getSeconds());
+  };
 
   async function backupFirst() {
     const B = HAK.Backup;
