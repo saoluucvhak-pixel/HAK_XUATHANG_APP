@@ -140,7 +140,7 @@
           own('bklsBenMuaEmail', co ? co.email : '');
         }
       }
-      if (c.dryFactory > 0) pick('bklsHeSo', String(c.dryFactory));
+      if (c.dryFactory > 0) pick('bklsHeSo', HAK.NumFmt ? HAK.NumFmt.txt(c.dryFactory, 'dec') : String(c.dryFactory)); // cùng dạng ô 'dec' ("0,468")
       if (c.whId && cfg().warehouses.some((w) => w.id === c.whId)) {
         pick('khoGiaoId', c.whId);
         if (has('wh'))
