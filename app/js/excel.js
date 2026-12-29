@@ -82,8 +82,11 @@
       .replace(/[^0-9A-Z]/g, '');
   const isBlank = (v) => v === null || v === undefined || (typeof v === 'string' && v.trim() === '');
 
-  /** Đọc số từ ô Excel kèm cảnh báo định dạng mơ hồ/đơn vị (L-10, L-11). */
-  function parseNumWarn(v) {
+  /** Đọc số từ ô Excel kèm cảnh báo định dạng mơ hồ/đơn vị (L-10, L-11).
+   *  opts.decimal = true (cột TẤN): một dấu "," hoặc "." đơn lẻ là dấu thập phân ("12,345" tấn = 12,345),
+   *  chỉ coi là dấu nghìn khi có từ 2 nhóm trở lên ("1.234.567"). Mặc định (cột kg) giữ cách đọc dấu nghìn. */
+  function parseNumWarn(v, opts) {
+    const decimal = !!(opts && opts.decimal);
     if (typeof v === 'number') return { value: isFinite(v) ? v : null, warn: null };
     if (isBlank(v)) return { value: null, warn: null };
     const raw = String(v)
@@ -92,7 +95,7 @@
     // Số âm kiểu kế toán trong ngoặc: "(1.200)" = -1200, "(1.200,50)" = -1200,5
     const paren = raw.match(/^\(([^()]*)\)$/);
     if (paren) {
-      const inner = parseNumWarn(paren[1]);
+      const inner = parseNumWarn(paren[1], opts);
       return { value: inner.value === null ? null : -Math.abs(inner.value), warn: inner.warn };
     }
     if (/^[+-]?\d+(?:\.\d+)?e[+-]?\d+$/i.test(raw)) {
@@ -112,9 +115,9 @@
       if (!/^-?\d{1,3}([.,]\d{3})+$/.test(s)) warn = warn || 'Nhóm chữ số ngăn cách không đều 3 chữ số ("' + raw.slice(0, 24) + '")';
       s = s.replace(/[.,]/g, '');
     } else if (commas === 1) {
-      s = /,\d{3}$/.test(s) && !/^-?0,/.test(s) ? s.replace(',', '') : s.replace(',', '.');
+      s = !decimal && /,\d{3}$/.test(s) && !/^-?0,/.test(s) ? s.replace(',', '') : s.replace(',', '.');
     } else if (dots === 1) {
-      if (/\.\d{3}$/.test(s) && !/^-?0?\./.test(s)) s = s.replace('.', '');
+      if (!decimal && /\.\d{3}$/.test(s) && !/^-?0?\./.test(s)) s = s.replace('.', '');
     }
     const n = parseFloat(s);
     return isFinite(n) ? { value: n, warn } : { value: null, warn: null };
@@ -587,7 +590,13 @@
       const raw = G[r] || [];
       const g = (k) => (has(k) ? raw[M[k]] : null);
       const plate = isBlank(g('plate')) ? '' : String(g('plate')).trim();
-      const parseWeight = (key) => {
+      let rowUnit = null;
+      if (has('unit')) {
+        const u = norm(g('unit'));
+        if (/^t(an)?$/.test(u)) rowUnit = 1000;
+        else if (/^kg$/.test(u)) rowUnit = 1;
+      }
+      const parseWeight = (key, unit) => {
         const value = g(key);
         if (isBlank(value)) return { value: null, warn: null };
         const addr = root.XLSX.utils.encode_cell({ r: r + rowOff, c: M[key] + colOff });
@@ -596,11 +605,12 @@
           if (issues.dateInWeight[issues.dateInWeight.length - 1] !== r + rowOff + 1) issues.dateInWeight.push(r + rowOff + 1);
           return { value: null, warn: null };
         }
-        return parseNumWarn(value);
+        // cột tấn: "12,345" là 12,345 tấn (3 số lẻ tới kg), không phải 12.345 tấn
+        return parseNumWarn(value, { decimal: unit === 1000 });
       };
-      const pTare = parseWeight('tare'),
-        pGross = parseWeight('gross'),
-        pNet = parseWeight('net');
+      const pTare = parseWeight('tare', rowUnit ?? tareUnit),
+        pGross = parseWeight('gross', rowUnit ?? grossUnit),
+        pNet = parseWeight('net', rowUnit ?? defaultUnit);
       let tare = pTare.value,
         gross = pGross.value,
         net = pNet.value;
@@ -647,12 +657,6 @@
         // dòng có số phiếu / biển số nhưng không đọc được khối lượng: KHÔNG được nuốt âm thầm → báo kèm số dòng Excel
         if (plate || !isBlank(g('ticket'))) issues.noWeight.push(r + 1 + rowOff);
         continue;
-      }
-      let rowUnit = null;
-      if (has('unit')) {
-        const u = norm(g('unit'));
-        if (/^t(an)?$/.test(u)) rowUnit = 1000;
-        else if (/^kg$/.test(u)) rowUnit = 1;
       }
       if (tare !== null) tare *= rowUnit ?? tareUnit;
       if (gross !== null) gross *= rowUnit ?? grossUnit;
