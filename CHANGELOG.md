@@ -1,5 +1,10 @@
 # Nhật ký thay đổi
 
+## 2.28.7
+
+- Khi nhập phiếu cân, ô khối lượng dạng chữ ở cột tấn (tiêu đề "(tấn)", cột ĐVT "tấn" hoặc mẫu nhập có đơn vị dự phòng tấn) như "12,345" hay "12.345" nay đọc là 12,345 tấn. Trước đây bị hiểu là dấu nghìn nên gấp 1.000 lần. Cột kg giữ cách đọc cũ.
+- Ô hệ số RMT → BDMT trên BKLS đọc số kiểu Việt ("0,47" và "0.47" đều đúng), hiện dạng "0,468". Trước đây "0,47" bị đọc là 0 rồi âm thầm dùng mặc định 0,468, làm số BDMT trên BKLS sai. Gõ sai (chữ, 0, số âm) thì báo lỗi và dừng; để trống vẫn dùng mặc định 0,468 kèm cảnh báo.
+
 ## 2.28.6
 
 - Tên tệp sao lưu tạo trước khi chuyển sang SQLite, trước khi kích hoạt SQLite, trước khi đổi chủ sở hữu dữ liệu và tên mặc định của bản sao lưu nay theo giờ máy (giờ Việt Nam), giống bản sao lưu tự động. Trước đây theo giờ UTC, lệch 7 giờ.
