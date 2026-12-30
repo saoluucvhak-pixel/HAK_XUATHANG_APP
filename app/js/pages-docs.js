@@ -35,7 +35,7 @@
   function bklsGroup(autoBuyer, hasReturned, maHsDef) {
     const fields = [
       { id: 'bklsSoBkls', label: 'Số BKLS', type: 'text', ph: 'VD: 010/2026/BKLS', col: 4, help: true }, // help: gợi ý số kế tiếp (bklsHint)
-      { id: 'bklsHeSo', label: 'Hệ số RMT → BDMT', type: 'text', def: '0.468', col: 3 },
+      { id: 'bklsHeSo', label: 'Hệ số RMT → BDMT', type: 'text', def: '0,468', col: 3, num: 'dec' }, // ô 'dec': đọc "0,47" / "0.47" đúng
       { id: 'bklsNgayLap', label: 'Ngày lập bảng kê', type: 'date', col: 3 },
       { id: 'bklsNgayLapXe', label: 'Bản từng xe: lấy ngày cân của từng xe', type: 'check', def: true, col: 2 },
       {

@@ -23,14 +23,25 @@
     /** So khớp 1 dòng phiếu cân giữa mảng đã gộp (ds.rows) và mảng gốc từng đợt (b.ds.rows): dùng uid (tên file + số dòng) gán ở mergeSlot(). */
     const rowKey = (r) => G().retKey(r);
 
-    /** Ô BKLS còn thiếu (dùng chung cho nút Tạo BKLS và trạng thái tab). needBuyer = có xe chính (không phải xe trả về) cần bên mua. */
+    /** Hệ số RMT → BDMT gõ kiểu Việt ("0,47" = 0,47; "0.468" cũng được) — cùng cách đọc ô 'dec' (độ ẩm, hệ số khô Danh mục).
+     *  Hệ số không có dấu nghìn hay chữ kèm theo: "0,4x", "0,4,7" → null (không hợp lệ). */
+    const heSoOf = (v) => {
+      const t = String(v == null ? '' : v).trim();
+      if (!/^\d+(?:[.,]\d+)?$/.test(t)) return null;
+      const n = HAK.NumFmt ? HAK.NumFmt.parse(t, 'dec') : Number(t.replace(',', '.'));
+      return n === null || !isFinite(n) ? null : n;
+    };
+    /** Ô BKLS còn thiếu (dùng chung cho nút Tạo BKLS và trạng thái tab). needBuyer = có xe chính (không phải xe trả về) cần bên mua.
+     *  Hệ số để trống → thiếu (tự dùng mặc định); đã gõ nhưng không phải số > 0 → invalid (dừng, không âm thầm thay bằng mặc định). */
     function bklsMissing(type, p, needBuyer) {
       const nhan = p.nhanId ? HAK.Config.company(p.nhanId) : null;
       const autoBuyer = !!(BKLS_TYPES[type] && nhan);
       const benMuaTen = (p.bklsBenMuaTen || (autoBuyer ? nhan.name : '')).trim();
       const m = [];
       if (!p.bklsSoBkls) m.push({ id: 'bklsSoBkls', label: 'Số BKLS' });
-      if (!(parseFloat(p.bklsHeSo) > 0)) m.push({ id: 'bklsHeSo', label: 'Hệ số RMT → BDMT (phải lớn hơn 0)' });
+      if (!String(p.bklsHeSo == null ? '' : p.bklsHeSo).trim()) m.push({ id: 'bklsHeSo', label: 'Hệ số RMT → BDMT (phải lớn hơn 0)' });
+      else if (!(heSoOf(p.bklsHeSo) > 0))
+        m.push({ id: 'bklsHeSo', invalid: true, label: 'Hệ số RMT → BDMT không hợp lệ — phải là số lớn hơn 0, ví dụ 0,468' });
       if (needBuyer && !benMuaTen) m.push({ id: 'bklsBenMuaTen', label: 'Tên bên mua / nhận chuyển giao' });
       return { m, nhan, autoBuyer, benMuaTen };
     }
@@ -98,6 +109,16 @@
       const dvvcOf = (r) => r.carrier || p.defaultCarrier || (HAK.Config.data.general || {}).defaultCarrier || '';
       // v2.12.7: KHÔNG chặn nữa — tự điền chỗ thiếu rồi vẫn tạo, nói rõ ở thông báo cuối: Số BKLS = số kế tiếp đã lập (hoặc 001/<năm>/BKLS),
       // hệ số = mặc định của ô, tên bên mua để trống (in "………" trên BKLS để điền tay).
+      const heSoBad = chk.m.find((x) => x.id === 'bklsHeSo' && x.invalid);
+      if (heSoBad) {
+        toast(
+          'Hệ số RMT → BDMT "' +
+            String(p.bklsHeSo).trim().slice(0, 24) +
+            '" không hợp lệ — hãy nhập số lớn hơn 0 (ví dụ 0,468). Chưa tạo BKLS.',
+          'error'
+        );
+        return;
+      }
       const preWarn = [];
       chk.m.forEach((x) => {
         if (x.id === 'bklsSoBkls') {
@@ -113,10 +134,10 @@
           preWarn.push('Số BKLS chưa nhập → tự đặt ' + so + '.');
         } else if (x.id === 'bklsHeSo') {
           const f = fieldDef(type, 'bklsHeSo'),
-            def = f && f.def !== undefined ? String(f.def) : '0.468';
+            def = f && f.def !== undefined ? String(f.def) : '0,468';
           p.bklsHeSo = def;
           if (!src && f) setField(type, f, def);
-          preWarn.push('Hệ số RMT → BDMT chưa hợp lệ → dùng mặc định ' + def + '.');
+          preWarn.push('Hệ số RMT → BDMT chưa nhập → dùng mặc định ' + def + '.');
         } else if (x.id === 'bklsBenMuaTen') preWarn.push('Chưa có tên bên mua / nhận — để trống trên BKLS.');
       });
       const benMuaMst = p.bklsBenMuaMst || (autoBuyer ? nhan.tax || '' : '');
@@ -235,7 +256,7 @@
           ctxMain = { template: p.bklsTemplate, g: Object.assign({}, gCommon, { xuatKhoTai, noiDen }) };
           const lotMain = {
             soBkls: p.bklsSoBkls,
-            heSoBdmt: parseFloat(p.bklsHeSo),
+            heSoBdmt: heSoOf(p.bklsHeSo),
             ngayLap: p.bklsNgayLap,
             ngayLapTheoXe: p.bklsNgayLapXe,
             listTrips: p.bklsListTrips !== false,
@@ -268,7 +289,7 @@
           if (ctxMain && ctxMain.snapshot) ctxTv.snapshot = ctxMain.snapshot; // dùng lại snapshot đã đọc, đỡ đọc lại file mẫu lần 2
           const lotTv = {
             soBkls: soBklsTv,
-            heSoBdmt: parseFloat(p.bklsHeSo),
+            heSoBdmt: heSoOf(p.bklsHeSo),
             ngayLap: p.bklsNgayLap,
             ngayLapTheoXe: p.bklsNgayLapXe,
             listTrips: p.bklsListTrips !== false,
@@ -389,6 +410,6 @@
       }
     }
 
-    return { bklsMissing, bklsHint, generateBkls };
+    return { bklsMissing, bklsHint, generateBkls, heSoOf };
   };
 })(window);

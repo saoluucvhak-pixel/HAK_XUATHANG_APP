@@ -235,6 +235,72 @@ test('5. Chuẩn hóa đơn vị kg / tấn (dòng, tiêu đề, fallbackUnit)',
   );
 });
 
+test('5b. Cột tấn dạng chữ: "12,345" / "12.345" là 12,345 tấn (không gấp 1.000 lần); cột kg giữ dấu nghìn', () => {
+  const tplHeadTan = {
+    name: 'Mẫu tiêu đề tấn (chữ)',
+    headerRow: 1,
+    headerNames: { ticket: 'Số phiếu', plate: 'Biển số', date: 'Ngày cân', net: 'Khối lượng (tấn)' },
+  };
+  const wbHead = createWorkbook({
+    T1: [
+      ['Số phiếu', 'Biển số', 'Ngày cân', 'Khối lượng (tấn)'],
+      ['A1', '43C-111.11', '22/10/2026', '12,345'],
+      ['A2', '43C-222.22', '22/10/2026', '12.345'],
+      ['A3', '43C-333.33', '22/10/2026', '1.234,5'],
+      ['A4', '43C-444.44', '22/10/2026', '20,5'],
+    ],
+  });
+  const pHead = ExcelTemplate.probeTemplate(wbHead, 'T1', tplHeadTan);
+  assert.equal(pHead.ok, true);
+  assert.deepEqual(
+    pHead.sampleRows.map((r) => Math.round(r.net * 1000) / 1000),
+    [12345, 12345, 1234500, 20500]
+  );
+
+  // cột ĐVT ghi "tấn" trên từng dòng, cột kg dòng khác giữ cách đọc dấu nghìn
+  const wbUnit = createWorkbook({
+    T2: [
+      ['Số phiếu', 'Biển số', 'Ngày cân', 'Khối lượng', 'Đơn vị tính'],
+      ['B1', '43C-555.55', '22/10/2026', '12,345', 'tấn'],
+      ['B2', '43C-666.66', '22/10/2026', '12.345', 'kg'],
+    ],
+  });
+  const pUnit = ExcelTemplate.probeTemplate(wbUnit, 'T2', {
+    name: 'Mẫu có cột DVT (chữ)',
+    headerRow: 1,
+    headerNames: { ticket: 'Số phiếu', plate: 'Biển số', date: 'Ngày cân', net: 'Khối lượng', unit: 'Đơn vị tính' },
+  });
+  assert.equal(pUnit.ok, true);
+  assert.deepEqual(
+    pUnit.sampleRows.map((r) => Math.round(r.net * 1000) / 1000),
+    [12345, 12345]
+  );
+
+  // mẫu không ghi đơn vị nhưng fallbackUnit = 'tan'
+  const wbFb = createWorkbook({
+    T3: [
+      ['Số phiếu', 'Biển số', 'Ngày cân', 'Khối lượng'],
+      ['C1', '43C-777.77', '22/10/2026', '18,400'],
+    ],
+  });
+  const pFb = ExcelTemplate.probeTemplate(wbFb, 'T3', {
+    name: 'Mẫu dự phòng tấn (chữ)',
+    headerRow: 1,
+    headerNames: { ticket: 'Số phiếu', plate: 'Biển số', date: 'Ngày cân', net: 'Khối lượng' },
+    fallbackUnit: 'tan',
+  });
+  assert.equal(pFb.ok, true);
+  assert.equal(Math.round(pFb.sampleRows[0].net), 18400);
+
+  // hàm đọc số: mặc định (kg) giữ quy ước dấu nghìn, chế độ thập phân cho cột tấn
+  const pw = HAK.Excel.util.parseNumWarn;
+  assert.equal(pw('12,345').value, 12345);
+  assert.equal(pw('12,345', { decimal: true }).value, 12.345);
+  assert.equal(pw('12.345', { decimal: true }).value, 12.345);
+  assert.equal(pw('1.234,5', { decimal: true }).value, 1234.5);
+  assert.equal(pw('(1,250)', { decimal: true }).value, -1.25);
+});
+
 test('Tiêu đề ngoài dòng/cột đầu dùng đúng tọa độ Excel và giữ số 0 của mã phiếu', () => {
   const wb = XLSX.utils.book_new();
   const ws = XLSX.utils.aoa_to_sheet([]);
