@@ -1218,6 +1218,7 @@
     soThanhChu,
     formatSoVN,
     parseDMY,
+    parseIsoDate,
     escapeXmlText,
     splitCongTyHeader,
     stripLabelPrefix,
