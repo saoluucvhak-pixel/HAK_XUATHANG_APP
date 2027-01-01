@@ -615,7 +615,13 @@
         gross = pGross.value,
         net = pNet.value;
       const first = isBlank(raw[0]) ? '' : norm(raw[0]);
-      if (/^(cong|tong)\b/.test(first)) {
+      // "Công ty…", "Tổng kho…" ở cột đầu có thể là tên đơn vị của một phiếu cân thật: chỉ coi là dòng tổng khi KHÔNG đủ dấu hiệu của phiếu.
+      const inOther = (k) => has(k) && M[k] !== 0 && !isBlank(g(k));
+      const hasTime = ['datetime1', 'date', 'timeIn', 'timeOut'].some(inOther),
+        hasTicket = inOther('ticket'),
+        hasPlate = inOther('plate') && /^\d{2}\s*-?\s*[a-z]{1,2}\d?[\s.-]*\d{3}/.test(norm(plate));
+      const realTicket = (hasPlate && (hasTicket || hasTime || /^cong ty\b/.test(first))) || (hasTicket && hasTime);
+      if (/^(cong|tong)\b/.test(first) && !realTicket) {
         skipped++;
         continue;
       }

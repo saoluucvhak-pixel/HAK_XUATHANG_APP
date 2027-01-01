@@ -874,7 +874,7 @@
           'Có ' +
           tpls.length +
           ' mẫu nhập cấu hình trạm cân (Mẫu mặc định: ' +
-          (HAK.ExcelTemplate ? HAK.ExcelTemplate.defaultId() : 'Mặc định') +
+          ((HAK.ExcelTemplate && HAK.ExcelTemplate.getDefaultId()) || 'Mặc định') +
           ')',
       });
     } catch (e) {

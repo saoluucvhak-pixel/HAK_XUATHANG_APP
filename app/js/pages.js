@@ -816,6 +816,33 @@
     const i = u.lastIndexOf('#');
     return i < 0 ? '' : u.slice(0, i);
   };
+  /** Phiếu đã bỏ: khóa → { key, ticket, plate, kg, reason, at, by }. Nháp của bản cũ chỉ lưu khóa ("số phiếu|biển số|giờ cân"). */
+  function omitMap(list) {
+    return new Map(
+      (Array.isArray(list) ? list : [])
+        .filter(Boolean)
+        .map((e) => {
+          if (typeof e !== 'string') return e;
+          const [ticket, plate] = e.split('|');
+          return { key: e, ticket: ticket || '', plate: plate || '', kg: null, reason: '', at: null, by: '' };
+        })
+        .map((e) => [e.key, e])
+    );
+  }
+  /** Nháp bộ lọc chỉ được khôi phục MỘT lần mỗi phiên; scope = false → chỉ lấy lại phiếu đã bỏ (phạm vi vừa được đặt mới). */
+  function restoreDraft(type, scope) {
+    const st = ST[type];
+    if (st.draftRestored || !HAK.Store) return;
+    st.draftRestored = true;
+    const df = HAK.Store.get('hak.draftFilter.' + type, null);
+    if (!df) return;
+    if (scope !== false) {
+      if (df.from && !st.filter.from) st.filter.from = df.from;
+      if (df.to && !st.filter.to) st.filter.to = df.to;
+      if (Array.isArray(df.pick) && !st.filter.pick) st.filter.pick = df.pick;
+    }
+    if (!st.omit.size) st.omit = omitMap(df.omit);
+  }
   async function convertTo(src, dst) {
     const ds = getDs(src);
     if (!ds) {
@@ -877,6 +904,7 @@
     put('giaoId', p.giaoId); // bên gửi (chủ hàng) → đơn vị xuất khẩu / bên ủy thác / bên bán
     put('khoGiaoId', p.khoGiaoId); // kho xuất (kho gửi) → kho xuất / bàn cân xuất
     put('wh', p.whLabel); // Ủy thác: cột "Kho xuất" ở phụ lục
+    restoreDraft(dst, false);
     saveForm(dst);
     // ---- phạm vi: đúng các đợt đã chuyển + lọc ngày / nhãn; xe trả về ----
     const hasRet = DOCS[dst].extra === 'returned',
@@ -897,6 +925,9 @@
       fromShip: p.ship || '',
     }; // giữ nguyên phạm vi tách tàu khi chuyển từ Xuất kho gửi
     ST[dst].returned = new Set(hasRet ? ret : []);
+    // Phiếu đã bỏ ở trang nguồn phải bỏ ở trang đích; phiếu vừa chuyển sang thì không còn bị bỏ bởi lần trước.
+    rows.forEach((r) => ST[dst].omit.delete(G().omitKey(r)));
+    ST[src].omit.forEach((e, k) => ST[dst].omit.set(k, e));
     renderConv(src);
     showZone(dst, 'party'); // bước tiếp theo ở trang đích: chọn hợp đồng
     location.hash = '#/' + dst;
@@ -948,9 +979,10 @@
       return;
     }
     nb.innerHTML =
-      '<div class="alert alert-info py-2 px-3 mt-2 mb-0 small">➡ Phạm vi chuyển từ <b>' +
-      esc((DOCS[f.fromType] || {}).title || 'hình thức khác') +
-      '</b>' +
+      '<div class="alert alert-info py-2 px-3 mt-2 mb-0 small">➡ ' +
+      (f.fromType
+        ? 'Phạm vi chuyển từ <b>' + esc((DOCS[f.fromType] || {}).title || 'hình thức khác') + '</b>'
+        : 'Phạm vi đang xem ở <b>Nhập liệu</b>') +
       (f.fromShip ? ' — tàu <b>' + esc(f.fromShip) + '</b>' : '') +
       ': chỉ lấy đợt ' +
       f.files.map((x) => '<span class="mono">' + esc(x) + '</span>').join(', ') +
@@ -1077,9 +1109,10 @@
   }
   /**
    * "Dùng phạm vi đang xem": chuyển điều kiện của LỌC XEM TRƯỚC (Nhập liệu) sang PHẠM VI LẬP CHỨNG TỪ của trang biên bản `type`.
-   * Trả { moved: [nhãn], skipped: [nhãn không chuyển được], rows, kg } để báo trước khi người dùng lập chứng từ.
+   * file = đợt đang xem: trang gộp nhiều đợt thì chỉ lấy đợt này; giới hạn cũ (giờ, số phiếu, chọn phiếu) bị thay, phiếu đã bỏ / xe trả về giữ nguyên.
+   * Trả { moved: [nhãn], skipped: [nhãn không chuyển được], rows, kg } — rows / kg là số THẬT của trang lập chứng từ.
    */
-  function useScope(type, state) {
+  function useScope(type, state, file) {
     const st = ST[type];
     if (!st) return { moved: [], skipped: [], rows: 0, kg: 0 };
     const s = JSON.parse(JSON.stringify(state || {})),
@@ -1098,10 +1131,11 @@
     );
     if (s.q) moved.push('Tìm: ' + s.q);
     if (s.tu || s.den) moved.push('Ngày ' + (s.tu || '…') + ' → ' + (s.den || '…'));
-    st.filter.smart = s;
-    st.filter.from = s.tu || '';
-    st.filter.to = s.den || '';
-    if (!st.built) return { moved, skipped, rows: 0, kg: 0, pending: true };
+    restoreDraft(type, false);
+    const ds = getDs(type),
+      many = !!ds && !!file && ds.rows.some((r) => fileOfUid(r.uid) !== file);
+    st.filter = { groups: null, smart: s, from: s.tu || '', to: s.den || '', exclude: st.filter.exclude };
+    if (many) st.filter.files = [file];
     if (st.built) {
       try {
         documentSmart(type);
@@ -1111,9 +1145,8 @@
       renderFilter(type);
       updateSummary(type);
     }
-    const rows = currentRows(type),
-      sum = G().summarize(rows);
-    return { moved, skipped, rows: rows.length, kg: sum.kg };
+    const rows = ds ? G().filterRows(ds.rows, Object.assign({}, st.filter, { groups: null, omit: Array.from(st.omit.keys()) })) : [];
+    return { moved, skipped, rows: rows.length, kg: rows.reduce((a, r) => a + (+r.net || 0), 0) };
   }
   function resetFilter(type) {
     const ds = getDs(type);
@@ -1291,7 +1324,7 @@
         from: ST[type].filter.from || '',
         to: ST[type].filter.to || '',
         pick: Array.isArray(ST[type].filter.pick) ? ST[type].filter.pick : null,
-        omit: ST[type].omit ? Array.from(ST[type].omit.keys ? ST[type].omit.keys() : ST[type].omit) : null,
+        omit: ST[type].omit ? Array.from(ST[type].omit.values()) : null, // cả số phiếu, biển số, KL, lý do, người bỏ
       };
       HAK.Store.set('hak.draftFilter.' + type, flt);
     }
@@ -1334,6 +1367,7 @@
     collect: (...a) => collect(...a),
     bklsHint: (...a) => bklsHint(...a),
     omittedInfo: (...a) => omittedInfo(...a),
+    restoreDraft,
   });
   /* ===============================================================
    * Sinh biên bản
@@ -1778,7 +1812,7 @@
       ST[type].filter = Object.assign({ groups: null, from: '', to: '' }, record.params.filter || {});
       if (ST[type].filter.groups) ST[type].filter.groups = new Set(ST[type].filter.groups);
       ST[type].returned = new Set(record.params.returned || []);
-      ST[type].omit = new Map(((record.params.filter || {}).omitLog || []).map((e) => [e.key, e]));
+      ST[type].omit = omitMap((record.params.filter || {}).omitLog);
       Object.assign(HAK.Config.custom, (record.context && record.context.custom) || {});
       DOCS[type].groups.forEach((g) =>
         g.fields.forEach((f) => {

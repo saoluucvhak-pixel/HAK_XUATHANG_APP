@@ -66,7 +66,7 @@
           vnDate(CM().statusDate(d, 'cleared')),
           t.payable,
           t.paidTax,
-          t.remaining,
+          t.remaining == null ? null : t.owed, // chỉ phần còn nợ: nộp thừa của tờ khai này không bù cho nợ của tờ khai khác
           t.paidFee,
         ];
       }),
