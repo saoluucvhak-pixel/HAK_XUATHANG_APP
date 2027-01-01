@@ -354,7 +354,9 @@
       documents = new Map();
     const add = async (key, v, name, trip, so) => {
       if (!documents.has(name)) {
-        const raw = isForm65 ? await HAK.BklsForm65.render(ctx, lot, trip, so) : await render(rec, ctx, lot, v);
+        const raw = isForm65
+          ? await HAK.BklsForm65.render(ctx, lot, trip, so, !!(want.tripDocx || want.tripPdf))
+          : await render(rec, ctx, lot, v);
         documents.set(name, new Blob([raw], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }));
       }
       out.push({

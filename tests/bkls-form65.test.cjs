@@ -66,7 +66,7 @@ test('Danh sách mẫu: giữ nguyên mẫu cũ, thêm mẫu Thông tư 65/2026'
 
 test('Bản tổng và từng xe: đúng số, kg đúng số cân, không RMT/BDMT, không mã QR', async () => {
   const tpl = (await HAK.BklsTemplates.list()).find((x) => x.id === 'form65');
-  const out = await HAK.Bkls.generate({ template: tpl, g }, lot(), ALL, 'BKLS');
+  const out = await HAK.Bkls.generate({ template: tpl, g }, lot({ phieuXuatKho: 'PXK000101 đến PXK000102' }), ALL, 'BKLS');
   assert.deepEqual(
     Array.from(out, (o) => [o.key, o.name, o.needsPrint]),
     [
@@ -85,6 +85,7 @@ test('Bản tổng và từng xe: đúng số, kg đúng số cân, không RMT/B
   assert.match(total, /\n51\.365\n/);
   assert.match(total, /Theo danh sách tại mục 5/);
   assert.match(total, /02 ngày, từ ngày 16 tháng 01 năm 2027 đến ngày 17 tháng 01 năm 2027/);
+  assert.match(total, /Phiếu xuất kho kiêm vận chuyển nội bộ số PXK000101 đến PXK000102; Bảng kê lâm sản chi tiết từng xe:/);
   assert.match(total, /\+ BKLS số: 001\/2027\/BKLS-0002, KL: 26\.020 kg, số xe: 43C-00002/);
   assert.match(one, /Số\(1\): 001\/2027\/BKLS-0001\n/);
   assert.match(one, /\n25\.345\nkg\n/);
@@ -122,7 +123,39 @@ test('Thiếu dữ liệu thì để dấu chấm; danh sách xe dài thì khôn
   assert.match(empty, /… ngày, từ ngày … tháng/);
   assert.doesNotMatch(empty, /undefined|null|NaN/);
   const many = lot({ trips: Array.from({ length: 30 }, (_, i) => trip(20000, '43C-' + i, '16/01/2027')) });
-  assert.equal(HAK.BklsForm65.values({ g }, many, null, 'x').tongTo, '');
+  assert.equal(HAK.BklsForm65.values({ g }, many, null, 'x', true).tongTo, '');
   assert.equal(HAK.BklsForm65.values({ g }, many, many.trips[0], 'x').tongTo, '02');
   await HAK.BklsForm65.blank();
+});
+
+test('Chỉ in bản tổng: hồ sơ kèm theo là phiếu xuất kho, không kê BKLS chi tiết', async () => {
+  const tpl = (await HAK.BklsTemplates.list()).find((x) => x.id === 'form65');
+  const [o] = await HAK.Bkls.generate({ template: tpl, g }, lot(), { totalDocx: true }, 'BKLS');
+  const t = await textOf(await o.blob.arrayBuffer());
+  assert.match(t, /5\. Hồ sơ kèm theo \(nếu có\): Phiếu xuất kho kiêm vận chuyển nội bộ\.\n/);
+  assert.match(t, /phương tiện: Theo phiếu xuất kho kèm theo\n/);
+  assert.doesNotMatch(t, /\+ BKLS|chi tiết từng xe|Hợp đồng số/);
+});
+
+test('Số phiếu xuất kho: đúng công ty, đúng đợt, đủ cả đợt; lọc một phần thì không ghi số', () => {
+  const rec = (o) => ({ kind: 'pxk', cid: 'a', type: 'xuatkhau', batch: 'd1', at: 1, pxkFrom: 101, pxkTo: 103, ...o });
+  const journal = [
+    rec({}),
+    rec({ at: 2, pxkFrom: 201, pxkTo: 203 }),
+    rec({ batch: 'd2', pxkFrom: 301, pxkTo: 301 }),
+    rec({ cid: 'b', at: 9 }),
+  ];
+  const so = (parts, o) => HAK.BklsForm65.pxkNumbers(journal, { cid: 'a', type: 'xuatkhau', parts, ...o });
+  assert.equal(so([{ batch: 'd1', trips: 3 }]), 'PXK000201 đến PXK000203');
+  assert.equal(
+    so([
+      { batch: 'd1', trips: 3 },
+      { batch: 'd2', trips: 1 },
+    ]),
+    'PXK000201 đến PXK000203; PXK000301'
+  );
+  assert.equal(so([{ batch: 'd1', trips: 2 }]), '');
+  assert.equal(so([{ batch: 'd3', trips: 3 }]), '');
+  assert.equal(so([{ batch: 'd1', trips: 3 }], { type: 'uythac' }), '');
+  assert.equal(so([]), '');
 });

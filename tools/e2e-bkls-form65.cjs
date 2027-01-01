@@ -168,7 +168,28 @@ const pdfText = async (f) => {
     );
   }
 
+  console.log('2b) Chỉ bản tổng: hồ sơ kèm theo là phiếu xuất kho, có số khi đợt đã lập PXK');
+  await p.evaluate(async (t) => {
+    const b = HAK.App.slots[t].batches[0];
+    await HAK.Issued.add({ kind: 'pxk', type: t, cid: HAK.Issued.list[0].cid, batch: b.fileName, trips: 3, pxkFrom: 101, pxkTo: 103 });
+  }, T);
+  await makeBkls('total', 'docx');
+  {
+    const a = await docxText(downloads.find((x) => /tong\.docx$/.test(x)));
+    check(/kiêm vận chuyển nội bộ số PXK000101 đến PXK000103\./.test(a), 'ghi đúng dải số phiếu xuất kho');
+    check(!/\+ BKLS số/.test(a), 'không kê BKLS chi tiết');
+  }
+
   console.log('3) PDF từng xe và tổng: mỗi bản 1 tờ đứng + 1 tờ ngang');
+  fs.copyFileSync(
+    downloads.find((x) => /tong\.docx$/.test(x)),
+    path.join(tmp, 'chi-tong.docx')
+  );
+  await makeBkls('both', 'docx');
+  fs.copyFileSync(
+    downloads.find((x) => /tong\.docx$/.test(x)),
+    path.join(tmp, 'tong-va-chi-tiet.docx')
+  );
   for (const [scope, n] of [
     ['trip', 3],
     ['total', 1],

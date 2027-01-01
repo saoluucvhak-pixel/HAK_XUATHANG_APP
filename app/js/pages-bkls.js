@@ -255,8 +255,16 @@
         // ---- BKLS chính (không tính xe trả về) ----
         if (rowsMain.length) {
           ctxMain = { template: p.bklsTemplate, g: Object.assign({}, gCommon, { xuatKhoTai, noiDen }) };
+          // Số phiếu xuất kho kiêm vận chuyển nội bộ cho mục 5 bản tổng (mẫu Thông tư 65/2026); lưu vào hồ sơ để tạo lại từ Lưu trữ ra đúng số.
+          if (!src)
+            p.bklsPhieuXuatKho = HAK.BklsForm65.pxkNumbers((HAK.Issued && HAK.Issued.list) || [], {
+              cid: p.giaoId,
+              type,
+              parts: perBatchMain.map((x) => ({ batch: x.b.fileName, trips: x.sub.length })),
+            });
           const lotMain = {
             soBkls: p.bklsSoBkls,
+            phieuXuatKho: p.bklsPhieuXuatKho || '',
             heSoBdmt: heSoOf(p.bklsHeSo),
             ngayLap: p.bklsNgayLap,
             ngayLapTheoXe: p.bklsNgayLapXe,

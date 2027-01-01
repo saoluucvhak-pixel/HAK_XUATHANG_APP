@@ -37,8 +37,24 @@
   /** Tên khoa học in trên mẫu: ô nhập của trang; để trống thì keo lai lấy tên sẵn, loài khác để dấu chấm. */
   const scientificName = (g) => clean(g.tenKhoaHoc) || (isKeoLai(productName(g.product)) ? TEN_KHOA_HOC : '');
 
-  /** trip = null → bản tổng. so = số BKLS in trên bản này. */
-  function values(ctx, lot, trip, so) {
+  const PHIEU_XUAT_KHO = 'Phiếu xuất kho kiêm vận chuyển nội bộ';
+  /**
+   * Số phiếu xuất kho kiêm vận chuyển nội bộ của phạm vi đang lập, lấy từ nhật ký chứng từ: 'PXK000101 đến PXK000120; …'.
+   * parts = [{ batch, trips }]. Chỉ ghi số khi mọi đợt đều có phiếu và đủ cả đợt; lọc một phần đợt thì trả '' để không ghi thừa số.
+   */
+  function pxkNumbers(journal, o) {
+    const pad = (n) => 'PXK' + String(n).padStart(6, '0'),
+      found = (o.parts || []).map((x) =>
+        (journal || [])
+          .filter((r) => r.kind === 'pxk' && r.cid === o.cid && r.type === o.type && r.batch === x.batch)
+          .reduce((best, r) => (!best || r.at > best.at ? r : best), null)
+      );
+    if (!found.length || found.some((r, i) => !r || r.pxkTo - r.pxkFrom + 1 !== o.parts[i].trips)) return '';
+    return found.map((r) => pad(r.pxkFrom) + (r.pxkTo > r.pxkFrom ? ' đến ' + pad(r.pxkTo) : '')).join('; ');
+  }
+
+  /** trip = null → bản tổng. so = số BKLS in trên bản này. withTrips = lập cùng lúc cả bản từng xe → bản tổng kê BKLS chi tiết ở mục 5. */
+  function values(ctx, lot, trip, so, withTrips) {
     const g = ctx.g,
       B = HAK.Bkls,
       trips = trip ? [trip] : lot.trips,
@@ -46,7 +62,7 @@
       first = dates.length ? new Date(Math.min.apply(null, dates)) : null,
       last = dates.length ? new Date(Math.max.apply(null, dates)) : null,
       entered = B.parseIsoDate(lot.ngayLap),
-      list = !trip && lot.listTrips && trips.length ? trips : [],
+      list = !trip && withTrips && lot.listTrips && trips.length ? trips : [],
       kho = clean(g.xuatKhoTai) || clean(g.diaChiChu),
       signed = trip && lot.ngayLapTheoXe !== false ? first || entered : entered || last,
       plates = Array.from(new Set(trips.map((t) => clean(t.bienSoRaw)).filter(Boolean)));
@@ -60,7 +76,7 @@
       tenMua: clean(lot.benMuaTen),
       mstMua: clean(lot.benMuaMst),
       diaChiMua: clean(lot.benMuaDiaChi),
-      bienSo: plates.length === 1 ? plates[0] : list.length ? 'Theo danh sách tại mục 5' : '',
+      bienSo: plates.length === 1 ? plates[0] : list.length ? 'Theo danh sách tại mục 5' : trip ? '' : 'Theo phiếu xuất kho kèm theo',
       soNgay: first ? Math.round((last - first) / 86400000) + 1 : 0,
       tuNgay: dateText(first),
       denNgay: dateText(last),
@@ -71,7 +87,9 @@
       tenKhoaHoc: scientificName(g),
       kg: kgText(trips.reduce((s, t) => s + (t.klHangKg || 0), 0)),
       nguonGoc: clean(g.nguonGoc),
-      hopDong: clean(g.contractNo),
+      hoSo: trip
+        ? 'Hợp đồng số ' + (clean(g.contractNo) || '……………………')
+        : PHIEU_XUAT_KHO + (lot.phieuXuatKho ? ' số ' + clean(lot.phieuXuatKho) : ''),
       dsXe: list.map(
         (t, i) => '+ BKLS số: ' + B.tripNo(lot.soBkls, i) + ', KL: ' + kgText(t.klHangKg) + ' kg, số xe: ' + (clean(t.bienSoRaw) || '………')
       ),
@@ -282,10 +300,10 @@
         '4.4. Ván lạng, ván bóc; dăm gỗ, bột gỗ và sợi gỗ; phụ phẩm của gỗ sau khai thác, chế biến (như: cành, gốc, rễ, mùn cưa, vỏ cây, đầu mẩu, bìa bắp):'
       ) +
       woodTable(v) +
-      para(runs('5. Hồ sơ kèm theo (nếu có): ', { b: true }) + runs('Hợp đồng số ' + (v.hopDong || '……………………') + '.')).replace(
-        'w:before="0"',
-        'w:before="200"'
-      ) +
+      para(
+        runs('5. Hồ sơ kèm theo (nếu có): ', { b: true }) +
+          runs((v.hoSo || '……………………') + (v.dsXe.length ? '; Bảng kê lâm sản chi tiết từng xe:' : '.'))
+      ).replace('w:before="0"', 'w:before="200"') +
       v.dsXe.map((x) => para(runs(x, { s: 24 }), { sp: 20 })).join('') +
       para(
         runs(
@@ -343,7 +361,7 @@
   }
   /** Mẫu trắng cho nút "Tải mẫu". */
   const blank = () => build({ kg: '………', tenHang: '………', dsXe: [], soNgay: 0 });
-  const render = (ctx, lot, trip, so) => build(values(ctx, lot, trip, so));
+  const render = (ctx, lot, trip, so, withTrips) => build(values(ctx, lot, trip, so, withTrips));
 
-  HAK.BklsForm65 = { values, documentXml, render, blank, scientificName, TEN_KHOA_HOC };
+  HAK.BklsForm65 = { values, pxkNumbers, documentXml, render, blank, scientificName, TEN_KHOA_HOC };
 })(window);
