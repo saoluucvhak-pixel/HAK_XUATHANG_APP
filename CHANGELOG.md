@@ -1,9 +1,19 @@
 # Nhật ký thay đổi
 
-## Chưa phát hành
+## 2.28.8
 
 - BKLS có thêm mẫu "Mẫu 01/BKLS Thông tư 65/2026/TT-BNNMT (từ 15/01/2027)", chọn trong hộp "Chọn mẫu" khi bấm Tạo BKLS. Các mẫu cũ giữ nguyên, dùng song song. Mẫu mới ghi dăm gỗ keo lai ở mục 4.4, khối lượng bằng kg theo số cân, có phần xác nhận của Kiểm lâm, không có mã QR (theo ghi chú 3 của mẫu). Mục 5 bản tổng ghi phiếu xuất kho kiêm vận chuyển nội bộ (tự điền số phiếu khi đợt cân đã lập PXK); khi tạo cả bản tổng và từng xe thì kê thêm BKLS chi tiết.
 - Tab BKLS có thêm ô "Tên khoa học của gỗ", chỉ dùng cho mẫu mới. Để trống thì ghi tên khoa học của keo lai.
+- Nhập Excel: phiếu cân có cột đầu bắt đầu bằng "Công ty…" hoặc "Tổng kho…" không còn bị coi là dòng tổng và bỏ sót.
+- Chuyển từ Xuất kho gửi sang hình thức khác: phiếu đã bỏ ở trang nguồn cũng bị bỏ ở trang đích, kèm lý do.
+- "Dùng phạm vi đang xem" chỉ lấy đợt đang xem khi trang có nhiều đợt; thông báo đúng số phiếu và số tấn.
+- Dán số phiếu xe trả về: số khớp nhiều phiếu thì app liệt kê để chọn và xác nhận, không đánh dấu tất cả.
+- Chọn hợp đồng không ghi nguồn gốc lâm sản thì giữ câu đang có trên trang. Máy đã bị đổi câu này cần sửa lại ô một lần.
+- Mở lại app: hộp "Bỏ phiếu cân" mở được, phiếu đã bỏ còn đủ số phiếu, biển số và lý do.
+- Excel báo cáo tờ khai: "Còn phải nộp" không trừ tiền nộp thừa của tờ khai khác.
+- Lưu trữ: các nút xóa, dọn và khôi phục kiểm tra quyền ghi và hạn giấy phép.
+- Nhiều thao tác lưu dữ liệu lớn cùng lúc không còn bị trình duyệt từ chối.
+- Kiểm tra sức khỏe: mục "Mẫu nhập Excel" không còn luôn cảnh báo.
 
 ## 2.28.7
 
