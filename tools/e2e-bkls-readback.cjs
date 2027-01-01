@@ -8,6 +8,9 @@ const XLSX = require('../app/libs/xlsx.full.min.js');
 const JSZip = require('../app/libs/jszip.min.js');
 const APP = process.env.HAK_APP_URL || require('node:url').pathToFileURL(path.resolve(__dirname, '../app/index.html')).href;
 const T = 'uythac';
+// App đánh số BKLS theo năm hiện tại của máy, không theo ngày cân.
+const NAM = new Date().getFullYear();
+const SO_BKLS = `001/${NAM}/BKLS`;
 const failures = [];
 const check = (c, m) => {
   console.log((c ? '  ✓ ' : '  ✗ ') + m);
@@ -148,7 +151,7 @@ const pdfText = async (f) => {
       b = await docxText(tung);
     check(/60,00 \(Sáu mươi\)/.test(a), 'BKLS tổng: 60,00 tấn (20 + 21 + 19; không cộng phiếu KL = 0)');
     check(
-      /001\/2026\/BKLS/.test(a) && ['43C-11111', '43C-22222', '51C-44444'].every((x) => a.includes(x)),
+      a.includes(SO_BKLS) && ['43C-11111', '43C-22222', '51C-44444'].every((x) => a.includes(x)),
       'BKLS tổng: đúng số BKLS và liệt kê 3 xe'
     );
     check(!bad.some((x) => a.includes(x)) && !bad.some((x) => b.includes(x)), 'cả hai file: KHÔNG có xe của phiếu KL = 0');
@@ -162,14 +165,14 @@ const pdfText = async (f) => {
     );
   }
 
-  const firstJournal = await p.evaluate(async () => {
+  const firstJournal = await p.evaluate(async (nam) => {
     const [row] = await HAK.DB.getAll('issued');
     if (!row) throw new Error('Lần xuất Word đầu không ghi nhật ký BKLS.');
     // Mô phỏng bản ghi cũ dùng chữ thường và có khoảng trắng trong số BKLS.
-    await HAK.DB.put('issued', { ...row, soBkls: ' 001 / 2026 / bkls ' });
+    await HAK.DB.put('issued', { ...row, soBkls: ` 001 / ${nam} / bkls ` });
     await HAK.Issued.load();
     return row;
-  });
+  }, NAM);
 
   console.log('2) Lọc giờ cân 08:00 → 09:30: chỉ phiếu B2 (21,00 tấn) — Word tổng, không có xe ngoài bộ lọc');
   await setTime('08:00', '09:30');
@@ -206,7 +209,7 @@ const pdfText = async (f) => {
     const pf = path.join(tmp, 'bkls.pdf');
     await p.pdf({ path: pf, printBackground: true, preferCSSPageSize: true });
     const txt = (await pdfText(pf)).join(' ');
-    check(/60,00/.test(txt) && /001\/2026\/BKLS/.test(txt), 'PDF BKLS: 60,00 tấn, đúng số BKLS');
+    check(/60,00/.test(txt) && txt.includes(SO_BKLS), 'PDF BKLS: 60,00 tấn, đúng số BKLS');
     check(!bad.some((x) => txt.includes(x)), 'PDF BKLS: không có xe của phiếu KL = 0');
   } else console.log('  (bỏ qua) PDF: không mở được bản in trong môi trường này — CHƯA XÁC MINH');
   console.log('4) PDF từng xe: đúng một BKLS và một xe trên mỗi trang');
