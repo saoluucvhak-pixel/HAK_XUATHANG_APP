@@ -63,6 +63,13 @@
         col: 3,
       },
     ];
+    fields.push({
+      id: 'bklsTenKhoaHoc',
+      label: 'Tên khoa học của gỗ (mẫu Thông tư 65/2026)',
+      type: 'text',
+      ph: 'Để trống = keo lai: Acacia mangium × Acacia auriculiformis',
+      col: 12,
+    });
     if (hasReturned)
       fields.push({
         id: 'bklsTvNoiDen',

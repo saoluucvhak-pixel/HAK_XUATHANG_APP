@@ -1,5 +1,10 @@
 # Nhật ký thay đổi
 
+## Chưa phát hành
+
+- BKLS có thêm mẫu "Mẫu 01/BKLS Thông tư 65/2026/TT-BNNMT (từ 15/01/2027)", chọn trong hộp "Chọn mẫu" khi bấm Tạo BKLS. Các mẫu cũ giữ nguyên, dùng song song. Mẫu mới ghi dăm gỗ keo lai ở mục 4.4, khối lượng bằng kg theo số cân, có phần xác nhận của Kiểm lâm, không có mã QR (theo ghi chú 3 của mẫu). Mục 5 bản tổng ghi phiếu xuất kho kiêm vận chuyển nội bộ (tự điền số phiếu khi đợt cân đã lập PXK); khi tạo cả bản tổng và từng xe thì kê thêm BKLS chi tiết.
+- Tab BKLS có thêm ô "Tên khoa học của gỗ", chỉ dùng cho mẫu mới. Để trống thì ghi tên khoa học của keo lai.
+
 ## 2.28.7
 
 - Khi nhập phiếu cân, ô khối lượng dạng chữ ở cột tấn (tiêu đề "(tấn)", cột ĐVT "tấn" hoặc mẫu nhập có đơn vị dự phòng tấn) như "12,345" hay "12.345" nay đọc là 12,345 tấn. Trước đây bị hiểu là dấu nghìn nên gấp 1.000 lần. Cột kg giữ cách đọc cũ.

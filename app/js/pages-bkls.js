@@ -243,6 +243,7 @@
         contractNo: p.contractNo || '',
         product: p.product || '',
         maHs: maHsOf(type, p), // v2.7.6
+        tenKhoaHoc: p.bklsTenKhoaHoc || '',
       };
       const btn = $('#bkls-' + type) || {};
       btn.disabled = true;
@@ -254,8 +255,16 @@
         // ---- BKLS chính (không tính xe trả về) ----
         if (rowsMain.length) {
           ctxMain = { template: p.bklsTemplate, g: Object.assign({}, gCommon, { xuatKhoTai, noiDen }) };
+          // Số phiếu xuất kho kiêm vận chuyển nội bộ cho mục 5 bản tổng (mẫu Thông tư 65/2026); lưu vào hồ sơ để tạo lại từ Lưu trữ ra đúng số.
+          if (!src)
+            p.bklsPhieuXuatKho = HAK.BklsForm65.pxkNumbers((HAK.Issued && HAK.Issued.list) || [], {
+              cid: p.giaoId,
+              type,
+              parts: perBatchMain.map((x) => ({ batch: x.b.fileName, trips: x.sub.length })),
+            });
           const lotMain = {
             soBkls: p.bklsSoBkls,
+            phieuXuatKho: p.bklsPhieuXuatKho || '',
             heSoBdmt: heSoOf(p.bklsHeSo),
             ngayLap: p.bklsNgayLap,
             ngayLapTheoXe: p.bklsNgayLapXe,
@@ -361,9 +370,15 @@
         const thieu = [
           ['MST', gCommon.mstChu],
           ['địa chỉ', gCommon.diaChiChu],
-          ['số điện thoại', gCommon.dienThoaiChu],
-          ['email', gCommon.email],
         ]
+          .concat(
+            p.bklsTemplate.id === 'form65'
+              ? [] // mẫu Thông tư 65/2026 không có dòng điện thoại, email
+              : [
+                  ['số điện thoại', gCommon.dienThoaiChu],
+                  ['email', gCommon.email],
+                ]
+          )
           .filter((x) => !x[1])
           .map((x) => x[0]);
         if (thieu.length)
