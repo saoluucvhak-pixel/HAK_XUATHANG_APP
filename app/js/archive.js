@@ -945,7 +945,7 @@
         e.currentTarget,
         async () => {
           const ids = pruneIds || [];
-          if (!ids.length || !pruneItems) return;
+          if (!ids.length || !pruneItems || !canWrite()) return;
           UI().Loading.show('Đang dọn ' + ids.length + ' hồ sơ…');
           try {
             // Chỉ xóa khi hồ sơ CÒN ĐÚNG như bản vừa xuất (so trong cùng giao dịch); có thay đổi thì không xóa gì.
@@ -968,6 +968,17 @@
     );
   }
 
+  /** Nút trên trang gọi thẳng hàm nội bộ nên phải tự kiểm tra quyền ghi + hạn giấy phép; bị từ chối thì báo và trả false. */
+  function canWrite() {
+    try {
+      if (HAK.PermissionGate) HAK.PermissionGate.allow('biz.write');
+      if (HAK.LicenseGate) HAK.LicenseGate.assertWritable();
+      return true;
+    } catch (e) {
+      UI().toast(e.message || String(e), 'error');
+      return false;
+    }
+  }
   function init() {
     const { $, toast, Loading, confirmClick, debounce } = UI();
     if (!$('#page-archive')) return;
@@ -1008,6 +1019,7 @@
         return confirmClick(
           b,
           async () => {
+            if (!canWrite()) return;
             await delOne(id);
             await render();
             toast('Đã xóa hồ sơ.', 'info');
@@ -1035,7 +1047,7 @@
     $('#archRestore').addEventListener('change', async (e) => {
       const f = e.target.files[0];
       e.target.value = '';
-      if (!f) return;
+      if (!f || !canWrite()) return;
       Loading.show('Đang khôi phục…');
       try {
         const r = await importFile(f);
@@ -1060,6 +1072,7 @@
       confirmClick(
         e.currentTarget,
         async () => {
+          if (!canWrite()) return;
           await clearAll();
           await render();
           toast('Đã xóa toàn bộ Lưu trữ.', 'info');

@@ -177,7 +177,7 @@
 
       // Hàng hóa, lâm sản và cảng xuất nhập
       if (has('bklsLoaiLamSan')) own('bklsLoaiLamSan', c.woodType || (parent && parent.woodType) || 'Dăm gỗ keo');
-      if (has('bklsNguonGoc')) own('bklsNguonGoc', c.origin || (parent && parent.origin) || 'Khai thác từ rừng trồng sản xuất trong nước');
+      pick('bklsNguonGoc', c.origin || (parent && parent.origin)); // hợp đồng không ghi nguồn gốc → giữ nguyên câu đang có trong ô
       if (has('hangHoa')) own('hangHoa', c.commodity || (parent && parent.commodity) || 'Dăm gỗ keo xuất khẩu');
       if (has('cangXuat')) own('cangXuat', c.port || (parent && parent.port) || '');
       if (has('port')) own('port', c.port || (parent && parent.port) || '');

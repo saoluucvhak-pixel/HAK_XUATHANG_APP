@@ -308,16 +308,13 @@
         $('#pickPasteMsg').innerHTML = '<span class="text-success">Đã chọn thêm ' + n + ' phiếu theo xác nhận.</span>';
       });
     }
-    function renderPickAmb() {
-      const box = $('#pickAmb');
-      if (!box) return;
-      if (!pickAmb.length) {
-        box.innerHTML = '';
-        return;
-      }
-      box.innerHTML =
-        '<div class="border rounded p-2 small"><b>Số phiếu khớp nhiều dòng — tick đúng phiếu của tàu này rồi bấm Xác nhận:</b><table class="table table-sm mb-1"><tbody>' +
-        pickAmb
+    /** Bảng hỏi lại khi một số phiếu dán vào khớp NHIỀU phiếu (dùng cho hộp chọn phiếu và hộp xe trả về). */
+    function ambHtml(list, keyOf, okId, hint, last) {
+      return (
+        '<div class="border rounded p-2 small"><b>Số phiếu khớp nhiều dòng — ' +
+        hint +
+        ' rồi bấm Xác nhận:</b><table class="table table-sm mb-1"><tbody>' +
+        list
           .map(
             (a) =>
               '<tr class="table-light"><td colspan="5">Số dán: <b>' +
@@ -327,7 +324,7 @@
                 .map(
                   (r) =>
                     '<tr><td><input class="form-check-input" type="checkbox" data-key="' +
-                    esc(G().omitKey(r)) +
+                    esc(keyOf(r)) +
                     '"></td><td class="mono">' +
                     esc(r.ticket) +
                     '</td><td>' +
@@ -335,13 +332,25 @@
                     '</td><td>' +
                     esc(r.plate) +
                     '</td><td>' +
-                    pickChips(r) +
+                    last(r) +
                     '</td></tr>'
                 )
                 .join('')
           )
           .join('') +
-        '</tbody></table><button class="btn btn-sm btn-primary" id="pickAmbOk" type="button">Xác nhận các phiếu đã tick</button></div>';
+        '</tbody></table><button class="btn btn-sm btn-primary" id="' +
+        okId +
+        '" type="button">Xác nhận các phiếu đã tick</button></div>'
+      );
+    }
+    function renderPickAmb() {
+      const box = $('#pickAmb');
+      if (!box) return;
+      if (!pickAmb.length) {
+        box.innerHTML = '';
+        return;
+      }
+      box.innerHTML = ambHtml(pickAmb, G().omitKey, 'pickAmbOk', 'tick đúng phiếu của tàu này', pickChips);
     }
     function renderPickList() {
       const v = pickView(),
@@ -594,8 +603,23 @@
       $('#retSearch').value = '';
       $('#retPasteMsg').textContent = '';
       $('#retPaste').value = '';
+      retAmb = [];
+      renderRetAmb();
       renderReturnList();
       bootstrap.Modal.getOrCreateInstance($('#returnModal')).show();
+    }
+    let retAmb = [];
+    function renderRetAmb() {
+      $('#retAmb').innerHTML = retAmb.length
+        ? ambHtml(retAmb, G().retKey, 'retAmbOk', 'tick đúng xe trả về', (r) => fmtInt(r.net) + ' kg')
+        : '';
+    }
+    /** Đánh dấu trả về, trả số xe MỚI thêm. */
+    function addReturned(list) {
+      const set = ST[retType].returned,
+        n = set.size;
+      list.forEach((row) => set.add(G().retKey(row)));
+      return set.size - n;
     }
     function renderReturnList() {
       const rows = currentRows(retType),
@@ -646,29 +670,40 @@
         renderReturnList();
         updateSummary(retType);
       });
+      $('#retAmb').addEventListener('click', (e) => {
+        if (!e.target.closest('#retAmbOk')) return;
+        const keys = new Set(Array.from(document.querySelectorAll('#retAmb input[data-key]:checked')).map((x) => x.dataset.key)),
+          n = addReturned(retAmb.flatMap((a) => a.hits).filter((r) => keys.has(G().retKey(r))));
+        retAmb = [];
+        renderRetAmb();
+        $('#retPasteMsg').innerHTML = '<span class="text-success">Đã thêm ' + n + ' xe theo xác nhận.</span>';
+        renderReturnList();
+        updateSummary(retType);
+      });
       $('#retApply').addEventListener('click', () => {
         const tokens = parseTicketTokens($('#retPaste').value),
           rows = currentRows(retType),
           ds = getDs(retType) || {},
           miss = [];
         let add = 0;
+        retAmb = [];
         tokens.forEach((t) => {
           const r = resolveTicket(rows, t);
-          if (r.kind === 'one' || r.kind === 'many') {
-            r.hits.forEach((row) => {
-              const k = G().retKey(row);
-              if (!ST[retType].returned.has(k)) {
-                ST[retType].returned.add(k);
-                add++;
-              }
-            });
-          } else {
-            miss.push(t);
-          }
+          if (r.kind === 'one') add += addReturned(r.hits);
+          else if (r.kind === 'many') retAmb.push({ token: t, hits: r.hits });
+          else miss.push(t);
         });
+        renderRetAmb();
         const parts = splitMissing(ds.excluded, miss, ds.rows, rows);
         $('#retPasteMsg').innerHTML =
-          '<span class="' + (miss.length ? 'text-warning' : 'text-success') + '">Đã thêm ' + add + ' xe' + missText(esc, parts) + '</span>';
+          '<span class="' +
+          (miss.length || retAmb.length ? 'text-warning' : 'text-success') +
+          '">Đã thêm ' +
+          add +
+          ' xe' +
+          missText(esc, parts) +
+          (retAmb.length ? '; ' + retAmb.length + ' số khớp NHIỀU phiếu — xác nhận bên dưới' : '') +
+          '</span>';
         renderReturnList();
         updateSummary(retType);
       });

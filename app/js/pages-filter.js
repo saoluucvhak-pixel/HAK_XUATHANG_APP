@@ -26,6 +26,7 @@
       ctFillKey,
       selectedContract,
       applyContract,
+      restoreDraft,
     } = ctx;
     // Hàm dùng chung: gọi qua ctx tại thời điểm dùng (giữ nguyên ngữ nghĩa khi pages.js/test gán lại hàm)
     const renderZones = (...a) => ctx.renderZones(...a),
@@ -92,16 +93,7 @@
         box.innerHTML = '';
         return;
       }
-      if (!ST[type].draftRestored && HAK.Store) {
-        const df = HAK.Store.get('hak.draftFilter.' + type, null);
-        if (df) {
-          if (df.from && !ST[type].filter.from) ST[type].filter.from = df.from;
-          if (df.to && !ST[type].filter.to) ST[type].filter.to = df.to;
-          if (Array.isArray(df.pick) && !ST[type].filter.pick) ST[type].filter.pick = df.pick;
-          if (Array.isArray(df.omit) && (!ST[type].omit || !ST[type].omit.size)) ST[type].omit = new Set(df.omit);
-        }
-        ST[type].draftRestored = true;
-      }
+      restoreDraft(type);
       const groups = ds.stats.groups;
       if (!ST[type].filter.groups) ST[type].filter.groups = new Set(groups.map((g) => g.label));
       // Cột ghi chú/nhãn của Excel chỉ là ghi nháp → KHÔNG dùng làm điều kiện lọc (tập nhãn luôn đầy đủ = lấy toàn bộ dòng).

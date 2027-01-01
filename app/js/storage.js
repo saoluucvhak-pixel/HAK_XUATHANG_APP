@@ -62,8 +62,24 @@
     if (S.session && !noSession) headers['X-HAK-Session'] = S.session;
     return headers;
   }
+  // Trình duyệt giới hạn TỔNG thân của mọi yêu cầu keepalive đang bay (~64 KB): vượt thì yêu cầu bị từ chối ngay. Chỉ xin keepalive khi còn đủ chỗ.
+  const KEEPALIVE_MAX = 60000;
+  let keepBytes = 0;
   async function callInner(path, body, opt) {
-    opt = opt || {};
+    const payload = body === undefined ? undefined : JSON.stringify(body);
+    const size =
+      payload !== undefined && !READ_ONLY_PATHS.has(path) && typeof TextEncoder === 'function'
+        ? new TextEncoder().encode(payload).byteLength
+        : Infinity;
+    const keepalive = keepBytes + size < KEEPALIVE_MAX;
+    if (keepalive) keepBytes += size;
+    try {
+      return await send(path, body, payload, keepalive, opt || {});
+    } finally {
+      if (keepalive) keepBytes -= size;
+    }
+  }
+  async function send(path, body, payload, keepalive, opt) {
     const headers = nativeHeaders(body !== undefined, opt.noSession);
     let r;
     const ctl = typeof AbortController === 'function' ? new AbortController() : null,
@@ -82,17 +98,12 @@
         body.ops.every((o) => o && o.table === 'kv' && (o.op === 'put' || o.op === 'del'));
       for (let attempt = 0; ; attempt++) {
         try {
-          const payload = body === undefined ? undefined : JSON.stringify(body);
           r = await fetch(url() + path, {
             method: body === undefined ? 'GET' : 'POST',
             headers,
             body: payload,
             signal: ctl ? ctl.signal : undefined,
-            keepalive:
-              !readOnly &&
-              payload !== undefined &&
-              typeof TextEncoder === 'function' &&
-              new TextEncoder().encode(payload).byteLength < 60000,
+            keepalive,
           });
           break;
         } catch (e) {

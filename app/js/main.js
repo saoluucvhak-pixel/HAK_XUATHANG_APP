@@ -1129,7 +1129,6 @@
     if (!dataSmart || !App.ds) return;
     const res = dataSmart.filter(App.ds.rows),
       rows = res.rows || [],
-      kg = rows.reduce((a, r) => a + (+r.net || 0), 0),
       state = dataSmart.getState();
     if (!rows.length) {
       HAK.UI.toast('Phạm vi đang xem không có phiếu nào — chưa thể chuyển.', 'warning');
@@ -1140,13 +1139,16 @@
       HAK.UI.toast('Hình thức này chưa có trang lập chứng từ.', 'warning');
       return;
     }
-    const r = P.useScope(App.type, state);
+    const r = P.useScope(App.type, state, App.fileName);
     const msg =
       'Đã chuyển phạm vi đang xem sang trang lập chứng từ: ' +
-      rows.length +
+      r.rows +
       ' phiếu · ' +
-      G.fmtTon(kg) +
+      G.fmtTon(r.kg) +
       ' tấn.' +
+      (r.rows !== rows.length
+        ? ' (Đang xem ' + rows.length + ' phiếu; khác nhau do phiếu đã bỏ / xe đã loại hoặc điều kiện không chuyển được.)'
+        : '') +
       (r.skipped.length ? ' Điều kiện KHÔNG chuyển được (cần đặt lại ở trang biên bản): ' + r.skipped.join(', ') + '.' : '');
     HAK.UI.toast(msg, r.skipped.length ? 'warning' : 'success');
     location.hash = '#/' + App.type;
