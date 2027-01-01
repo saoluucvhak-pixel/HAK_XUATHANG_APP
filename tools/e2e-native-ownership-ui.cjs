@@ -170,6 +170,10 @@ async function main() {
     await page.locator('#auStepPw').fill(fx.PASSWORD);
     await page.locator('#authStepUp button[type=submit]').click();
     await page.waitForFunction(() => /Đã gán/.test(document.querySelector('#ownershipBody [aria-live=polite]').textContent));
+    // Chữ "Đã gán" của bước 6 còn trên màn hình nên phải chờ đúng dòng vừa gán biến mất rồi mới kiểm dữ liệu.
+    await page.waitForFunction(
+      () => ![...document.querySelectorAll('#ownershipBody tbody tr')].some((r) => /both\.xlsx/.test(r.textContent))
+    );
     assert.ok((await batchIds('qa_a')).includes('T|both.xlsx') && !(await batchIds('qa_b')).includes('T|both.xlsx'));
     step('Đợt mâu thuẫn được xử lý có kiểm soát (chọn một công ty ứng viên, có căn cứ)');
 
