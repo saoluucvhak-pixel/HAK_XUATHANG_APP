@@ -57,6 +57,7 @@
     return [
       { id: 'legacy', name: 'Mẫu HAK hiện hành' },
       { id: 'form01', name: 'Mẫu 01/BKLS Thông tư 84/2025/TT-BNNMT', kind: 'form01', base64: HAK.BklsForm01 },
+      { id: 'form65', name: 'Mẫu 01/BKLS Thông tư 65/2026/TT-BNNMT (từ 15/01/2027)', kind: 'form65' },
     ].concat(await HAK.DB.getAll('bklsTemplates'));
   }
   async function upload(file) {
@@ -123,10 +124,11 @@
           if (rec.id === 'legacy') {
             await HAK.Bkls.ensureAssets(false);
             raw = HAK.Bkls.templateBuffer();
-          } else raw = decode(rec.base64);
+          } else if (rec.id === 'form65') raw = await HAK.BklsForm65.blank();
+          else raw = decode(rec.base64);
           await HAK.Word.Files.saveBlob(
             new Blob([raw], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }),
-            rec.name.replace(/\.docx$/i, '') + '.docx'
+            rec.name.replace(/\.docx$/i, '').replace(/[\\/:*?"<>|]+/g, '-') + '.docx'
           );
         } catch (e) {
           q('.error').textContent = e.message;
@@ -135,7 +137,7 @@
       q('.delete-template').onclick = async () => {
         try {
           const rec = all.find((x) => x.id === select.value);
-          if (['legacy', 'form01'].includes(rec.id)) throw Error('Mẫu đi kèm ứng dụng được giữ lại');
+          if (['legacy', 'form01', 'form65'].includes(rec.id)) throw Error('Mẫu đi kèm ứng dụng được giữ lại');
           await HAK.DB.del('bklsTemplates', rec.id);
           all = await list();
           options('legacy');
@@ -346,12 +348,13 @@
     const step = onProgress || function () {};
     step('Đang kiểm tra mẫu BKLS…', 1);
     await new Promise((r) => setTimeout(r, 0));
-    await inspect(decode(rec.base64));
+    const isForm65 = rec.id === 'form65'; // mẫu dựng thẳng bằng mã, không có file DOCX gốc
+    if (!isForm65) await inspect(decode(rec.base64));
     const out = [],
       documents = new Map();
-    const add = async (key, v, name) => {
+    const add = async (key, v, name, trip, so) => {
       if (!documents.has(name)) {
-        const raw = await render(rec, ctx, lot, v);
+        const raw = isForm65 ? await HAK.BklsForm65.render(ctx, lot, trip, so) : await render(rec, ctx, lot, v);
         documents.set(name, new Blob([raw], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }));
       }
       out.push({
@@ -363,7 +366,8 @@
         weight: key.indexOf('trip') === 0 ? 1 : 0,
       });
     };
-    for (const key of ['totalDocx', 'totalPdf']) if (want[key]) await add(key, HAK.Bkls.aggregateValues(ctx, lot), base + '_tong');
+    for (const key of ['totalDocx', 'totalPdf'])
+      if (want[key]) await add(key, HAK.Bkls.aggregateValues(ctx, lot), base + '_tong', null, lot.soBkls);
     if (want.tripDocx || want.tripPdf) {
       /* v2.18.0: bỏ giới hạn 200 xe — mỗi xe một file, nhiều file tự gói ZIP; bản PDF được in theo từng đợt ≤ PDF_BATCH xe (xem pages.js) */ for (
         let i = 0;
@@ -372,8 +376,10 @@
       ) {
         step('Đang tạo BKLS xe ' + (i + 1) + '/' + lot.trips.length, 5 + (90 * i) / lot.trips.length);
         if (i % 5 === 0) await new Promise((r) => setTimeout(r, 0));
-        const v = HAK.Bkls.tripValues(ctx, lot, lot.trips[i], HAK.Bkls.tripNo(lot.soBkls, i));
-        for (const key of ['tripDocx', 'tripPdf']) if (want[key]) await add(key, v, base + '_xe_' + String(i + 1).padStart(4, '0'));
+        const so = HAK.Bkls.tripNo(lot.soBkls, i),
+          v = HAK.Bkls.tripValues(ctx, lot, lot.trips[i], so);
+        for (const key of ['tripDocx', 'tripPdf'])
+          if (want[key]) await add(key, v, base + '_xe_' + String(i + 1).padStart(4, '0'), lot.trips[i], so);
       }
     }
     step('Tạo xong BKLS', 100);

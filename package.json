@@ -25,6 +25,7 @@
     "e2e:dialogs": "node tools/e2e-dialogs.cjs",
     "e2e:persist-keys": "node tools/e2e-persist-keys.cjs",
     "e2e:bkls-readback": "node tools/e2e-bkls-readback.cjs",
+    "e2e:bkls-form65": "node tools/e2e-bkls-form65.cjs",
     "e2e:roundtrip": "node tools/e2e-roundtrip.cjs",
     "e2e:month-backup": "node tools/e2e-month-backup.cjs",
     "e2e:backup-ui": "node tools/e2e-backup-ui.cjs",

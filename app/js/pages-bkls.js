@@ -243,6 +243,7 @@
         contractNo: p.contractNo || '',
         product: p.product || '',
         maHs: maHsOf(type, p), // v2.7.6
+        tenKhoaHoc: p.bklsTenKhoaHoc || '',
       };
       const btn = $('#bkls-' + type) || {};
       btn.disabled = true;
@@ -361,9 +362,15 @@
         const thieu = [
           ['MST', gCommon.mstChu],
           ['địa chỉ', gCommon.diaChiChu],
-          ['số điện thoại', gCommon.dienThoaiChu],
-          ['email', gCommon.email],
         ]
+          .concat(
+            p.bklsTemplate.id === 'form65'
+              ? [] // mẫu Thông tư 65/2026 không có dòng điện thoại, email
+              : [
+                  ['số điện thoại', gCommon.dienThoaiChu],
+                  ['email', gCommon.email],
+                ]
+          )
           .filter((x) => !x[1])
           .map((x) => x[0]);
         if (thieu.length)
