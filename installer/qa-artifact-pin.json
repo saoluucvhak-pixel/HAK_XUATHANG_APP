@@ -1,8 +1,8 @@
 {
-  "run_id": 52671202103,
-  "artifact_id": 18208325610,
-  "commit": "aea1a4809a5e00e9c2f18860eae169c818c78b74",
-  "version": "2.28.7",
-  "sha256": "55a82ec866bb2853e8206d10d9a2cbc9a783ed80fbf8318cd577561d0ed02e36",
-  "bytes": 5188742
+  "run_id": 53109442509,
+  "artifact_id": 18390075626,
+  "commit": "b6bad03994bff92184fff44726045a76bd0bc1b6",
+  "version": "2.28.8",
+  "sha256": "6144b39b32644457a1a166a052243a62c5430a4971ccb17c056a321beb54d75f",
+  "bytes": 5197295
 }
